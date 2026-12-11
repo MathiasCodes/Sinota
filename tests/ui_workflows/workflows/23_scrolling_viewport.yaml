@@ -1,0 +1,126 @@
+# Workflow Test: Scrolling and Viewport
+#
+# This test verifies scrolling behavior when content exceeds viewport.
+# It covers creating many blocks and navigating through them.
+
+name: "Scrolling and viewport management"
+description: "User creates many blocks that exceed viewport and navigates through them"
+
+setup:
+  - action: CreateDocument
+  - action: CreatePage
+    page: "ScrollTest"
+  - action: OpenPage
+    page: "ScrollTest"
+
+steps:
+  # === Initial state ===
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "ScrollTest" }
+  - assert: { type: BlockCount, count: 1 }
+
+  # === Create 20 blocks to exceed typical viewport ===
+  - event: { type: KeyPress, key: "1" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "2" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "3" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "4" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "5" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "6" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "7" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "8" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "9" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "1" }
+  - event: { type: KeyPress, key: "0" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "1" }
+  - event: { type: KeyPress, key: "1" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "1" }
+  - event: { type: KeyPress, key: "2" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "1" }
+  - event: { type: KeyPress, key: "3" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "1" }
+  - event: { type: KeyPress, key: "4" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "1" }
+  - event: { type: KeyPress, key: "5" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "1" }
+  - event: { type: KeyPress, key: "6" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "1" }
+  - event: { type: KeyPress, key: "7" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "1" }
+  - event: { type: KeyPress, key: "8" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "1" }
+  - event: { type: KeyPress, key: "9" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "2" }
+  - event: { type: KeyPress, key: "0" }
+  - assert: { type: BlockCount, count: 20 }
+  - assert: { type: CursorBlockIndex, index: 19 }
+
+  # === Navigate to top with multiple ArrowUp ===
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: CursorBlockIndex, index: 9 }
+
+  # === Navigate to top ===
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: CursorBlockIndex, index: 0 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "1" }
+
+  # === Navigate back down ===
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - assert: { type: CursorBlockIndex, index: 5 }
+  - assert: { type: BlockTextIs, block_index: 5, text: "6" }
+
+  # === Switch to Select mode ===
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 5 }
+
+  # === Navigate in Select mode ===
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - assert: { type: SelectedBlockIndex, index: 8 }
+
+  # === Verify final state ===
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: PageIs, page: "ScrollTest" }
+  - assert: { type: BlockCount, count: 20 }
+

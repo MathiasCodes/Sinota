@@ -1,0 +1,16 @@
+# Workflow Test: QuickOpen Navigation (DISABLED - QuickOpen not supported in replay)
+#
+# This test would verify QuickOpen functionality (Ctrl+K), but QuickOpen
+# is not currently supported in the replay engine.
+# TODO: Enable this test once QuickOpen replay support is implemented.
+
+name: "QuickOpen page navigation (DISABLED)"
+description: "DISABLED: QuickOpen not supported in replay mode"
+
+setup:
+  - action: CreateDocument
+
+steps:
+  # Placeholder test - QuickOpen not supported in replay
+  - assert: { type: ModeIs, mode: "Edit" }
+

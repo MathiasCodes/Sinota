@@ -1,0 +1,15 @@
+pub(crate) mod background_tick;
+pub(crate) mod command_execution;
+pub(crate) mod conflict_resolution;
+pub(crate) mod event_loop;
+pub(crate) mod init;
+pub(crate) mod input_dispatch;
+pub(crate) mod key_debug_writer;
+pub(crate) mod persistence_tick;
+pub(crate) mod render_cycle;
+pub(crate) mod runner;
+pub(crate) mod save_pipeline;
+pub(crate) mod shutdown;
+pub(crate) mod state;
+pub(crate) mod terminal;
+pub(crate) mod workspace_switch;

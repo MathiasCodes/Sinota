@@ -1,0 +1,830 @@
+use super::*;
+use crate::core::commands::types::CharSelection;
+
+// ===== InsertText and DeleteBackward Tests =====
+
+#[test]
+fn test_insert_text_basic() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let block_id = cursor_block_id(&executor);
+
+    // Insert text at cursor
+    let result = executor.execute(Command::InsertText {
+        text: "hello".to_string(),
+    });
+
+    assert!(result.success);
+    assert_eq!(cursor_byte_offset(&executor), 5); // Cursor advanced
+
+    // Check block text
+    let block = executor.document.get_block(&block_id).unwrap();
+    assert_eq!(block.text_content(), "hello");
+}
+
+#[test]
+fn test_insert_text_auto_pairs_basic() {
+    let pairs = [("(", ")"), ("[", "]"), ("{", "}"), ("\"", "\""), ("`", "`")];
+    for (open, close) in pairs {
+        let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+        let result = executor.execute(Command::InsertText {
+            text: open.to_string(),
+        });
+        assert!(result.success);
+        assert_eq!(cursor_byte_offset(&executor), open.len());
+
+        let block = executor
+            .document
+            .get_block(&cursor_block_id(&executor))
+            .unwrap();
+        assert_eq!(block.text_content(), format!("{open}{close}"));
+    }
+}
+
+#[test]
+fn test_insert_text_asterisk_without_selection_inserts_plain_text() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+
+    let result = executor.execute(Command::InsertText {
+        text: "*".to_string(),
+    });
+
+    assert!(result.success);
+    assert_eq!(cursor_byte_offset(&executor), 1);
+
+    let block = executor
+        .document
+        .get_block(&cursor_block_id(&executor))
+        .unwrap();
+    assert_eq!(block.text_content(), "*");
+}
+
+#[test]
+fn test_insert_text_auto_pair_clamps_stale_cursor_on_empty_block() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let original_block_id = cursor_block_id(&executor);
+
+    executor.execute(Command::InsertText {
+        text: "This is a longer source block for a stale cursor".to_string(),
+    });
+    executor.execute(Command::SplitBlock);
+
+    let new_block_id = cursor_block_id(&executor);
+    assert_ne!(new_block_id, original_block_id);
+    assert_eq!(cursor_byte_offset(&executor), 0);
+
+    if let EditorMode::Edit { cursor, .. } = &mut executor.editor_mode {
+        cursor.byte_offset = 43;
+    }
+
+    let result = executor.execute(Command::InsertText {
+        text: "[".to_string(),
+    });
+
+    assert!(result.success);
+    assert_eq!(cursor_block_id(&executor), new_block_id);
+    assert_eq!(cursor_byte_offset(&executor), 1);
+
+    let block = executor.document.get_block(&new_block_id).unwrap();
+    assert_eq!(block.text_content(), "[]");
+}
+
+#[test]
+fn test_insert_text_skips_over_auto_paired_closer() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let block_id = cursor_block_id(&executor);
+    executor
+        .document
+        .get_block_mut(&block_id)
+        .unwrap()
+        .insert_text(0, "()");
+    set_cursor(&mut executor, block_id, 1);
+
+    let result = executor.execute(Command::InsertText {
+        text: ")".to_string(),
+    });
+    assert!(result.success);
+    assert_eq!(cursor_byte_offset(&executor), 2);
+
+    let block = executor.document.get_block(&block_id).unwrap();
+    assert_eq!(block.text_content(), "()");
+}
+
+#[test]
+fn test_insert_text_over_selection_records_insert_text_identity() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let block_id = cursor_block_id(&executor);
+    executor
+        .document
+        .get_block_mut(&block_id)
+        .unwrap()
+        .insert_text(0, "hello");
+    set_cursor(&mut executor, block_id, 4);
+
+    if let EditorMode::Edit { char_selection, .. } = &mut executor.editor_mode {
+        *char_selection = Some(CharSelection { anchor_offset: 1 });
+    }
+
+    let result = executor.execute(Command::InsertText {
+        text: "X".to_string(),
+    });
+    assert!(result.success);
+
+    let block = executor.document.get_block(&block_id).unwrap();
+    assert_eq!(block.text_content(), "hXo");
+    assert_eq!(
+        executor.last_undo_command(),
+        Some(&Command::InsertText {
+            text: "X".to_string()
+        })
+    );
+
+    assert!(executor.execute(Command::Undo).success);
+    assert_eq!(
+        executor
+            .document
+            .get_block(&block_id)
+            .unwrap()
+            .text_content(),
+        "hello"
+    );
+    assert!(executor.execute(Command::Redo).success);
+    assert_eq!(
+        executor
+            .document
+            .get_block(&block_id)
+            .unwrap()
+            .text_content(),
+        "hXo"
+    );
+}
+
+#[test]
+fn test_insert_text_wrap_selection_records_insert_text_identity() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let block_id = cursor_block_id(&executor);
+    executor
+        .document
+        .get_block_mut(&block_id)
+        .unwrap()
+        .insert_text(0, "hello");
+    set_cursor(&mut executor, block_id, 4);
+
+    if let EditorMode::Edit { char_selection, .. } = &mut executor.editor_mode {
+        *char_selection = Some(CharSelection { anchor_offset: 1 });
+    }
+
+    let result = executor.execute(Command::InsertText {
+        text: "(".to_string(),
+    });
+    assert!(result.success);
+
+    let block = executor.document.get_block(&block_id).unwrap();
+    assert_eq!(block.text_content(), "h(ell)o");
+    assert_eq!(
+        executor.last_undo_command(),
+        Some(&Command::InsertText {
+            text: "(".to_string()
+        })
+    );
+
+    assert!(executor.execute(Command::Undo).success);
+    assert_eq!(
+        executor
+            .document
+            .get_block(&block_id)
+            .unwrap()
+            .text_content(),
+        "hello"
+    );
+    assert!(executor.execute(Command::Redo).success);
+    assert_eq!(
+        executor
+            .document
+            .get_block(&block_id)
+            .unwrap()
+            .text_content(),
+        "h(ell)o"
+    );
+}
+
+#[test]
+fn test_delete_backward_removes_auto_paired_pair() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let block_id = cursor_block_id(&executor);
+    executor
+        .document
+        .get_block_mut(&block_id)
+        .unwrap()
+        .insert_text(0, "()");
+    set_cursor(&mut executor, block_id, 1);
+
+    let result = executor.execute(Command::DeleteBackward);
+    assert!(result.success);
+    assert_eq!(cursor_byte_offset(&executor), 0);
+
+    let block = executor.document.get_block(&block_id).unwrap();
+    assert_eq!(block.text_content(), "");
+}
+
+#[test]
+fn test_insert_page_link_reuses_existing_closing_brackets() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let block_id = cursor_block_id(&executor);
+    executor
+        .document
+        .get_block_mut(&block_id)
+        .unwrap()
+        .insert_text(0, "[[]]");
+    set_cursor(&mut executor, block_id, 2);
+    executor.page_link_autocomplete = Some(PageLinkAutocompleteState {
+        block_id,
+        start_offset: 0,
+        query: "".to_string(),
+    });
+
+    let result = executor.execute(Command::InsertPageLink {
+        title: "Alpha".to_string(),
+    });
+    assert!(result.success);
+
+    let block = executor.document.get_block(&block_id).unwrap();
+    assert_eq!(block.text_content(), "[[Alpha]]");
+    assert_eq!(cursor_byte_offset(&executor), "[[Alpha]]".len());
+}
+
+#[test]
+fn test_insert_page_link_inserts_closing_when_missing() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let block_id = cursor_block_id(&executor);
+    executor
+        .document
+        .get_block_mut(&block_id)
+        .unwrap()
+        .insert_text(0, "[[Al");
+    set_cursor(&mut executor, block_id, 4);
+    executor.page_link_autocomplete = Some(PageLinkAutocompleteState {
+        block_id,
+        start_offset: 0,
+        query: "Al".to_string(),
+    });
+
+    let result = executor.execute(Command::InsertPageLink {
+        title: "Alpha".to_string(),
+    });
+    assert!(result.success);
+
+    let block = executor.document.get_block(&block_id).unwrap();
+    assert_eq!(block.text_content(), "[[Alpha]]");
+    assert_eq!(cursor_byte_offset(&executor), "[[Alpha]]".len());
+}
+
+#[test]
+fn test_insert_tag_autocomplete_replaces_query_only() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let block_id = cursor_block_id(&executor);
+    executor
+        .document
+        .get_block_mut(&block_id)
+        .unwrap()
+        .insert_text(0, "#Al");
+    set_cursor(&mut executor, block_id, "#Al".len());
+    executor.tag_autocomplete = Some(TagAutocompleteState {
+        block_id,
+        start_offset: 0,
+        query: "Al".to_string(),
+    });
+
+    let result = executor.execute(Command::InsertTagAutocomplete {
+        tag: "Alpha".to_string(),
+    });
+    assert!(result.success);
+
+    let block = executor.document.get_block(&block_id).unwrap();
+    assert_eq!(block.text_content(), "#Alpha");
+    assert_eq!(cursor_byte_offset(&executor), "#Alpha".len());
+}
+
+#[test]
+fn test_insert_tag_autocomplete_preserves_following_text() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let block_id = cursor_block_id(&executor);
+    executor
+        .document
+        .get_block_mut(&block_id)
+        .unwrap()
+        .insert_text(0, "#novel rest");
+    set_cursor(&mut executor, block_id, "#novel".len());
+    executor.tag_autocomplete = Some(TagAutocompleteState {
+        block_id,
+        start_offset: 0,
+        query: "novel".to_string(),
+    });
+
+    let result = executor.execute(Command::InsertTagAutocomplete {
+        tag: "novel".to_string(),
+    });
+    assert!(result.success);
+
+    let block = executor.document.get_block(&block_id).unwrap();
+    assert_eq!(block.text_content(), "#novel rest");
+    assert_eq!(cursor_byte_offset(&executor), "#novel".len());
+}
+
+#[test]
+fn test_insert_property_autocomplete_replaces_property_key_and_adds_delimiter() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let page_key = crate::core::document::PageKey::from_name("Props");
+    executor.document.get_or_create_page("Props".to_string());
+    executor.view_mode = crate::core::view_mode::ViewMode::single_page(page_key.clone());
+    let property_id = executor
+        .document
+        .add_property_block(&page_key, "sta")
+        .unwrap();
+    set_cursor(&mut executor, property_id, 3);
+    executor.property_autocomplete = Some(PropertyAutocompleteState {
+        block_id: property_id,
+        kind: PropertyAutocompleteKind::Key,
+        replace_start: 0,
+        replace_end: 3,
+        query: "sta".to_string(),
+        property_key: None,
+        prefix: false,
+    });
+
+    let result = executor.execute(Command::InsertPropertyAutocomplete {
+        replacement: "status:: ".to_string(),
+    });
+    assert!(result.success);
+
+    let block = executor.document.get_block(&property_id).unwrap();
+    assert_eq!(block.text_content(), "status:: ");
+    assert_eq!(cursor_byte_offset(&executor), "status:: ".len());
+}
+
+#[test]
+fn test_insert_property_autocomplete_replaces_only_active_value_segment() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let page_key = crate::core::document::PageKey::from_name("Props");
+    executor.document.get_or_create_page("Props".to_string());
+    executor.view_mode = crate::core::view_mode::ViewMode::single_page(page_key.clone());
+    let property_id = executor
+        .document
+        .add_property_block(&page_key, "tags:: alpha, pro")
+        .unwrap();
+    set_cursor(&mut executor, property_id, "tags:: alpha, pro".len());
+    executor.property_autocomplete = Some(PropertyAutocompleteState {
+        block_id: property_id,
+        kind: PropertyAutocompleteKind::Value,
+        replace_start: "tags:: alpha, ".len(),
+        replace_end: "tags:: alpha, pro".len(),
+        query: "pro".to_string(),
+        property_key: Some("tags".to_string()),
+        prefix: false,
+    });
+
+    let result = executor.execute(Command::InsertPropertyAutocomplete {
+        replacement: "project".to_string(),
+    });
+    assert!(result.success);
+
+    let block = executor.document.get_block(&property_id).unwrap();
+    assert_eq!(block.text_content(), "tags:: alpha, project");
+    assert_eq!(cursor_byte_offset(&executor), "tags:: alpha, project".len());
+}
+
+#[test]
+fn prefix_property_autocomplete_replaces_prefix_and_supports_undo_redo() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let page_key = crate::core::document::PageKey::from_name("Props");
+    executor.document.get_or_create_page("Props".to_string());
+    executor.view_mode = crate::core::view_mode::ViewMode::single_page(page_key.clone());
+    let property_id = executor
+        .document
+        .add_property_block(&page_key, "::sta")
+        .unwrap();
+    set_cursor(&mut executor, property_id, "::sta".len());
+    executor.property_autocomplete = Some(PropertyAutocompleteState {
+        block_id: property_id,
+        kind: PropertyAutocompleteKind::Key,
+        replace_start: 0,
+        replace_end: "::sta".len(),
+        query: "sta".to_string(),
+        property_key: None,
+        prefix: true,
+    });
+
+    assert!(
+        executor
+            .execute(Command::InsertPropertyAutocomplete {
+                replacement: "status:: ".to_string(),
+            })
+            .success
+    );
+    assert_eq!(
+        executor
+            .document
+            .get_block(&property_id)
+            .unwrap()
+            .text_content(),
+        "status:: "
+    );
+    assert_eq!(cursor_byte_offset(&executor), "status:: ".len());
+    assert!(executor.execute(Command::Undo).success);
+    assert_eq!(
+        executor
+            .document
+            .get_block(&property_id)
+            .unwrap()
+            .text_content(),
+        "::sta"
+    );
+    assert!(executor.execute(Command::Redo).success);
+    assert_eq!(
+        executor
+            .document
+            .get_block(&property_id)
+            .unwrap()
+            .text_content(),
+        "status:: "
+    );
+}
+
+#[test]
+fn prefix_property_autocomplete_rejects_stale_state() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let page_key = crate::core::document::PageKey::from_name("Props");
+    executor.document.get_or_create_page("Props".to_string());
+    executor.view_mode = crate::core::view_mode::ViewMode::single_page(page_key.clone());
+    let property_id = executor
+        .document
+        .add_property_block(&page_key, "::sta")
+        .unwrap();
+    set_cursor(&mut executor, property_id, "::sta".len());
+    executor.refresh_property_autocomplete();
+    executor.document.get_block_mut(&property_id).unwrap().text =
+        crate::core::text::TextBuffer::from_str("ordinary text");
+    let result = executor.execute(Command::InsertPropertyAutocomplete {
+        replacement: "status:: ".to_string(),
+    });
+    assert!(!result.success);
+    assert_eq!(
+        executor
+            .document
+            .get_block(&property_id)
+            .unwrap()
+            .text_content(),
+        "ordinary text"
+    );
+}
+
+#[test]
+fn prefix_autocomplete_rejects_ineligible_sources_without_mutation() {
+    #[derive(Clone, Copy)]
+    enum Ineligibility {
+        WrongBlockType,
+        JournalPage,
+        DifferentActivePage,
+        ReadOnlyView,
+    }
+
+    for reason in [
+        Ineligibility::WrongBlockType,
+        Ineligibility::JournalPage,
+        Ineligibility::DifferentActivePage,
+        Ineligibility::ReadOnlyView,
+    ] {
+        let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+        let page_key = crate::core::document::PageKey::from_name("Props");
+        executor.document.get_or_create_page("Props".to_string());
+        executor.view_mode = crate::core::view_mode::ViewMode::single_page(page_key.clone());
+        let block = executor
+            .document
+            .add_property_block(&page_key, "::sta")
+            .unwrap();
+        set_cursor(&mut executor, block, "::sta".len());
+        executor.property_autocomplete = Some(PropertyAutocompleteState {
+            block_id: block,
+            kind: PropertyAutocompleteKind::Key,
+            replace_start: 0,
+            replace_end: "::sta".len(),
+            query: "sta".into(),
+            property_key: None,
+            prefix: true,
+        });
+        let original_state = executor.property_autocomplete.clone().unwrap();
+        let original_text = executor.document.get_block(&block).unwrap().text_content();
+
+        match reason {
+            Ineligibility::WrongBlockType => {
+                executor.document.get_block_mut(&block).unwrap().block_type =
+                    crate::core::document::BlockType::Normal;
+            }
+            Ineligibility::JournalPage => {
+                executor.document.get_page_mut(&page_key).unwrap().origin =
+                    crate::core::document::PageOrigin::LocalJournal;
+            }
+            Ineligibility::DifferentActivePage => {
+                executor.view_mode = crate::core::view_mode::ViewMode::single_page(
+                    crate::core::document::PageKey::from_name("Other"),
+                );
+            }
+            Ineligibility::ReadOnlyView => {
+                executor.view_mode = crate::core::view_mode::ViewMode::TasksOverview {
+                    page_title: "Tasks".into(),
+                };
+            }
+        }
+
+        let undo_count = executor.undo_stack_len();
+        let result = executor.execute(Command::InsertPropertyAutocomplete {
+            replacement: "status:: ".into(),
+        });
+        assert!(!result.success);
+        assert_eq!(
+            executor.document.get_block(&block).unwrap().text_content(),
+            original_text
+        );
+        assert_eq!(executor.undo_stack_len(), undo_count);
+        assert_eq!(
+            executor.property_autocomplete.as_ref(),
+            Some(&original_state)
+        );
+    }
+}
+
+#[test]
+fn test_insert_text_advances_cursor() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+
+    executor.execute(Command::InsertText {
+        text: "a".to_string(),
+    });
+    assert_eq!(cursor_byte_offset(&executor), 1);
+
+    executor.execute(Command::InsertText {
+        text: "b".to_string(),
+    });
+    assert_eq!(cursor_byte_offset(&executor), 2);
+
+    executor.execute(Command::InsertText {
+        text: "c".to_string(),
+    });
+    assert_eq!(cursor_byte_offset(&executor), 3);
+
+    let block = executor
+        .document
+        .get_block(&cursor_block_id(&executor))
+        .unwrap();
+    assert_eq!(block.text_content(), "abc");
+}
+
+#[test]
+fn test_coalesced_insert_text_undo_restores_pre_typing_state() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let block_id = cursor_block_id(&executor);
+
+    executor.execute(Command::InsertText {
+        text: "a".to_string(),
+    });
+    executor.execute(Command::InsertText {
+        text: "b".to_string(),
+    });
+    executor.execute(Command::InsertText {
+        text: "c".to_string(),
+    });
+
+    assert_eq!(executor.undo_stack_len(), 1);
+
+    let undo_result = executor.execute(Command::Undo);
+    assert!(undo_result.success);
+
+    let block = executor.document.get_block(&block_id).unwrap();
+    assert_eq!(block.text_content(), "");
+    assert_eq!(cursor_byte_offset(&executor), 0);
+    assert!(matches!(executor.editor_mode(), EditorMode::Edit { .. }));
+}
+
+#[test]
+fn test_coalesced_insert_text_redo_restores_full_typed_text() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let block_id = cursor_block_id(&executor);
+
+    executor.execute(Command::InsertText {
+        text: "a".to_string(),
+    });
+    executor.execute(Command::InsertText {
+        text: "b".to_string(),
+    });
+    executor.execute(Command::InsertText {
+        text: "c".to_string(),
+    });
+
+    let undo_result = executor.execute(Command::Undo);
+    assert!(undo_result.success);
+
+    let redo_result = executor.execute(Command::Redo);
+    assert!(redo_result.success);
+
+    let block = executor.document.get_block(&block_id).unwrap();
+    assert_eq!(block.text_content(), "abc");
+    assert_eq!(cursor_byte_offset(&executor), 3);
+    assert!(matches!(executor.editor_mode(), EditorMode::Edit { .. }));
+}
+
+#[test]
+fn test_insert_text_unicode() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let block_id = cursor_block_id(&executor);
+
+    // Insert emoji
+    let result = executor.execute(Command::InsertText {
+        text: "👍".to_string(),
+    });
+
+    assert!(result.success);
+    assert_eq!(cursor_byte_offset(&executor), 4); // Emoji is 4 bytes
+
+    let block = executor.document.get_block(&block_id).unwrap();
+    assert_eq!(block.text_content(), "👍");
+}
+
+#[test]
+fn test_insert_text_records_transaction() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+
+    assert_eq!(executor.undo_stack_len(), 0);
+
+    executor.execute(Command::InsertText {
+        text: "test".to_string(),
+    });
+
+    assert_eq!(executor.undo_stack_len(), 1);
+    assert!(executor.can_undo());
+}
+
+#[test]
+fn test_insert_text_invalidates_block() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let block_id = cursor_block_id(&executor);
+
+    let result = executor.execute(Command::InsertText {
+        text: "test".to_string(),
+    });
+
+    assert!(result.success);
+    assert!(!result.invalidations.invalidations.is_empty());
+
+    // Check that the block is invalidated
+    let has_block_invalidation = result
+        .invalidations
+        .invalidations
+        .iter()
+        .any(|inv| matches!(inv, Invalidation::Block(id) if *id == block_id));
+    assert!(has_block_invalidation);
+}
+
+#[test]
+fn test_delete_backward_basic() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let block_id = cursor_block_id(&executor);
+
+    // Insert some text first
+    executor.execute(Command::InsertText {
+        text: "hello".to_string(),
+    });
+    assert_eq!(cursor_byte_offset(&executor), 5);
+
+    // Delete backward
+    let result = executor.execute(Command::DeleteBackward);
+
+    assert!(result.success);
+    assert_eq!(cursor_byte_offset(&executor), 4); // Cursor moved back
+
+    let block = executor.document.get_block(&block_id).unwrap();
+    assert_eq!(block.text_content(), "hell");
+}
+
+#[test]
+fn test_delete_backward_multiple() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let block_id = cursor_block_id(&executor);
+
+    executor.execute(Command::InsertText {
+        text: "abc".to_string(),
+    });
+
+    executor.execute(Command::DeleteBackward);
+    executor.execute(Command::DeleteBackward);
+
+    assert_eq!(cursor_byte_offset(&executor), 1);
+
+    let block = executor.document.get_block(&block_id).unwrap();
+    assert_eq!(block.text_content(), "a");
+}
+
+#[test]
+fn test_delete_backward_at_start_no_previous_fails() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+
+    // Cursor is at start (offset 0) of the only block (no previous sibling)
+    assert_eq!(cursor_byte_offset(&executor), 0);
+
+    // Delete backward should fail (no previous block to merge with)
+    let result = executor.execute(Command::DeleteBackward);
+
+    assert!(!result.success);
+}
+
+#[test]
+fn test_delete_backward_grapheme_aware() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let block_id = cursor_block_id(&executor);
+
+    // Insert emoji (4 bytes)
+    executor.execute(Command::InsertText {
+        text: "👍".to_string(),
+    });
+    assert_eq!(cursor_byte_offset(&executor), 4);
+
+    // Delete backward should delete entire emoji
+    executor.execute(Command::DeleteBackward);
+
+    assert_eq!(cursor_byte_offset(&executor), 0);
+
+    let block = executor.document.get_block(&block_id).unwrap();
+    assert_eq!(block.text_content(), "");
+}
+
+#[test]
+fn test_delete_backward_records_transaction() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+
+    executor.execute(Command::InsertText {
+        text: "test".to_string(),
+    });
+    let undo_count = executor.undo_stack_len();
+
+    executor.execute(Command::DeleteBackward);
+
+    assert_eq!(executor.undo_stack_len(), undo_count + 1);
+    assert!(executor.can_undo());
+}
+
+#[test]
+fn test_insert_and_delete_undo() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let block_id = cursor_block_id(&executor);
+
+    // Insert text
+    executor.execute(Command::InsertText {
+        text: "hello".to_string(),
+    });
+    assert_eq!(cursor_byte_offset(&executor), 5);
+
+    // Undo insert
+    executor.execute(Command::Undo);
+
+    assert_eq!(cursor_byte_offset(&executor), 0);
+    let block = executor.document.get_block(&block_id).unwrap();
+    assert_eq!(block.text_content(), "");
+}
+
+#[test]
+fn test_delete_backward_undo() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let block_id = cursor_block_id(&executor);
+
+    // Insert and delete
+    executor.execute(Command::InsertText {
+        text: "hello".to_string(),
+    });
+    executor.execute(Command::DeleteBackward);
+
+    assert_eq!(cursor_byte_offset(&executor), 4);
+    let block = executor.document.get_block(&block_id).unwrap();
+    assert_eq!(block.text_content(), "hell");
+
+    // Undo delete
+    executor.execute(Command::Undo);
+
+    assert_eq!(cursor_byte_offset(&executor), 5);
+    let block = executor.document.get_block(&block_id).unwrap();
+    assert_eq!(block.text_content(), "hello");
+}
+
+#[test]
+fn test_insert_delete_redo() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let block_id = cursor_block_id(&executor);
+
+    // Insert, undo, redo
+    executor.execute(Command::InsertText {
+        text: "test".to_string(),
+    });
+    executor.execute(Command::Undo);
+    executor.execute(Command::Redo);
+
+    assert_eq!(cursor_byte_offset(&executor), 4);
+    let block = executor.document.get_block(&block_id).unwrap();
+    assert_eq!(block.text_content(), "test");
+}

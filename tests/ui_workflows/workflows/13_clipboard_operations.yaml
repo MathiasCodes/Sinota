@@ -1,0 +1,150 @@
+# Workflow Test: Clipboard Operations
+#
+# This test verifies clipboard copy, paste, and cut operations.
+# It covers character selection, copy, paste, cut, and undo/redo of clipboard operations.
+
+name: "Clipboard copy and paste operations"
+description: "User selects text, copies it, and pastes it in another location"
+
+setup:
+  - action: CreateDocument
+  - action: CreatePage
+    page: "ClipboardTest"
+  - action: OpenPage
+    page: "ClipboardTest"
+
+steps:
+  # Verify initial state
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "ClipboardTest" }
+  
+  # Type "Hello World"
+  - event: { type: KeyPress, key: "H" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "W" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "r" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "d" }
+  
+  # Navigate to start
+  - event: { type: KeyPress, key: "Home" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  
+  # Select "Hello" with Shift+Right
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - assert: { type: ModeIs, mode: "Edit" }
+  
+  # Copy selection with Ctrl+C
+  - event: { type: KeyPress, key: "c", modifiers: ["Ctrl"] }
+  - assert: { type: ModeIs, mode: "Edit" }
+  
+  # Navigate to end
+  - event: { type: KeyPress, key: "End" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  
+  # Create second block
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 2 }
+  
+  # Paste with Ctrl+V
+  - event: { type: KeyPress, key: "v", modifiers: ["Ctrl"] }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Hello" }
+
+  # Type more text
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "a" }
+  - event: { type: KeyPress, key: "g" }
+  - event: { type: KeyPress, key: "a" }
+  - event: { type: KeyPress, key: "i" }
+  - event: { type: KeyPress, key: "n" }
+
+  # Create third block
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 3 }
+
+  # Verify cursor is in block 3 before paste
+  - assert: { type: CursorBlockIndex, index: 2 }
+  - assert: { type: BlockTextIs, block_index: 2, text: "" }
+
+  # Wait to break coalescing window
+  - event: { type: Wait, duration_ms: 1100 }
+
+  # Paste again
+  - event: { type: KeyPress, key: "v", modifiers: ["Ctrl"] }
+  - assert: { type: ModeIs, mode: "Edit" }
+  
+  # Verify state before undo/redo tests
+  - assert: { type: BlockCount, count: 3 }
+  - assert: { type: PageIs, page: "ClipboardTest" }
+  - assert: { type: BlockTextIs, block_index: 2, text: "Hello" }
+
+  # === Test Undo/Redo for Paste ===
+
+  # Undo the last paste operation
+  - event: { type: KeyPress, key: "z", modifiers: ["Ctrl"] }
+  - assert: { type: BlockTextIs, block_index: 2, text: "" }
+
+  # Redo the paste operation
+  - event: { type: KeyPress, key: "y", modifiers: ["Ctrl"] }
+  - assert: { type: BlockTextIs, block_index: 2, text: "Hello" }
+
+  # === Test Cut with Undo/Redo ===
+
+  # Select all text in block 3 (Home + five Shift+ArrowRight presses)
+  - event: { type: KeyPress, key: "Home" }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+
+  # Wait to break coalescing window
+  - event: { type: Wait, duration_ms: 1100 }
+
+  # Cut with Ctrl+X
+  - event: { type: KeyPress, key: "x", modifiers: ["Ctrl"] }
+  - assert: { type: BlockTextIs, block_index: 2, text: "" }
+
+  # Undo cut
+  - event: { type: KeyPress, key: "z", modifiers: ["Ctrl"] }
+  - assert: { type: BlockTextIs, block_index: 2, text: "Hello" }
+
+  # Redo cut
+  - event: { type: KeyPress, key: "y", modifiers: ["Ctrl"] }
+  - assert: { type: BlockTextIs, block_index: 2, text: "" }
+
+  # Paste cut content back with Ctrl+V
+  - event: { type: Wait, duration_ms: 1100 }
+  - event: { type: KeyPress, key: "v", modifiers: ["Ctrl"] }
+  - assert: { type: BlockTextIs, block_index: 2, text: "Hello" }
+
+  # Undo paste
+  - event: { type: KeyPress, key: "z", modifiers: ["Ctrl"] }
+  - assert: { type: BlockTextIs, block_index: 2, text: "" }
+
+  # Redo paste
+  - event: { type: KeyPress, key: "y", modifiers: ["Ctrl"] }
+  - assert: { type: BlockTextIs, block_index: 2, text: "Hello" }
+
+  # === Verify final state ===
+  - assert: { type: BlockCount, count: 3 }
+  - assert: { type: PageIs, page: "ClipboardTest" }
+
+  # Switch to Select mode
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+
+  # Return to Edit mode
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: ModeIs, mode: "Edit" }
+

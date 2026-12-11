@@ -1,0 +1,127 @@
+# Sinota Theme File (Example)
+#
+# This file is optional. If present, it overrides only color-valued `visual.*`
+# settings from `config.toml`.
+#
+# Theme file location:
+#   Linux/macOS: ~/.config/sinota/<theme file>
+#   Windows:     %APPDATA%\sinota\<theme file>
+#
+# The active file name is selected in config.toml via:
+#   [theme]
+#   file = "theme.toml"
+#
+# Missing fields leave the current config/default color unchanged.
+# Non-color fields are not allowed in this file.
+#
+# Supported color formats:
+#   1. "Default"           → Terminal default / reset color
+#   2. Named colors        → E.g. "Red", "Cyan", "LightBlue"
+#   3. RGB arrays          → [r, g, b] with values 0-255
+#
+# This example ships with a warm orange -> yellow palette:
+# ember, amber, honey, and muted sand tones.
+
+[visual]
+selection_bg = [58, 43, 18]
+
+[visual.split_view]
+focus_indicator_color = [184, 118, 28]
+
+[visual.info_boxes.link_target]
+color = [255, 210, 122]
+
+[visual.links.page]
+color = [255, 196, 92]
+
+[visual.links.block_ref]
+color = [255, 176, 74]
+
+[visual.links.external]
+color = [255, 220, 140]
+
+[visual.tags]
+color = [255, 184, 88]
+
+[visual.date_header]
+foreground_color = [255, 211, 120]
+background_color = [36, 24, 10]
+separator_color = [156, 103, 30]
+
+[visual.page_header]
+foreground_color = [255, 186, 64]
+background_color = [32, 21, 9]
+separator_color = [184, 118, 28]
+
+[visual.heading.h1]
+color = [255, 156, 52]
+
+[visual.heading.h1.separator_above]
+color = [140, 86, 24]
+
+[visual.heading.h1.separator_below]
+color = [255, 170, 60]
+
+[visual.heading.h2]
+color = [255, 190, 72]
+
+[visual.heading.h2.separator_above]
+color = [184, 118, 28]
+
+[visual.heading.h2.separator_below]
+color = [255, 190, 72]
+
+[visual.heading.h3]
+color = [242, 204, 104]
+
+[visual.heading.h3.separator_above]
+color = [164, 112, 40]
+
+[visual.heading.h3.separator_below]
+color = [242, 204, 104]
+
+[visual.heading.h4]
+color = [228, 187, 112]
+
+[visual.heading.h4.separator_above]
+color = [142, 104, 52]
+
+[visual.heading.h4.separator_below]
+color = [228, 187, 112]
+
+[visual.horizontal_rule]
+color = [128, 84, 24]
+
+[visual.parent_focus_connector]
+color = [170, 118, 46]
+
+[visual.code_block]
+background_color = [28, 20, 12]
+border_color = [148, 98, 34]
+
+[visual.overlays]
+border_color = [198, 136, 46]
+selection_foreground_color = [28, 20, 12]
+selection_background_color = [198, 136, 46]
+
+[visual.table]
+border_color = [146, 96, 32]
+header_foreground = [255, 218, 132]
+header_background = [52, 34, 14]
+zebra_background = [34, 24, 12]
+
+[visual.inline_code]
+background_color = [60, 39, 16]
+foreground_color = [255, 214, 124]
+
+[visual.task_status.todo]
+keyword_color = [255, 198, 82]
+text_color = [240, 224, 194]
+
+[visual.task_status.doing]
+keyword_color = [255, 170, 58]
+text_color = [248, 226, 188]
+
+[visual.task_status.done]
+keyword_color = [230, 192, 96]
+text_color = [170, 146, 112]

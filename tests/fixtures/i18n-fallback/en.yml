@@ -1,0 +1,3 @@
+fixture:
+  only_english: "English-only fixture"
+  present: "Present in English"

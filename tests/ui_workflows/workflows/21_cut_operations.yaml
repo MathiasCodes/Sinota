@@ -1,0 +1,103 @@
+# Workflow Test: Cut Operations
+#
+# This test verifies clipboard cut operations (Ctrl+X).
+# It covers character selection, cut, and paste commands.
+
+name: "Clipboard cut operations"
+description: "User selects text, cuts it, and pastes it in another location"
+
+setup:
+  - action: CreateDocument
+  - action: CreatePage
+    page: "CutTest"
+  - action: OpenPage
+    page: "CutTest"
+
+steps:
+  # === Initial state ===
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "CutTest" }
+  - assert: { type: BlockCount, count: 1 }
+  
+  # === Type "Hello World" ===
+  - event: { type: KeyPress, key: "H" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "W" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "r" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "d" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Hello World" }
+  
+  # === Navigate to start ===
+  - event: { type: KeyPress, key: "Home" }
+  - assert: { type: CursorByteOffset, offset: 0 }
+  
+  # === Select "Hello " (5 chars + space) with Shift+Right ===
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - assert: { type: ModeIs, mode: "Edit" }
+  
+  # === Cut selection with Ctrl+X ===
+  - event: { type: KeyPress, key: "x", modifiers: ["Ctrl"] }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "World" }
+  - assert: { type: CursorByteOffset, offset: 0 }
+  
+  # === Navigate to end ===
+  - event: { type: KeyPress, key: "End" }
+  - assert: { type: CursorByteOffset, offset: 5 }
+  
+  # === Create second block ===
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 2 }
+  - assert: { type: CursorBlockIndex, index: 1 }
+  
+  # === Paste with Ctrl+V ===
+  - event: { type: KeyPress, key: "v", modifiers: ["Ctrl"] }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Hello " }
+  
+  # === Type more text ===
+  - event: { type: KeyPress, key: "a" }
+  - event: { type: KeyPress, key: "g" }
+  - event: { type: KeyPress, key: "a" }
+  - event: { type: KeyPress, key: "i" }
+  - event: { type: KeyPress, key: "n" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Hello again" }
+  
+  # === Select "again" with Shift+Left from end ===
+  - event: { type: KeyPress, key: "ArrowLeft", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowLeft", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowLeft", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowLeft", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowLeft", modifiers: ["Shift"] }
+  
+  # === Cut "again" ===
+  - event: { type: KeyPress, key: "x", modifiers: ["Ctrl"] }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Hello " }
+  
+  # === Navigate to first block ===
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: CursorBlockIndex, index: 0 }
+  - event: { type: KeyPress, key: "End" }
+  
+  # === Paste "again" ===
+  - event: { type: KeyPress, key: "v", modifiers: ["Ctrl"] }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Worldagain" }
+  
+  # === Verify final state ===
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "CutTest" }
+  - assert: { type: BlockCount, count: 2 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Worldagain" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Hello " }
+

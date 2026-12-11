@@ -1,0 +1,641 @@
+# Deutsche Übersetzungen für Sinota UI
+# Format: YAML Schlüssel-Wert-Paare
+# Variablen: Verwenden Sie %{variable_name} für Platzhalter
+
+# Statusleiste Beschriftungen und Meldungen
+startup_progress:
+  workspace: "Arbeitsbereich wird vorbereitet..."
+  git: "Git wird geprüft..."
+  document: "Dokument wird geladen..."
+  editor: "Editor wird vorbereitet..."
+  tui: "Terminal-Oberfläche wird gestartet..."
+
+status_bar:
+  # Link-Anzeige
+  link_prefix: "Link: "
+  link_hint_open: "('o' zum Öffnen drücken)"
+  link_count: "(Erster von %{count} Links)"
+
+  # Statistik-Trennzeichen
+  separator: " · "
+
+  # Präfix für ausstehende Tasten (Mehrfach-Tasten-Sequenzen)
+  pending_key_arrow: " → "
+  confirm: "Bestätigen"
+  cancel: "Abbrechen"
+
+tasks_overview:
+  group:
+    overdue: "Überfällig"
+    today: "Heute"
+    upcoming: "Anstehend"
+    no_date: "Ohne Datum"
+    completed: "Abgeschlossen"
+  column:
+    status: "Status"
+    task: "Aufgabe"
+    due: "Fällig"
+    source: "Quelle"
+  source: "Quelle: %{page}"
+  due: "Fällig: %{date}"
+  priority: "Priorität: %{priority}"
+  priority_high: "Hoch"
+  priority_normal: "Normal"
+  priority_low: "Niedrig"
+  warning: "⚠ Metadatenwarnung"
+
+overlays:
+  alert:
+    warning_title: "Warnung"
+    error_title: "Fehler"
+  link_target:
+    title: "Verweis"
+
+editing:
+  alert:
+    frontmatter_indent_blocked: "Einrücken nicht möglich: Frontmatter-Zeilen können keine Kindblöcke haben."
+
+page_name:
+  empty: "Der Seitenname darf nicht leer sein"
+  forbidden_character: "Zeichen '%{character}' ist in Seitennamen nicht erlaubt"
+  reserved: "\"%{name}\" ist unter Windows reserviert"
+
+persistence:
+  alert:
+    frontmatter_children_repaired: "Ungültige Kindblöcke unter Frontmatter wurden beim Speichern in den Seiteninhalt verschoben."
+    save_conflict_modified: "\"%{page}\" wurde auf der Festplatte geändert; deine Änderungen wurden als \"%{copy}\" gesichert"
+    save_conflict_deleted: "\"%{page}\" wurde auf der Festplatte gelöscht; deine Änderungen wurden als \"%{copy}\" gesichert"
+    save_conflict_copy_failed: "\"%{page}\" wurde auf der Festplatte geändert; Konfliktkopie konnte nicht gespeichert werden (%{error}). Speichern dieser Seite ist blockiert."
+    save_conflict_reload_failed: "\"%{page}\" wurde auf der Festplatte geändert; deine Änderungen wurden als \"%{copy}\" gesichert, aber die Festplattenversion konnte nicht geladen werden (%{error}). Speichern dieser Seite ist blockiert."
+
+workspace_format:
+  refused_newer: "Der Arbeitsbereich %{path} verwendet das Datenformat in Version %{found}, dieses Sinota unterstützt aber nur Version %{supported}. Öffnen Sie ihn mit einem neueren Sinota oder wählen Sie einen anderen Arbeitsbereich."
+  refused_unreadable: "Der Arbeitsbereich %{path} hat eine unlesbare Formatmarkierung (%{error}); dieses Sinota unterstützt nur Version %{supported}. Öffnen Sie ihn mit einem neueren Sinota oder wählen Sie einen anderen Arbeitsbereich."
+
+# Git-Status-Meldungen
+git:
+  clean: "Git: Sauber"
+  dirty: "Git: %{parts}"
+  conflict: "Git: Konflikt"
+  error: "Git: Fehler"
+  offline: "Git: Offline"
+
+  # Git-Status-Teile (für dirty-Status)
+  uncommitted: "*%{count}"
+  ahead: "↑%{count}"
+  behind: "↓%{count}"
+
+  # Git-Operations-Fehlermeldungen
+  operation:
+    commit: "Commit"
+    push: "Push"
+    pull: "Pull"
+    fetch: "Fetch"
+    startup_pull: "Startup-Pull"
+  alert:
+    commit_failed: "Commit fehlgeschlagen: %{message}"
+    push_failed: "Push fehlgeschlagen: %{message}"
+    pull_failed: "Pull fehlgeschlagen: %{message}"
+    fetch_failed: "Fetch fehlgeschlagen: %{message}"
+    operation_failed_for_root: "Git-%{operation} für %{root} fehlgeschlagen: %{message}"
+    operation_blocked_for_root: "Git-%{operation} für %{root} blockiert: %{message}"
+    startup_pull_failed_for_root: "Git-Startup-Pull für %{root} fehlgeschlagen: %{message}"
+    startup_pull_blocked_for_root: "Git-Startup-Pull für %{root} blockiert: %{message}"
+    retained_auto_stash_recovery: "Wiederherstellung eines beibehaltenen Git-Auto-Stash erforderlich:\n%{entries}"
+    retained_auto_stash_entry: "- %{root} (%{path}): Lokale Änderungen befinden sich weiterhin in einem beibehaltenen Sinota-Auto-Stash. Prüfe und stelle den Stash mit externen Git-Werkzeugen wieder her."
+    merge_in_progress: "Merge läuft - Konflikte vor dem Bearbeiten auflösen"
+    rebase_in_progress: "Rebase läuft - Konflikte vor dem Bearbeiten auflösen"
+    cherry_pick_in_progress: "Cherry-Pick läuft - Konflikte vor dem Bearbeiten auflösen"
+    revert_in_progress: "Revert läuft - Konflikte vor dem Bearbeiten auflösen"
+    index_conflicts: "Repository hat ungelöste Konflikte"
+    stash_pop_conflict: "Stash Pop hat Konflikte verursacht - vor dem Bearbeiten auflösen"
+
+# Fehlermeldungen
+errors:
+  path_required: "Pfad erforderlich"
+
+query_blocks:
+  empty: "Keine Treffer"
+  error: "Abfragefehler: %{message}"
+  execution_error: "Abfrage fehlgeschlagen: %{message}"
+
+excerpt:
+  alert:
+    root_deleted: "Auszug-Quellblock wurde gelöscht."
+
+clipboard:
+  alert:
+    no_code_snippet_at_cursor: "Kein Code in diesem Block."
+    empty_code_snippet: "Codevorkommen ist leer."
+    copy_code_block_failed: "Codeblock-Kopie fehlgeschlagen"
+    stale_code_source: "Der Quellblock wurde geändert oder gelöscht; es wurde nichts kopiert."
+
+keymap:
+  alert:
+    read_error: "Keymap-Warnung: %{path} konnte nicht gelesen werden: %{error}. Die Standard-Keymap wird verwendet."
+    parse_error: "Keymap-Warnung: %{path} konnte nicht geparst werden: %{error}. Die Standard-Keymap wird verwendet."
+    invalid_command_entry: "Keymap-Warnung: Der Befehl '%{command_id}' wurde verworfen (%{reason})."
+    conflicting_command_entry: "Keymap-Warnung: Der Befehl '%{command_id}' wurde verworfen, weil seine Tasten mit einer anderen aktiven Belegung kollidieren."
+    additional_warnings: "%{message} (%{count} weitere Keymap-Warnung(en))"
+
+theme:
+  alert:
+    invalid_file_value: "Theme-Warnung: Ungültiger Wert für theme.file '%{value}'; es wird auf theme.toml zurückgefallen."
+    missing_file: "Theme-Warnung: Theme-Datei '%{path}' existiert nicht. Es werden nur config-/Default-Farben verwendet."
+    read_error: "Theme-Warnung: %{path} konnte nicht gelesen werden: %{error}."
+    parse_error: "Theme-Warnung: %{path} konnte nicht geparst werden: %{error}."
+
+templates:
+  warning:
+    unresolved_reference: "Die ausgewählte Vorlage ist nicht mehr verfügbar"
+    ineligible_active_block: "Vorlage einfügen ist für diesen Block nicht verfügbar"
+    empty_template: "Die ausgewählte Vorlage enthält keine Inhalte"
+    invalid_placeholder: "Die Vorlage enthält einen ungültigen Platzhalter"
+
+# Dialog titles und Beschriftungen
+dialogs:
+  task_due:
+    title: "Fälligkeitsdatum bearbeiten"
+    date: "Fällig am (JJJJ-MM-TT)"
+    format_hint: "Format: JJJJ-MM-TT"
+    invalid_date: "Ein gültiges Datum im Format JJJJ-MM-TT eingeben"
+    valid_date: "Gültiges Datum"
+    remove: "Fälligkeitsdatum entfernen"
+    remove_disabled: "Fälligkeitsdatum entfernen (nicht gesetzt)"
+    linked_hint: "Verknüpfter Datumsstil bleibt erhalten"
+    confirm_hint: "Enter: bestätigen · Tab: Entfernen · Esc: abbrechen"
+    invalid_source: "Ungültige oder doppelte due::-Zeilen zuerst in der Quellaufgabe korrigieren"
+    stale: "Aufgabe geändert; Fälligkeitsdatum wurde nicht gespeichert"
+    no_selected_task: "Zuerst eine Aufgabe in der Aufgabenübersicht auswählen"
+  task_priority:
+    title: "Priorität bearbeiten"
+    help: "↑/↓ wählen · Enter OK · Esc zurück"
+    invalid_source: "Ungültige oder doppelte priority::-Zeilen zuerst in der Quellaufgabe korrigieren"
+    stale: "Aufgabe geändert; Priorität wurde nicht gespeichert"
+    no_selected_task: "Zuerst eine Aufgabe in der Aufgabenübersicht auswählen"
+  template_picker:
+    title: "Vorlage einfügen"
+    filter: "Filter"
+    empty: "Keine Vorlagen verfügbar"
+    no_match: "Keine Vorlagen entsprechen dem Filter"
+    duplicate: "(doppelter Name)"
+    help: "↑/↓ oder Bild auf/ab zum Navigieren · Enter zum Einfügen · Esc löscht den Filter oder schließt"
+  code_copy:
+    title: "Code zum Kopieren auswählen"
+    help: "↑/↓ oder Bild auf/ab zum Bewegen · Eingabe zum Kopieren · Esc zum Abbrechen"
+    inline_code: "Inline"
+    fenced_code: "Codeblock"
+  # Quick Open dialog
+  quick_open:
+    title: "Schnellöffnen"
+    search: "Suche"
+    placeholder: "Tippen zum Suchen oder Erstellen"
+    create_new: "Erstelle \"%{name}\""
+    results_title: "Ergebnisse"
+    details_title: "Details"
+    hint_open: "Öffnen"
+    hint_close: "Schließen"
+    hint_move_up: "Nach Oben"
+    hint_move_down: "Nach Unten"
+    section_pinned: "ANGEHEFTET (%{count})"
+    section_recent: "ZU LETZT (%{count})"
+    section_pages: "SEITEN (%{count})"
+    section_properties: "EIGENSCHAFTEN (%{count})"
+    section_tags: "TAGS (%{count})"
+    section_page_tags: "SEITEN-TAGS (%{count})"
+    section_blocks: "BLÖCKE (%{count})"
+    section_blocks_limited: "BLÖCKE (%{total} gesamt, zeige 1-10)"
+
+  # Workspace Switcher Dialog
+  workspace_switcher:
+    title_recent: "Zuletzt verwendet"
+    title_path: "Pfad"
+    no_recent: "Keine zuletzt verwendeten Arbeitsbereiche"
+    help_recent: "Wählen Sie einen Arbeitsbereich aus der Liste der zuletzt verwendeten Arbeitsbereiche."
+    help_recent_startup: "Wählen Sie einen Arbeitsbereich aus der Liste der zuletzt verwendeten Arbeitsbereiche."
+    help_path: "Geben Sie den Pfad zu einem bestehenden Arbeitsbereich oder zu einem leeren bzw. neu anzulegenden Verzeichnis ein, das als Arbeitsbereich verwendet werden soll."
+    help_path_startup: "Geben Sie den Pfad zu einem bestehenden Arbeitsbereich oder zu einem leeren bzw. neu anzulegenden Verzeichnis ein, das als Arbeitsbereich verwendet werden soll."
+    hint_navigate: "Navigieren"
+    hint_complete_path: "Pfad ergänzen"
+    hint_remove_recent: "Aus Verlauf entfernen"
+    hint_confirm: "Wechseln"
+    hint_close: "Abbrechen"
+    confirm_non_empty_title: "Verzeichnis als Arbeitsbereich verwenden?"
+    confirm_non_empty_message: "Das gewählte Verzeichnis ist nicht leer und scheint kein Sinota-Arbeitsbereich zu sein."
+    confirm_accept_hint: "Trotzdem nutzen"
+    confirm_cancel_hint: "Zurück"
+    remove_failed: "Zuletzt verwendete Arbeitsbereiche konnten nicht aktualisiert werden"
+
+  # Autocomplete Popup
+  autocomplete:
+    placeholder: "Seite suchen"
+    create_new_page: "Neue Seite anlegen"
+    new_tag: "Neuer Tag"
+
+  rename_page:
+    title: "Seite umbenennen"
+    input_title: "Neuer Name"
+    hint_empty: "Name darf nicht leer sein"
+    hint_forbidden_character: "Zeichen '%{character}' ist nicht erlaubt"
+    hint_reserved: "\"%{name}\" ist unter Windows reserviert"
+    hint_collision: "Eine Seite mit diesem Namen existiert bereits"
+    hint_failed: "Umbenennen fehlgeschlagen. Bitte erneut versuchen."
+    journal_not_supported: "Journal-Seiten können nicht umbenannt werden"
+    hint_confirm: "Umbenennen"
+    hint_close: "Abbrechen"
+    actions: "[%{enter}] Umbenennen   [%{esc}] Abbrechen"
+
+  delete_page:
+    title: "Seite löschen"
+    confirm_message: "Seite \"%{name}\" löschen?"
+    confirm_message_journal: "Journal-Seite \"%{name}\" löschen?"
+    error_failed: "Löschen fehlgeschlagen. Seite wurde nicht entfernt."
+    error_cause: "Ursache: %{cause}"
+    error_trash_hint: "Kein System-Papierkorb? strategy = \"hard_delete\" in [persistence.delete] setzen."
+    hint_confirm: "Löschen"
+    hint_close: "Abbrechen"
+    actions: "[%{enter}] Löschen   [%{esc}] Abbrechen"
+
+  move_page_to_workspace:
+    title: "Seite in Arbeitsbereich verschieben"
+    input_title: "Ziel-Arbeitsbereich"
+    linked_pages_title: "Verknüpfte Seiten"
+    linked_pages_info: "Alle markierten Seiten werden mit verschoben."
+    linked_pages_empty: "Keine verknüpften Seiten gefunden"
+    linked_page_collision_hint: "existiert bereits im Ziel; bleibt in der Quelle"
+    page_name: "Seite: %{name}"
+    keep_placeholder_label: "Lokale Platzhalter-Seite behalten"
+    keep_placeholder_on: "Ja"
+    keep_placeholder_off: "Nein"
+    default_retained_page_message: "Diese Seite wurde nach '%{target}' verschoben"
+    hint_empty: "Geben Sie einen Ziel-Arbeitsbereichspfad ein"
+    hint_same_workspace: "Der Ziel-Arbeitsbereich muss sich vom aktuellen Arbeitsbereich unterscheiden"
+    hint_destination_exists: "Im Ziel-Arbeitsbereich existiert bereits eine Seite mit diesem Dateinamen"
+    hint_new_target_needs_creation_confirmation: "Ziel-Arbeitsbereich existiert nicht. Drücke Enter einmal, um das Erstellen zu bestätigen."
+    hint_new_target_creation_confirmed: "Erstellen des neuen Ziel-Arbeitsbereichs bestätigt. Drücke erneut Enter zum Verschieben."
+    hint_failed: "Verschieben fehlgeschlagen. Bitte erneut versuchen."
+    hint_navigate: "Navigieren"
+    hint_complete_path: "Pfad ergänzen"
+    hint_toggle: "Umschalten"
+    hint_confirm: "Verschieben"
+    hint_close: "Abbrechen"
+    journal_not_supported: "Journal-Seiten können nicht in einen anderen Arbeitsbereich verschoben werden"
+    actions: "[%{up}/%{down}] Navigieren   [%{enter}] Verschieben   [%{tab}] Feld wechseln   [%{space}] Umschalten   [%{esc}] Abbrechen"
+
+  command_list:
+    title: "Kommandoliste"
+    filter: "Filter"
+    empty_section: "Keine verfügbaren Kommandos"
+    no_results: "Kein Kommando passt zum aktuellen Filter"
+    section_global: "Global"
+    section_selection_mode: "Selektionsmodus"
+    section_edit_mode: "Editiermodus"
+    section_visual_mode: "Visualmodus"
+  which_key:
+    commands_fallback: "Kommandos …"
+    overflow: "Weitere Befehle: %{count}"
+
+# Befehlsbeschreibungen (kurz für Statusleiste, lang für ? Dialog)
+commands:
+  namespaces:
+    git: "Git"
+    table_editor: "Tabelleneditor"
+    time_tracking: "Zeiterfassung"
+  short:
+    # Navigation
+    move_up: "Hoch"
+    move_down: "Runter"
+    move_left: "Links"
+    move_right: "Rechts"
+    move_word_left: "Wort Links"
+    move_word_right: "Wort Rechts"
+    home: "Pos1"
+    end: "Ende"
+    document_home: "Dok Anfang"
+    document_end: "Dok Ende"
+
+    # Blockauswahl-Navigation
+    select_prev_block: "Vorheriger"
+    select_next_block: "Nächster"
+    select_page_up: "Seite Hoch"
+    select_page_down: "Seite Runter"
+    move_selection_up: "Block Hoch"
+    move_selection_down: "Block Runter"
+
+    # Zeichenauswahl
+    extend_selection_left: "Auswahl Links"
+    extend_selection_right: "Auswahl Rechts"
+    extend_selection_up: "Auswahl Hoch"
+    extend_selection_down: "Auswahl Runter"
+    extend_selection_word_left: "Auswahl Wort Links"
+    extend_selection_word_right: "Auswahl Wort Rechts"
+    extend_selection_home: "Auswahl Pos1"
+    extend_selection_end: "Auswahl Ende"
+
+    # Blockauswahl
+    extend_block_selection_up: "Block Hoch"
+    extend_block_selection_down: "Block Runter"
+
+    # Bearbeitung
+    insert_text: "Text Einfügen"
+    insert_hard_line_break: "Harter Umbruch"
+    delete_backward: "Rückwärts Löschen"
+    delete_forward: "Vorwärts Löschen"
+    delete_word_backward: "Wort Rückwärts"
+    delete_word_forward: "Wort Vorwärts"
+    delete_selection: "Auswahl Löschen"
+    delete_selection_subtree: "Auswahl Löschen"
+    delete_multi_block_selection: "Blöcke Löschen"
+    replace_selection: "Auswahl Ersetzen"
+
+    # Block-Operationen
+    split_block: "Block Teilen"
+    indent: "Einrücken"
+    outdent: "Ausrücken"
+    indent_multi_block_selection: "Blöcke Einrücken"
+    outdent_multi_block_selection: "Blöcke Ausrücken"
+
+    # Zwischenablage
+    copy_selection: "Kopieren"
+    cut_selection: "Ausschneiden"
+    paste_from_clipboard: "Einfügen"
+    copy_code_block_to_clipboard: "Code Kopieren"
+    copy_block_selection: "Blöcke Kopieren"
+    cut_block_selection: "Blöcke Ausschneiden"
+    paste_blocks_from_clipboard: "Blöcke Einfügen"
+    copy_block_reference: "Block-Ref Kopieren"
+
+    # Modus-Wechsel
+    enter_selection_mode: "Auswahlmodus"
+    enter_edit_from_selection: "Bearbeitungsmodus"
+    open_task_source_from_selection: "Task-Quelle Öffnen"
+    clear_selection: "Auswahl Aufheben"
+
+    # Seiteneigenschaften
+    go_to_page_property: "Seiteneigenschaften"
+    cycle_task_status: "Task-Status Zyklus"
+    toggle_block_collapse: "Block Ein-/Ausklappen"
+    collapse_block: "Block Zuklappen"
+    expand_block: "Block Aufklappen"
+
+    # Links
+    open_page_search: "Seitensuche"
+    find_next_match: "Nächster Treffer"
+    find_previous_match: "Vorheriger Treffer"
+    follow_link: "Link Öffnen"
+    follow_link_in_reference_pane: "Link im Referenzbereich öffnen"
+    open_actionable_target: "Ziel öffnen"
+    open_actionable_target_in_reference_pane: "Ziel im Referenzbereich öffnen"
+    open_first_link: "Link Öffnen"
+    open_link_at_index: "Link %{index} Öffnen"
+    dismiss_alerts: "Hinweis Schließen"
+    open_config_file: "Config"
+    open_tasks_overview: "Aufgaben"
+    start_task_tracking: "Zeiterfassung starten/fortsetzen"
+    pause_task_tracking: "Zeiterfassung pausieren"
+    finish_task_tracking: "Zeiterfassung abschließen"
+    open_task_due_dialog: "Fälligkeitsdatum festlegen"
+    open_task_priority_dialog: "Aufgabenpriorität festlegen"
+    toggle_task_grouping: "Aufgabengruppierung umschalten"
+    toggle_task_completed: "Erledigte Aufgaben ein- oder ausblenden"
+    open_block_excerpt: "Auszug"
+    open_rename_page_dialog: "Seite Umbenennen"
+    open_delete_page_dialog: "Seite Löschen"
+    confirm_delete_page: "Seite Löschen Bestätigen"
+    open_move_page_to_workspace_dialog: "Seite Verschieben"
+    move_page_to_workspace_select_all_linked_pages: "Alle Links Markieren"
+    move_page_to_workspace_deselect_all_linked_pages: "Alle Links Abwählen"
+
+    # Journal
+    open_journal_stream: "Journal"
+    jump_to_today_and_edit: "Heute"
+    jump_to_previous_day: "Vorheriger Tag"
+    jump_to_next_day: "Nächster Tag"
+
+    # Verlauf
+    navigate_back: "Zurück"
+    navigate_forward: "Vorwärts"
+    open_current_target_in_reference_pane: "Aktuelles im Referenzbereich öffnen"
+    open_selected_source_in_reference_pane: "Ausgewählte Quelle im Referenzbereich öffnen"
+    open_in_reference_pane: "Im Referenzbereich öffnen"
+    close_reference_pane: "Referenzbereich schließen"
+    focus_other_pane: "Anderen Bereich fokussieren"
+    scroll_reference_pane_up: "Referenzbereich hochscrollen"
+    scroll_reference_pane_down: "Referenzbereich runterscrollen"
+    undo: "Rückgängig"
+    redo: "Wiederholen"
+
+    # Git
+    git_commit: "Git Commit & Push"
+    git_pull_rebase: "Git Pull"
+    git_fetch: "Git Fetch"
+
+    # Tabelleneditor
+    open_table_editor: "Tabelleneditor öffnen"
+    table_move_cursor_up: "Zelle Hoch"
+    table_move_cursor_down: "Zelle Runter"
+    table_move_cursor_left: "Zelle Links"
+    table_move_cursor_right: "Zelle Rechts"
+    table_next_cell: "Nächste Zelle"
+    table_prev_cell: "Vorige Zelle"
+    table_enter_cell_edit: "Zelle Bearbeiten"
+    table_close_editor: "Tabelle Speichern"
+    table_insert_row_below: "Zeile Unten"
+    table_insert_row_above: "Zeile Oben"
+    table_insert_col_right: "Spalte Rechts"
+    table_insert_col_left: "Spalte Links"
+    table_delete_row: "Zeile Löschen"
+    table_delete_col: "Spalte Löschen"
+    table_move_row_up: "Zeile Hoch"
+    table_move_row_down: "Zeile Runter"
+    table_move_col_left: "Spalte Nach Links"
+    table_move_col_right: "Spalte Nach Rechts"
+    table_cycle_alignment: "Ausrichten"
+
+    # App-Aktionen
+    open_quick_open: "Schnellöffnen"
+    quick_open_pin_page: "Seite Anheften"
+    quick_open_unpin_page: "Seite Lösen"
+    open_workspace_switcher: "Arbeitsbereich"
+    insert_template: "Vorlage einfügen"
+    open_command_list: "Kommandos"
+    quit: "Beenden"
+    none: "Keine"
+
+  feedback:
+    unavailable: "%{command} ist im aktuellen Kontext nicht verfügbar"
+
+  long:
+    # Navigation
+    move_up: "Cursor eine Zeile nach oben bewegen"
+    move_down: "Cursor eine Zeile nach unten bewegen"
+    move_left: "Cursor ein Zeichen nach links bewegen"
+    move_right: "Cursor ein Zeichen nach rechts bewegen"
+    move_word_left: "Cursor ein Wort nach links bewegen"
+    move_word_right: "Cursor ein Wort nach rechts bewegen"
+    home: "Cursor zum Zeilenanfang bewegen"
+    end: "Cursor zum Zeilenende bewegen"
+    document_home: "Cursor zum Dokumentanfang bewegen"
+    document_end: "Cursor zum Dokumentende bewegen"
+
+    # Blockauswahl-Navigation
+    select_prev_block: "Vorherigen Block auswählen"
+    select_next_block: "Nächsten Block auswählen"
+    select_page_up: "Auswahl um eine Ansichtsseite nach oben bewegen"
+    select_page_down: "Auswahl um eine Ansichtsseite nach unten bewegen"
+    move_selection_up: "Ausgewählten Block oder Blockgruppe um einen Geschwisterplatz nach oben bewegen"
+    move_selection_down: "Ausgewählten Block oder Blockgruppe um einen Geschwisterplatz nach unten bewegen"
+
+    # Zeichenauswahl
+    extend_selection_left: "Auswahl um ein Zeichen nach links erweitern"
+    extend_selection_right: "Auswahl um ein Zeichen nach rechts erweitern"
+    extend_selection_up: "Auswahl um eine Zeile nach oben erweitern"
+    extend_selection_down: "Auswahl um eine Zeile nach unten erweitern"
+    extend_selection_word_left: "Auswahl um ein Wort nach links erweitern"
+    extend_selection_word_right: "Auswahl um ein Wort nach rechts erweitern"
+    extend_selection_home: "Auswahl bis zum Zeilenanfang erweitern"
+    extend_selection_end: "Auswahl bis zum Zeilenende erweitern"
+
+    # Blockauswahl
+    extend_block_selection_up: "Blockauswahl nach oben erweitern"
+    extend_block_selection_down: "Blockauswahl nach unten erweitern"
+
+    # Bearbeitung
+    insert_text: "Text an Cursorposition einfügen"
+    insert_hard_line_break: "Harten Zeilenumbruch einfügen (Zeilenumbruch ohne Block zu teilen)"
+    delete_backward: "Zeichen vor Cursor löschen"
+    delete_forward: "Zeichen nach Cursor löschen"
+    delete_word_backward: "Wort vor Cursor löschen"
+    delete_word_forward: "Wort nach Cursor löschen"
+    delete_selection: "Ausgewählte Zeichen löschen"
+    delete_selection_subtree: "Ausgewählten Block und alle Kinder löschen"
+    delete_multi_block_selection: "Alle ausgewählten Blöcke löschen"
+    replace_selection: "Ausgewählten Text durch neuen Text ersetzen"
+
+    # Block-Operationen
+    split_block: "Block an Cursorposition teilen"
+    indent: "Block einrücken (zum Kind des vorherigen Geschwisterblocks machen)"
+    outdent: "Block ausrücken (eine Ebene nach oben verschieben)"
+    indent_multi_block_selection: "Alle ausgewählten Blöcke einrücken"
+    outdent_multi_block_selection: "Alle ausgewählten Blöcke ausrücken"
+
+    # Zwischenablage
+    copy_selection: "Ausgewählten Text in Zwischenablage kopieren"
+    cut_selection: "Ausgewählten Text in Zwischenablage ausschneiden"
+    paste_from_clipboard: "Text aus Zwischenablage einfügen"
+    copy_code_block_to_clipboard: "Codevorkommen aus dem aktuellen Block kopieren"
+    copy_block_selection: "Ausgewählte Blöcke in Zwischenablage kopieren"
+    cut_block_selection: "Ausgewählte Blöcke in Zwischenablage ausschneiden"
+    paste_blocks_from_clipboard: "Blöcke aus Zwischenablage einfügen"
+    copy_block_reference: "Block-Referenz in Zwischenablage kopieren"
+
+    # Modus-Wechsel
+    enter_selection_mode: "Auswahlmodus aktivieren (aktuellen Block auswählen)"
+    enter_edit_from_selection: "Bearbeitungsmodus am ausgewählten Block aktivieren"
+    open_task_source_from_selection: "Quellblock der ausgewählten Task im Bearbeitungsmodus öffnen"
+    clear_selection: "Blockauswahl aufheben"
+
+    # Seiteneigenschaften
+    go_to_page_property: "Zu Seiteneigenschaften navigieren (Frontmatter)"
+    cycle_task_status: "Task-Status umschalten (TODO -> DOING -> DONE -> keiner)"
+    toggle_block_collapse: "Block-Zuklappstatus umschalten"
+    collapse_block: "Ausgewählten Block zuklappen (keine Aktion, wenn bereits zugeklappt)"
+    expand_block: "Ausgewählten Block aufklappen (keine Aktion, wenn bereits aufgeklappt)"
+
+    # Links
+    open_page_search: "Suchfeld für die aktuelle Seite öffnen"
+    find_next_match: "Zum nächsten Treffer der aktuellen Seite springen"
+    find_previous_match: "Zum vorherigen Treffer der aktuellen Seite springen"
+    follow_link: "Link unter Cursor folgen (Seitenlink, Block-Ref oder externer Link)"
+    follow_link_in_reference_pane: "Link unter Cursor im inaktiven Referenzbereich öffnen"
+    open_actionable_target: "Aktives Ziel am Cursor oder in der ausgewählten Quellzeile öffnen"
+    open_actionable_target_in_reference_pane: "Aktives Ziel im inaktiven Referenzbereich öffnen"
+    open_rename_page_dialog: "Umbenennen-Dialog für aktuelle Seite öffnen"
+    open_delete_page_dialog: "Löschbestätigung für aktuelle Seite öffnen"
+    confirm_delete_page: "Löschen der aktuellen Seite bestätigen"
+    open_move_page_to_workspace_dialog: "Dialog zum Verschieben der aktuellen Seite in einen anderen Arbeitsbereich öffnen"
+    move_page_to_workspace_select_all_linked_pages: "Alle verknüpften Seiten im Verschieben-Dialog auswählen"
+    move_page_to_workspace_deselect_all_linked_pages: "Alle verknüpften Seiten im Verschieben-Dialog abwählen"
+    open_first_link: "Ersten Link im ausgewählten Block öffnen"
+    open_link_at_index: "Link %{index} im ausgewählten Block öffnen"
+    dismiss_alerts: "Aktiven Warn-/Fehlerhinweis schließen"
+    open_config_file: "Die effektive globale config.toml im externen Editor öffnen"
+    open_tasks_overview: "Aufgabenübersicht öffnen"
+    start_task_tracking: "Zeiterfassung für die ausgewählte Aufgabe starten oder fortsetzen"
+    pause_task_tracking: "Das offene Zeitintervall pausieren und die Aufgabe auf DOING lassen"
+    finish_task_tracking: "Zeiterfassung abschließen und die Aufgabe als DONE markieren"
+    open_task_due_dialog: "Fälligkeitsdatum der ausgewählten Aufgabe festlegen"
+    open_task_priority_dialog: "Priorität der ausgewählten Aufgabe festlegen"
+    toggle_task_grouping: "Zwischen Datums- und Seitengruppierung wechseln"
+    toggle_task_completed: "Gruppe erledigter Aufgaben ein- oder ausblenden"
+    open_block_excerpt: "Fokussierte Block-Auszug-Ansicht für den ausgewählten Block öffnen"
+
+    # Journal
+    open_journal_stream: "Journal-Stream öffnen"
+    jump_to_today_and_edit: "Zu heutigem Journal springen und Bearbeitungsmodus aktivieren"
+    jump_to_previous_day: "Zum vorherigen Tag im Journal-Stream springen"
+    jump_to_next_day: "Zum nächsten Tag im Journal-Stream springen"
+
+    # Verlauf
+    navigate_back: "Zur vorherigen Ansicht zurück navigieren"
+    navigate_forward: "Zur nächsten Ansicht vorwärts navigieren"
+    open_current_target_in_reference_pane: "Aktuelles Ziel im Referenzbereich anzeigen"
+    open_selected_source_in_reference_pane: "Ausgewählte Quelle im Referenzbereich anzeigen"
+    open_in_reference_pane: "Ein Ziel im Referenzbereich öffnen"
+    close_reference_pane: "Referenzbereich schließen und aktive Ansicht behalten"
+    focus_other_pane: "Fokus zum anderen Bereich wechseln"
+    scroll_reference_pane_up: "Inaktiven Referenzbereich zu älteren Inhalten scrollen"
+    scroll_reference_pane_down: "Inaktiven Referenzbereich zu neueren Inhalten scrollen"
+    undo: "Letzte Änderung rückgängig machen"
+    redo: "Letzte rückgängig gemachte Änderung wiederholen"
+
+    # Git
+    git_commit: "Alle Änderungen committen und zum Remote pushen"
+    git_pull_rebase: "Mit Rebase vom Remote pullen"
+    git_fetch: "Vom Remote-Origin fetchen"
+
+    # Tabelleneditor
+    open_table_editor: "Tabelleneditor für die erste Pipe-Tabelle des ausgewählten Blocks öffnen"
+    table_move_cursor_up: "Aktive Tabellenzelle nach oben bewegen"
+    table_move_cursor_down: "Aktive Tabellenzelle nach unten bewegen"
+    table_move_cursor_left: "Aktive Tabellenzelle nach links bewegen"
+    table_move_cursor_right: "Aktive Tabellenzelle nach rechts bewegen"
+    table_next_cell: "Zur nächsten Tabellenzelle wechseln"
+    table_prev_cell: "Zur vorherigen Tabellenzelle wechseln"
+    table_enter_cell_edit: "Aktive Tabellenzelle bearbeiten"
+    table_close_editor: "Bearbeitete Tabelle speichern und Dialog schließen"
+    table_insert_row_below: "Leere Zeile unter der aktiven Zeile einfügen"
+    table_insert_row_above: "Leere Zeile über der aktiven Zeile einfügen"
+    table_insert_col_right: "Leere Spalte rechts einfügen"
+    table_insert_col_left: "Leere Spalte links einfügen"
+    table_delete_row: "Aktive Tabellenzeile löschen"
+    table_delete_col: "Aktive Tabellenspalte löschen"
+    table_move_row_up: "Aktive Zeile nach oben verschieben"
+    table_move_row_down: "Aktive Zeile nach unten verschieben"
+    table_move_col_left: "Aktive Spalte nach links verschieben"
+    table_move_col_right: "Aktive Spalte nach rechts verschieben"
+    table_cycle_alignment: "Ausrichtung der aktiven Spalte umschalten"
+
+    # App-Aktionen
+    open_quick_open: "Seitensuch-Palette öffnen"
+    open_workspace_switcher: "Arbeitsbereich-Wechsler-Dialog öffnen"
+    insert_template: "Vorlagenauswahl öffnen"
+    open_command_list: "Kommandoliste öffnen"
+    quit: "Anwendung beenden"
+    none: "Keine Aktion"
+
+config:
+  alert:
+    open_failed: "Konfigurationsdatei konnte nicht geöffnet werden: %{path}"
+    invalid_link_schemes: "Config-Warnung: Ungültige Schlüssel in [links.schemes] werden ignoriert: %{keys}."
+
+# Modifikatortasten-Labels
+modifiers:
+  ctrl: "Strg"
+  alt: "Alt"
+  shift: "Umschalt"
+time_tracking:
+  duration: "Dauer"
+  column: "Zeit"
+  check_entries: "Zeitangaben prüfen"
+  invalid_entries: "Ungültige Zeiterfassungsdaten. Zeitangaben für diese Aufgabe prüfen."

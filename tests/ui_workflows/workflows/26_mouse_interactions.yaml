@@ -1,0 +1,75 @@
+# Workflow Test: Mouse Interactions (DISABLED)
+#
+# This test would verify mouse click interactions for block selection.
+# Currently disabled because mouse click events are not yet implemented
+# in the replay engine.
+#
+# When implemented, this test should cover:
+# - Clicking on a block to select it
+# - Clicking on a block to place cursor
+# - Double-clicking to select word
+# - Click and drag to select text
+
+name: "Mouse interactions (disabled)"
+description: "Mouse click interactions for block selection and cursor placement"
+
+setup:
+  - action: CreateDocument
+  - action: CreatePage
+    page: "MouseTest"
+  - action: OpenPage
+    page: "MouseTest"
+
+steps:
+  # === Initial state ===
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "MouseTest" }
+  - assert: { type: BlockCount, count: 1 }
+
+  # === Create multiple blocks ===
+  - event: { type: KeyPress, key: "B" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "c" }
+  - event: { type: KeyPress, key: "k" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "1" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "B" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "c" }
+  - event: { type: KeyPress, key: "k" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "2" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "B" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "c" }
+  - event: { type: KeyPress, key: "k" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "3" }
+  - assert: { type: BlockCount, count: 3 }
+
+  # === Switch to Select mode ===
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+
+  # TODO: When mouse clicks are implemented, add tests like:
+  # - event: { type: MouseClick, row: 5, col: 10 }
+  # - assert: { type: SelectedBlockIndex, index: 1 }
+  # - event: { type: MouseClick, row: 7, col: 15 }
+  # - assert: { type: SelectedBlockIndex, index: 2 }
+
+  # === For now, just verify keyboard navigation works ===
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: SelectedBlockIndex, index: 1 }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: SelectedBlockIndex, index: 0 }
+
+  # === Verify final state ===
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: PageIs, page: "MouseTest" }
+  - assert: { type: BlockCount, count: 3 }
+

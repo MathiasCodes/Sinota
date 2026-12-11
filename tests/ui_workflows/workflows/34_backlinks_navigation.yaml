@@ -1,0 +1,98 @@
+# Workflow Test: Backlinks Navigation
+#
+# This test reproduces the bug where navigating to a backlink block switches
+# the entire view to the source page instead of staying on the current page.
+#
+# Reproduction steps (from user report):
+# 1. Create page "ProjectOverview" with content "This is the main page"
+# 2. Create page "FeatureRequest" with content "A child page for [[ProjectOverview]]"
+# 3. Add child block to "FeatureRequest": "And here some additional information"
+# 4. Navigate back to "ProjectOverview"
+# 5. See main block + backlinks section (correct)
+# 6. Press Arrow-Down to navigate to backlink
+# 7. BUG: View switches to show only "FeatureRequest" content instead of staying on "ProjectOverview"
+#
+# Expected behavior:
+# - Selection should move to backlink block
+# - Page should REMAIN "ProjectOverview" (not switch to "FeatureRequest")
+# - Both "ProjectOverview" content AND backlinks should still be visible
+
+name: "Backlinks navigation stays on same page"
+description: "Reproduces bug where navigating to backlink switches entire view to source page"
+
+setup:
+  - action: CreateDocument
+  - action: CreatePage
+    page: "ProjectOverview"
+  - action: OpenPage
+    page: "ProjectOverview"
+  - action: InsertText
+    text: "This is the main page"
+  - action: CreatePage
+    page: "FeatureRequest"
+  - action: OpenPage
+    page: "FeatureRequest"
+  - action: InsertText
+    text: "A child page for [[ProjectOverview]]"
+  - action: OpenPage
+    page: "ProjectOverview"
+
+steps:
+  # === Initial state - on ProjectOverview page ===
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "ProjectOverview" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "This is the main page" }
+
+  # === Verify main content is visible in buffer ===
+  # Main block should be rendered with bullet prefix "• "
+  - assert: { type: BufferContains, text: "• This is the main page", position: [0, 0], case_sensitive: true }
+
+  # === Verify backlinks section is visible ===
+  # After main content (row 0), there should be:
+  # - Empty line (row 1) - BacklinksSpacing
+  # - "Backlinks" header (row 2)
+  # - Empty line (row 3) - BacklinksSpacing (after header)
+  # - Source page "FeatureRequest" (row 4)
+  # - Backlink block "• A child page for ProjectOverview" (row 5) - note: [[]] are removed in rendering
+  - assert: { type: BufferContains, text: "Backlinks", position: [0, 2], case_sensitive: true }
+  - assert: { type: BufferContains, text: "FeatureRequest", position: [0, 4], case_sensitive: true }
+  # Note: Text may be truncated due to terminal width, so we only check the beginning
+  - assert: { type: BufferContains, text: "• A child page for", position: [0, 5], case_sensitive: true }
+
+  # === Navigate down with Arrow key (in Edit mode) ===
+  # This should move cursor to the backlink block from "FeatureRequest" page
+  - event: { type: KeyPress, key: "Down" }
+
+  # === CRITICAL: Verify we're STILL on ProjectOverview page ===
+  # BUG REPORT: "beim Springen zu einem Backlink-Block wird plötzlich die gesamte Seite ausgetauscht"
+  # Expected: Page stays "ProjectOverview"
+  # Actual (if bug exists): Page switches to "FeatureRequest"
+  - assert: { type: PageIs, page: "ProjectOverview" }
+
+  # === Verify rendered backlink rows are selected, not edited in-place ===
+  - assert: { type: ModeIs, mode: "Select" }
+
+  # === CRITICAL: Verify BOTH main content AND backlinks are STILL visible ===
+  # BUG REPORT: "Ich sehe nur noch den Inhalt von 'FeatureRequest' und nicht mehr den von 'ProjectOverview'"
+  # Expected: Both main content and backlinks section visible
+  # Actual (if bug exists): Only "FeatureRequest" content visible
+
+  # Main content should still be visible
+  - assert: { type: BufferContains, text: "• This is the main page", position: [0, 0], case_sensitive: true }
+
+  # Backlinks section should still be visible
+  - assert: { type: BufferContains, text: "Backlinks", position: [0, 2], case_sensitive: true }
+  - assert: { type: BufferContains, text: "FeatureRequest", position: [0, 4], case_sensitive: true }
+  # Note: Text may be truncated due to terminal width, so we only check the beginning
+  - assert: { type: BufferContains, text: "• A child page for", position: [0, 5], case_sensitive: true }
+
+  # === Navigate back up ===
+  - event: { type: KeyPress, key: "Up" }
+
+  # === Verify we're still on ProjectOverview page ===
+  - assert: { type: PageIs, page: "ProjectOverview" }
+
+  # === Verify all content is still visible after navigating back ===
+  - assert: { type: BufferContains, text: "• This is the main page", position: [0, 0], case_sensitive: true }
+  - assert: { type: BufferContains, text: "Backlinks", position: [0, 2], case_sensitive: true }
+

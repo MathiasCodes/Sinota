@@ -1,0 +1,167 @@
+name: Release
+
+# Manually started. Builds Windows x64 and Linux x64 binaries from one commit
+# of the default branch and publishes them as a GitHub pre-release.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  validate:
+    name: Validate version and ref
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.validate.outputs.version }}
+      tag: ${{ steps.validate.outputs.tag }}
+    steps:
+      - name: Require default branch
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [[ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
+            echo "Run this workflow from the default branch ($DEFAULT_BRANCH)." >&2
+            exit 1
+          fi
+
+      - name: Check out selected commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Validate version and ensure tag and release are unused
+        id: validate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash .github/scripts/validate-release-version.sh
+
+  build:
+    name: Build ${{ matrix.name }}
+    needs: validate
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            artifact: release-package-windows-x64
+          - name: Linux x64
+            os: ubuntu-24.04
+            artifact: release-package-linux-x64
+    steps:
+      - name: Check out selected commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: 1.92.0
+
+      - name: Run tests
+        run: cargo test --locked
+
+      - name: Build release executable
+        run: cargo build --locked --release
+
+      - name: Package and verify Windows x64 ZIP
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = 'target/release/sinota.exe'
+          if (-not (Test-Path -Path $exe -PathType Leaf)) { throw 'Release executable was not produced.' }
+          $zip = "sinota-windows-x64-${{ needs.validate.outputs.version }}.zip"
+          Compress-Archive -Path $exe -DestinationPath $zip -CompressionLevel Optimal
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip))
+          try {
+            if (-not ($archive.Entries | Where-Object { $_.FullName -eq 'sinota.exe' })) {
+              throw 'Windows x64 ZIP does not contain sinota.exe at its root.'
+            }
+          } finally { $archive.Dispose() }
+
+      - name: Package and verify Linux x64 archive
+        if: runner.os == 'Linux'
+        run: |
+          test -f target/release/sinota
+          archive="sinota-linux-x64-${{ needs.validate.outputs.version }}.tar.gz"
+          tar -C target/release -czf "$archive" sinota
+          tar -tzf "$archive" | grep -qx 'sinota'
+
+      - name: Upload verified package for publication
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            sinota-windows-x64-*.zip
+            sinota-linux-x64-*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Publish pre-release
+    needs: [validate, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Check out exact built commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Repeat duplicate checks before publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash .github/scripts/validate-release-version.sh
+
+      - name: Download verified packages
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: release-package-*
+          merge-multiple: true
+
+      - name: Verify downloaded packages before tag reservation
+        run: |
+          version="${{ needs.validate.outputs.version }}"
+          zip="sinota-windows-x64-$version.zip"
+          tgz="sinota-linux-x64-$version.tar.gz"
+          test -f "$zip" || { echo "Missing $zip" >&2; exit 1; }
+          test -f "$tgz" || { echo "Missing $tgz" >&2; exit 1; }
+          [[ "$(unzip -Z1 "$zip")" == "sinota.exe" ]] || { echo "$zip must contain only sinota.exe at its root." >&2; exit 1; }
+          [[ "$(tar -tzf "$tgz")" == "sinota" ]] || { echo "$tgz must contain only sinota at its root." >&2; exit 1; }
+
+      - name: Reserve version tag at exact built commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash .github/scripts/reserve-release-tag.sh "${{ needs.validate.outputs.tag }}" "${{ github.sha }}"
+
+      - name: Publish GitHub pre-release at reserved tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version="${{ needs.validate.outputs.version }}"
+          tag="${{ needs.validate.outputs.tag }}"
+          if ! gh release create "$tag" \
+            "sinota-windows-x64-$version.zip" \
+            "sinota-linux-x64-$version.tar.gz" \
+            --repo "$GH_REPO" --verify-tag --title "Sinota $version" \
+            --prerelease --notes "Pre-release $tag: Windows x64 and Linux x64 binaries."; then
+            echo "Release publication failed after reserving $tag at $GITHUB_SHA. The tag was intentionally left intact; manual resolution is required." >&2
+            exit 1
+          fi

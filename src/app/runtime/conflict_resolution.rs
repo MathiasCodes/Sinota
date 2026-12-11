@@ -1,0 +1,322 @@
+//! Runtime side of save-conflict protection (spec/96-file-reload.md section
+//! 4.3): conflict copies, user notices, and the retry schedule for pages
+//! whose resolution is pending.
+
+use std::cell::RefCell;
+use std::path::Path;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use crate::core::commands::CommandExecutor;
+use crate::core::config::AppConfig;
+use crate::core::document::PageKey;
+use crate::core::file_watcher::FileEvent;
+use crate::core::index::LinkIndex;
+use crate::core::logging::LogLevel;
+use crate::core::persistence::{
+    SaveConflictKind, detect_page_conflict, disk_fingerprint, page_file_path_for_page,
+    page_local_fingerprint,
+};
+use crate::core::reload::{ConflictCopy, ResolvedConflict, write_conflict_copy};
+
+use super::state::AppRuntimeState;
+
+/// Delay before an unresolved conflict is retried.
+const CONFLICT_RETRY_INTERVAL: Duration = Duration::from_secs(2);
+
+/// A conflict copy already written for a page whose resolution has not
+/// finished (for example because loading the disk version failed). It lets a
+/// retry reuse the copy instead of writing another one while neither the disk
+/// content nor the local page content changed.
+#[derive(Debug, Clone)]
+pub(crate) struct ConflictCopyRecord {
+    copy: ConflictCopy,
+    /// Size and content hash of the disk file the copy was made against;
+    /// `None` when the file was gone.
+    disk: Option<(u64, u64)>,
+    local: Option<u64>,
+}
+
+/// Keep a page blocked and schedule its next resolution attempt.
+pub(crate) fn block_for_retry(runtime_state: &mut AppRuntimeState, page_key: &PageKey) {
+    runtime_state
+        .conflict_blocked_pages
+        .insert(page_key.clone(), Instant::now() + CONFLICT_RETRY_INTERVAL);
+}
+
+/// Mark a page as conflicted so autosave skips it until it is resolved, and
+/// schedule its resolution on the next background tick.
+pub(crate) fn register_save_conflict(runtime_state: &mut AppRuntimeState, page_key: &PageKey) {
+    runtime_state
+        .conflict_blocked_pages
+        .entry(page_key.clone())
+        .or_insert_with(Instant::now);
+}
+
+/// Queue resolution events for conflicted pages that are due for a retry.
+pub(crate) fn queue_due_conflict_resolutions(
+    config: &AppConfig,
+    workspace_dir: &Path,
+    executor: &CommandExecutor,
+    runtime_state: &mut AppRuntimeState,
+) {
+    let now = Instant::now();
+    let due: Vec<PageKey> = runtime_state
+        .conflict_blocked_pages
+        .iter()
+        .filter(|(_, next_retry)| **next_retry <= now)
+        .map(|(key, _)| key.clone())
+        .collect();
+
+    for page_key in due {
+        let Some(page) = executor.document.get_page(&page_key) else {
+            runtime_state.conflict_blocked_pages.remove(&page_key);
+            continue;
+        };
+        let Ok(path) = page_file_path_for_page(page, workspace_dir, &config.persistence, false)
+        else {
+            runtime_state.conflict_blocked_pages.remove(&page_key);
+            continue;
+        };
+        match detect_page_conflict(page, &path) {
+            None => {
+                runtime_state.conflict_blocked_pages.remove(&page_key);
+                runtime_state.conflict_copy_records.remove(&page_key);
+            }
+            Some(kind) => {
+                runtime_state
+                    .conflict_blocked_pages
+                    .insert(page_key.clone(), now + CONFLICT_RETRY_INTERVAL);
+                let event = match kind {
+                    SaveConflictKind::Unreadable => {
+                        crate::log_event!(
+                            LogLevel::Warn,
+                            "SAVE_BLOCKED_UNREADABLE",
+                            "page" => page_key.as_str()
+                        );
+                        continue;
+                    }
+                    SaveConflictKind::Modified => {
+                        FileEvent::Modified(page_key.as_str().to_string(), path)
+                    }
+                    SaveConflictKind::Deleted => FileEvent::Deleted(page_key.as_str().to_string()),
+                };
+                runtime_state.pending_file_events.push_back(event);
+            }
+        }
+    }
+}
+
+/// Write the local version of a conflicted page as a conflict copy.
+///
+/// Returns `None` after blocking the page, showing an error and scheduling a
+/// retry when the copy cannot be written; the original and the disk stay as
+/// they are.
+pub(crate) fn write_copy_or_block(
+    config: &AppConfig,
+    workspace_dir: &Path,
+    executor: &mut CommandExecutor,
+    runtime_state: &mut AppRuntimeState,
+    link_index: &Rc<RefCell<LinkIndex>>,
+    page_key: &PageKey,
+) -> Option<ConflictCopy> {
+    let page_name = executor
+        .document
+        .get_page(page_key)
+        .map(|page| page.display_name.clone())
+        .unwrap_or_else(|| page_key.as_str().to_string());
+    let path = executor.document.get_page(page_key).and_then(|page| {
+        page_file_path_for_page(page, workspace_dir, &config.persistence, false).ok()
+    });
+    let disk = path.as_deref().and_then(disk_fingerprint);
+    let local = page_local_fingerprint(&executor.document, page_key);
+    if let Some(record) = runtime_state.conflict_copy_records.get(page_key)
+        && record.disk == disk
+        && record.local == local
+        && record.copy.path.exists()
+    {
+        return Some(record.copy.clone());
+    }
+    let now = chrono::Local::now().naive_local();
+    match write_conflict_copy(&mut executor.document, page_key, workspace_dir, config, now) {
+        Ok(copy) => {
+            runtime_state.conflict_copy_records.insert(
+                page_key.clone(),
+                ConflictCopyRecord {
+                    copy: copy.clone(),
+                    disk,
+                    local,
+                },
+            );
+            if copy.imported {
+                link_index.borrow_mut().rebuild_for_page_with_schemes(
+                    &copy.key,
+                    &executor.document,
+                    Some(&[]),
+                    executor.link_schemes(),
+                );
+                executor.page_stats_dirty = true;
+                runtime_state.invalidate_all_prepared_rows();
+                runtime_state.wrap_cache.clear();
+                runtime_state.format_cache.clear();
+                runtime_state.stream_cache.invalidate_page(&copy.key);
+            }
+            Some(copy)
+        }
+        Err(error) => {
+            block_for_retry(runtime_state, page_key);
+            let message = rust_i18n::t!(
+                "persistence.alert.save_conflict_copy_failed",
+                page = page_name.as_str(),
+                error = error.to_string()
+            )
+            .to_string();
+            executor.set_status_error(message.clone());
+            runtime_state.flash_message = Some(message);
+            runtime_state.flash_pending_clear = true;
+            crate::log_event!(
+                LogLevel::Error,
+                "SAVE_CONFLICT_COPY_FAILED",
+                "page" => page_key.as_str(),
+                "error" => error.to_string()
+            );
+            None
+        }
+    }
+}
+
+/// Tell the user that a conflict was resolved and log it at `warn`.
+pub(crate) fn announce_conflict_resolved(
+    executor: &mut CommandExecutor,
+    runtime_state: &mut AppRuntimeState,
+    page_key: &PageKey,
+    page_name: &str,
+    kind: SaveConflictKind,
+    copy: &ConflictCopy,
+) {
+    runtime_state.conflict_blocked_pages.remove(page_key);
+    runtime_state.conflict_copy_records.remove(page_key);
+    let key = match kind {
+        SaveConflictKind::Modified => "persistence.alert.save_conflict_modified",
+        SaveConflictKind::Deleted => "persistence.alert.save_conflict_deleted",
+        SaveConflictKind::Unreadable => return,
+    };
+    let message =
+        rust_i18n::t!(key, page = page_name, copy = copy.display_name.as_str()).to_string();
+    executor.set_status_warning(message.clone());
+    runtime_state.flash_message = Some(message);
+    runtime_state.flash_pending_clear = true;
+    crate::log_event!(
+        LogLevel::Warn,
+        "SAVE_CONFLICT_RESOLVED",
+        "page" => page_key.as_str(),
+        "kind" => format!("{:?}", kind),
+        "copy" => copy.display_name.as_str()
+    );
+}
+
+/// Show the notice for conflicts resolved headlessly (recovery at workspace
+/// open, workspace switch). A page whose disk version could not be loaded gets
+/// its copy recorded, so the runtime retries only the reload.
+pub(crate) fn show_resolved_conflicts(
+    config: &AppConfig,
+    workspace_dir: &Path,
+    executor: &mut CommandExecutor,
+    runtime_state: &mut AppRuntimeState,
+    resolved: Vec<ResolvedConflict>,
+) {
+    for outcome in resolved {
+        let pending_page = outcome
+            .reload_pending
+            .then(|| executor.document.get_page(&outcome.page_key))
+            .flatten();
+        if let Some(page) = pending_page {
+            let disk = page_file_path_for_page(page, workspace_dir, &config.persistence, false)
+                .ok()
+                .and_then(|path| disk_fingerprint(&path));
+            let local = page_local_fingerprint(&executor.document, &outcome.page_key);
+            runtime_state.conflict_copy_records.insert(
+                outcome.page_key.clone(),
+                ConflictCopyRecord {
+                    copy: outcome.copy.clone(),
+                    disk,
+                    local,
+                },
+            );
+            report_reload_failed_after_copy(
+                executor,
+                runtime_state,
+                &outcome.page_key,
+                &outcome.page_name,
+                &outcome.copy,
+                "disk version could not be loaded",
+            );
+        } else {
+            announce_conflict_resolved(
+                executor,
+                runtime_state,
+                &outcome.page_key,
+                &outcome.page_name,
+                outcome.kind,
+                &outcome.copy,
+            );
+        }
+    }
+}
+
+/// Pages whose conflict copy still reflects both the local content and the
+/// disk content, so no new copy is needed and the recovery artifact may skip
+/// them. A page edited after the copy, or a changed file, no longer matches.
+pub(crate) fn pages_covered_by_conflict_copy(
+    config: &AppConfig,
+    workspace_dir: &Path,
+    executor: &CommandExecutor,
+    runtime_state: &AppRuntimeState,
+) -> std::collections::HashSet<PageKey> {
+    runtime_state
+        .conflict_copy_records
+        .iter()
+        .filter(|(key, record)| {
+            let Some(page) = executor.document.get_page(key) else {
+                return false;
+            };
+            let disk = page_file_path_for_page(page, workspace_dir, &config.persistence, false)
+                .ok()
+                .and_then(|path| disk_fingerprint(&path));
+            record.disk == disk
+                && record.local == page_local_fingerprint(&executor.document, key)
+                && record.copy.path.exists()
+        })
+        .map(|(key, _)| (*key).clone())
+        .collect()
+}
+
+/// The copy exists but the disk version could not be loaded into the page.
+/// The page stays dirty and blocked; only the reload is retried.
+pub(crate) fn report_reload_failed_after_copy(
+    executor: &mut CommandExecutor,
+    runtime_state: &mut AppRuntimeState,
+    page_key: &PageKey,
+    page_name: &str,
+    copy: &ConflictCopy,
+    error: &str,
+) {
+    block_for_retry(runtime_state, page_key);
+    let message = rust_i18n::t!(
+        "persistence.alert.save_conflict_reload_failed",
+        page = page_name,
+        copy = copy.display_name.as_str(),
+        error = error
+    )
+    .to_string();
+    executor.set_status_error(message.clone());
+    runtime_state.flash_message = Some(message);
+    runtime_state.flash_pending_clear = true;
+    crate::log_event!(
+        LogLevel::Error,
+        "SAVE_CONFLICT_RELOAD_FAILED",
+        "page" => page_key.as_str(),
+        "copy" => copy.display_name.as_str(),
+        "error" => error
+    );
+}

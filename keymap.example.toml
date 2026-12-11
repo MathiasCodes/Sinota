@@ -1,0 +1,406 @@
+# Sinota Keymap Configuration (generated example)
+#
+# Every public registry command is configurable. Uncomment one command section
+# and adjust its key list; a configured list replaces that command's standard keys.
+
+[keymap]
+disable_defaults = false
+
+# [commands.clear_selection]
+# keys = ["Esc"]
+
+# [commands.close_reference_pane]
+# keys = ["Ctrl+K c"]
+
+# [commands.collapse_block]
+# keys = ["Left"]
+
+# [commands.confirm_delete_page]
+# keys = ["Enter"]
+
+# [commands.copy_block_reference]
+# keys = ["Ctrl+K b"]
+
+# [commands.copy_block_selection]
+# keys = ["Ctrl+C"]
+
+# [commands.copy_code_block_to_clipboard]
+# keys = ["Ctrl+K k"]
+
+# [commands.copy_selection]
+# keys = ["Ctrl+C"]
+
+# [commands.cut_block_selection]
+# keys = ["Ctrl+X"]
+
+# [commands.cut_selection]
+# keys = ["Ctrl+X"]
+
+# [commands.cycle_task_status]
+# keys = ["Ctrl+T"]
+
+# [commands.delete_backward]
+# keys = ["Backspace"]
+
+# [commands.delete_forward]
+# keys = ["Delete"]
+
+# [commands.delete_multi_block_selection]
+# keys = ["Delete"]
+
+# [commands.delete_selection]
+# keys = ["Backspace"]
+
+# [commands.delete_selection_subtree]
+# keys = ["Delete"]
+
+# [commands.delete_word_backward]
+# keys = ["Ctrl+Backspace"]
+
+# [commands.delete_word_forward]
+# keys = ["Ctrl+Delete"]
+
+# [commands.dismiss_alerts]
+# keys = ["Ctrl+K a"]
+
+# [commands.document_end]
+# keys = ["Ctrl+End"]
+
+# [commands.document_home]
+# keys = ["Ctrl+Home"]
+
+# [commands.end]
+# keys = ["End"]
+
+# [commands.enter_edit_from_selection]
+# keys = ["Enter"]
+
+# [commands.enter_selection_mode]
+# keys = ["Esc"]
+
+# [commands.expand_block]
+# keys = ["Right"]
+
+# [commands.extend_block_selection_down]
+# keys = ["Shift+Down"]
+
+# [commands.extend_block_selection_up]
+# keys = ["Shift+Up"]
+
+# [commands.extend_selection_down]
+# keys = ["Shift+Down"]
+
+# [commands.extend_selection_end]
+# disabled = true
+
+# [commands.extend_selection_home]
+# disabled = true
+
+# [commands.extend_selection_left]
+# keys = ["Shift+Left"]
+
+# [commands.extend_selection_right]
+# keys = ["Shift+Right"]
+
+# [commands.extend_selection_up]
+# keys = ["Shift+Up"]
+
+# [commands.extend_selection_word_left]
+# keys = ["Ctrl+Shift+Left"]
+
+# [commands.extend_selection_word_right]
+# keys = ["Ctrl+Shift+Right"]
+
+# [commands.find_next_match]
+# keys = ["F3"]
+
+# [commands.find_previous_match]
+# keys = ["Shift+F3"]
+
+# [commands.finish_task_tracking]
+# keys = ["Ctrl+K z e"]
+
+# [commands.focus_other_pane]
+# keys = ["Ctrl+K Tab"]
+
+# [commands.follow_link]
+# disabled = true
+
+# [commands.follow_link_in_reference_pane]
+# disabled = true
+
+# [commands.git_commit]
+# keys = ["Ctrl+K g c"]
+
+# [commands.git_fetch]
+# keys = ["Ctrl+K g f"]
+
+# [commands.git_pull_rebase]
+# keys = ["Ctrl+K g p"]
+
+# [commands.goto_page_property]
+# keys = ["Ctrl+K p"]
+
+# [commands.home]
+# keys = ["Home"]
+
+# [commands.indent_block]
+# keys = ["Tab"]
+
+# [commands.indent_multi_block_selection]
+# keys = ["Tab"]
+
+# [commands.insert_newline]
+# keys = ["Ctrl+J"]
+
+# [commands.insert_template]
+# keys = ["Ctrl+K i"]
+
+# [commands.jump_to_next_day]
+# keys = ["Ctrl+Down"]
+
+# [commands.jump_to_previous_day]
+# keys = ["Ctrl+Up"]
+
+# [commands.jump_to_today_and_edit]
+# keys = ["Ctrl+K j"]
+
+# [commands.move_down]
+# keys = ["Down"]
+
+# [commands.move_left]
+# keys = ["Left"]
+
+# [commands.move_page_to_workspace_deselect_all_linked_pages]
+# disabled = true
+
+# [commands.move_page_to_workspace_select_all_linked_pages]
+# disabled = true
+
+# [commands.move_right]
+# keys = ["Right"]
+
+# [commands.move_selection_down]
+# keys = ["Alt+Down"]
+
+# [commands.move_selection_up]
+# keys = ["Alt+Up"]
+
+# [commands.move_up]
+# keys = ["Up"]
+
+# [commands.move_word_left]
+# keys = ["Ctrl+Left"]
+
+# [commands.move_word_right]
+# keys = ["Ctrl+Right"]
+
+# [commands.navigate_back]
+# keys = ["Ctrl+K Left"]
+
+# [commands.navigate_forward]
+# keys = ["Ctrl+K Right"]
+
+# [commands.open_actionable_target]
+# keys = ["Ctrl+O"]
+
+# [commands.open_actionable_target_in_reference_pane]
+# keys = ["Ctrl+K Enter"]
+
+# [commands.open_block_excerpt]
+# keys = ["Ctrl+K e"]
+
+# [commands.open_config_file]
+# disabled = true
+
+# [commands.open_current_target_in_reference_pane]
+# keys = ["Ctrl+K o"]
+
+# [commands.open_delete_page_dialog]
+# keys = ["Ctrl+K d"]
+
+# [commands.open_first_link]
+# disabled = true
+
+# [commands.open_help]
+# keys = ["F1"]
+
+# [commands.open_journal_stream]
+# keys = ["Ctrl+K j"]
+
+# [commands.open_link_1]
+# keys = ["Ctrl+K 1"]
+
+# [commands.open_link_10]
+# keys = ["Ctrl+K 0"]
+
+# [commands.open_link_2]
+# keys = ["Ctrl+K 2"]
+
+# [commands.open_link_3]
+# keys = ["Ctrl+K 3"]
+
+# [commands.open_link_4]
+# keys = ["Ctrl+K 4"]
+
+# [commands.open_link_5]
+# keys = ["Ctrl+K 5"]
+
+# [commands.open_link_6]
+# keys = ["Ctrl+K 6"]
+
+# [commands.open_link_7]
+# keys = ["Ctrl+K 7"]
+
+# [commands.open_link_8]
+# keys = ["Ctrl+K 8"]
+
+# [commands.open_link_9]
+# keys = ["Ctrl+K 9"]
+
+# [commands.open_move_page_to_workspace_dialog]
+# keys = ["Ctrl+K m"]
+
+# [commands.open_page_search]
+# keys = ["Ctrl+F"]
+
+# [commands.open_quick_open]
+# keys = ["Ctrl+P"]
+
+# [commands.open_rename_page_dialog]
+# keys = ["Ctrl+K r"]
+
+# [commands.open_selected_source_in_reference_pane]
+# disabled = true
+
+# [commands.open_table_editor]
+# keys = ["Ctrl+K s"]
+
+# [commands.open_task_due_dialog]
+# keys = ["d"]
+
+# [commands.open_task_priority_dialog]
+# keys = ["p"]
+
+# [commands.open_task_source_from_selection]
+# keys = ["Enter"]
+
+# [commands.open_tasks_overview]
+# keys = ["Ctrl+K t"]
+
+# [commands.open_workspace_switcher]
+# keys = ["Ctrl+K w"]
+
+# [commands.outdent_block]
+# keys = ["Shift+Tab"]
+
+# [commands.outdent_multi_block_selection]
+# keys = ["Shift+Tab"]
+
+# [commands.paste_blocks_from_clipboard]
+# keys = ["Ctrl+V"]
+
+# [commands.paste_from_clipboard]
+# keys = ["Ctrl+V"]
+
+# [commands.pause_task_tracking]
+# keys = ["Ctrl+K z p"]
+
+# [commands.quit]
+# keys = ["Ctrl+Q"]
+
+# [commands.redo]
+# keys = ["Ctrl+Y"]
+
+# [commands.scroll_reference_pane_down]
+# keys = ["Ctrl+K Down"]
+
+# [commands.scroll_reference_pane_up]
+# keys = ["Ctrl+K Up"]
+
+# [commands.select_next_block]
+# keys = ["Down"]
+
+# [commands.select_page_down]
+# keys = ["PageDown"]
+
+# [commands.select_page_up]
+# keys = ["PageUp"]
+
+# [commands.select_prev_block]
+# keys = ["Up"]
+
+# [commands.split_block]
+# keys = ["Enter"]
+
+# [commands.start_task_tracking]
+# keys = ["Ctrl+K z s"]
+
+# [commands.table_close_editor]
+# keys = ["Esc"]
+
+# [commands.table_cycle_alignment]
+# keys = ["Alt+a"]
+
+# [commands.table_delete_col]
+# keys = ["X"]
+
+# [commands.table_delete_row]
+# keys = ["x"]
+
+# [commands.table_enter_cell_edit]
+# keys = ["Enter"]
+
+# [commands.table_insert_col_left]
+# keys = ["C"]
+
+# [commands.table_insert_col_right]
+# keys = ["c"]
+
+# [commands.table_insert_row_above]
+# keys = ["R"]
+
+# [commands.table_insert_row_below]
+# keys = ["r"]
+
+# [commands.table_move_col_left]
+# keys = ["Alt+Left"]
+
+# [commands.table_move_col_right]
+# keys = ["Alt+Right"]
+
+# [commands.table_move_cursor_down]
+# keys = ["Down"]
+
+# [commands.table_move_cursor_left]
+# keys = ["Left"]
+
+# [commands.table_move_cursor_right]
+# keys = ["Right"]
+
+# [commands.table_move_cursor_up]
+# keys = ["Up"]
+
+# [commands.table_move_row_down]
+# keys = ["Alt+Down"]
+
+# [commands.table_move_row_up]
+# keys = ["Alt+Up"]
+
+# [commands.table_next_cell]
+# keys = ["Tab"]
+
+# [commands.table_prev_cell]
+# keys = ["Shift+Tab"]
+
+# [commands.toggle_block_collapse]
+# disabled = true
+
+# [commands.toggle_task_completed]
+# keys = ["c"]
+
+# [commands.toggle_task_grouping]
+# keys = ["g"]
+
+# [commands.undo]
+# keys = ["Ctrl+Z"]

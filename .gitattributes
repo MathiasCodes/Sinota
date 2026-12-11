@@ -1,0 +1,6 @@
+/COMMANDS.md text eol=lf
+/STANDARD_KEYMAP.md text eol=lf
+/keymap.example.toml text eol=lf
+/spec/tasks/fixtures/keymap-pty-167.toml text eol=lf
+/tests/fixtures/keymap_pty_167.toml text eol=lf
+*.sh text eol=lf

@@ -1,0 +1,86 @@
+# Workflow Test: Undo/Redo Operations
+#
+# This test verifies undo (Ctrl+Z) and redo (Ctrl+Y) functionality.
+# It covers text editing, block operations, and navigation with undo/redo.
+# Note: Clipboard undo/redo is tested in 13_clipboard_operations.yaml
+
+name: "Undo and redo operations"
+description: "User performs various operations and uses undo/redo to revert and restore changes"
+
+setup:
+  - action: CreateDocument
+  - action: CreatePage
+    page: "Test Page"
+  - action: OpenPage
+    page: "Test Page"
+
+steps:
+  # === Initial state ===
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "Test Page" }
+  - assert: { type: BlockCount, count: 1 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "" }
+
+  # === Type "A" ===
+  - event: { type: KeyPress, key: "A" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "A" }
+
+  # === Wait to break coalescing window ===
+  - event: { type: Wait, duration_ms: 1100 }
+
+  # === Type "B" ===
+  - event: { type: KeyPress, key: "B" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "AB" }
+
+  # === Undo typing "B" ===
+  - event: { type: KeyPress, key: "z", modifiers: ["Ctrl"] }
+  - assert: { type: BlockTextIs, block_index: 0, text: "A" }
+
+  # === Redo typing "B" ===
+  - event: { type: KeyPress, key: "y", modifiers: ["Ctrl"] }
+  - assert: { type: BlockTextIs, block_index: 0, text: "AB" }
+
+  # === Wait to break coalescing window ===
+  - event: { type: Wait, duration_ms: 1100 }
+
+  # === Type "C" ===
+  - event: { type: KeyPress, key: "C" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "ABC" }
+
+  # === Undo typing "C" ===
+  - event: { type: KeyPress, key: "z", modifiers: ["Ctrl"] }
+  - assert: { type: BlockTextIs, block_index: 0, text: "AB" }
+
+  # === Undo typing "B" ===
+  - event: { type: KeyPress, key: "z", modifiers: ["Ctrl"] }
+  - assert: { type: BlockTextIs, block_index: 0, text: "A" }
+
+  # === Redo typing "B" ===
+  - event: { type: KeyPress, key: "y", modifiers: ["Ctrl"] }
+  - assert: { type: BlockTextIs, block_index: 0, text: "AB" }
+
+  # === Redo typing "C" ===
+  - event: { type: KeyPress, key: "y", modifiers: ["Ctrl"] }
+  - assert: { type: BlockTextIs, block_index: 0, text: "ABC" }
+
+  # === Wait to break coalescing window ===
+  - event: { type: Wait, duration_ms: 1100 }
+
+  # === Type "D" ===
+  - event: { type: KeyPress, key: "D" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "ABCD" }
+
+  # === Undo typing "D" ===
+  - event: { type: KeyPress, key: "z", modifiers: ["Ctrl"] }
+  - assert: { type: BlockTextIs, block_index: 0, text: "ABC" }
+
+  # === Redo typing "D" ===
+  - event: { type: KeyPress, key: "y", modifiers: ["Ctrl"] }
+  - assert: { type: BlockTextIs, block_index: 0, text: "ABCD" }
+
+  # === Verify final state ===
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "Test Page" }
+  - assert: { type: BlockCount, count: 1 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "ABCD" }
+

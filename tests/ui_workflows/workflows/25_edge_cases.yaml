@@ -1,0 +1,117 @@
+# Workflow Test: Edge Cases
+#
+# This test verifies edge case handling in the editor.
+# It covers empty blocks, special characters, and boundary conditions.
+
+name: "Edge case handling"
+description: "User tests edge cases like empty blocks, special characters, and boundaries"
+
+setup:
+  - action: CreateDocument
+  - action: CreatePage
+    page: "EdgeCases"
+  - action: OpenPage
+    page: "EdgeCases"
+
+steps:
+  # === Initial state ===
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "EdgeCases" }
+  - assert: { type: BlockCount, count: 1 }
+
+  # === Create empty block ===
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 2 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "" }
+
+  # === Type special characters ===
+  - event: { type: KeyPress, key: "@" }
+  - event: { type: KeyPress, key: "#" }
+  - event: { type: KeyPress, key: "$" }
+  - event: { type: KeyPress, key: "%" }
+  - event: { type: KeyPress, key: "&" }
+  - event: { type: KeyPress, key: "*" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "@#$%&*" }
+
+  # === Create new block ===
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 3 }
+
+  # === Type numbers and letters ===
+  - event: { type: KeyPress, key: "1" }
+  - event: { type: KeyPress, key: "2" }
+  - event: { type: KeyPress, key: "3" }
+  - event: { type: KeyPress, key: "A" }
+  - event: { type: KeyPress, key: "B" }
+  - event: { type: KeyPress, key: "C" }
+  - assert: { type: BlockTextIs, block_index: 2, text: "123ABC" }
+
+  # === Create new block ===
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 4 }
+
+  # === Type emoji (if supported) ===
+  - event: { type: KeyPress, key: "E" }
+  - event: { type: KeyPress, key: "m" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "j" }
+  - event: { type: KeyPress, key: "i" }
+  - assert: { type: BlockTextIs, block_index: 3, text: "Emoji" }
+
+  # === Test navigation at boundaries ===
+  - event: { type: KeyPress, key: "Home" }
+  - assert: { type: CursorByteOffset, offset: 0 }
+  - event: { type: KeyPress, key: "End" }
+  - assert: { type: CursorByteOffset, offset: 5 }
+
+  # === Navigate to first block ===
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: CursorBlockIndex, index: 0 }
+
+  # === Try to navigate up from first block (should stay) ===
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: CursorBlockIndex, index: 0 }
+
+  # === Navigate to last block ===
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - assert: { type: CursorBlockIndex, index: 3 }
+
+  # === Try to navigate down from last block (should stay) ===
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - assert: { type: CursorBlockIndex, index: 3 }
+
+  # === Switch to Select mode ===
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 3 }
+
+  # === Navigate to first block in Select mode ===
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: SelectedBlockIndex, index: 0 }
+
+  # === Try to navigate up from first block (should stay) ===
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: SelectedBlockIndex, index: 0 }
+
+  # === Delete empty first block ===
+  - event: { type: KeyPress, key: "Delete" }
+  - assert: { type: BlockCount, count: 3 }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 0 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "@#$%&*" }
+
+  # === Verify final state ===
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: PageIs, page: "EdgeCases" }
+  - assert: { type: BlockCount, count: 3 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "@#$%&*" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "123ABC" }
+  - assert: { type: BlockTextIs, block_index: 2, text: "Emoji" }
+

@@ -1,0 +1,36 @@
+# Product Owner-owned representative legacy Linux byte/token oracle.
+# Source: spec/50-command-model.md sections 5 and 6.3.4;
+# spec/100-ui-integration-testing.md section 8.1.
+# Crossterm 0.28.1 reports legacy 0x08 as explicit Ctrl+h, not Char(U+0008).
+schema_version = 1
+expected_case_count = 6
+
+[[cases]]
+id = "direct_ctrl_p"
+bytes = [16]
+tokens = ["Ctrl+p"]
+
+[[cases]]
+id = "two_key_alert"
+bytes = [11, 97]
+tokens = ["Ctrl+k", "a"]
+
+[[cases]]
+id = "three_key_git"
+bytes = [11, 103, 99]
+tokens = ["Ctrl+k", "g", "c"]
+
+[[cases]]
+id = "legacy_control_h"
+bytes = [8]
+tokens = ["Ctrl+h"]
+
+[[cases]]
+id = "legacy_backspace"
+bytes = [127]
+tokens = ["Backspace"]
+
+[[cases]]
+id = "escape"
+bytes = [27]
+tokens = ["Esc"]

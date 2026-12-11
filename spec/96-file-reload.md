@@ -1,0 +1,273 @@
+# File Reload
+
+## Depends on
+  - 95-persistence.md (mtime tracking, external edit detection)
+  - 90-application-lifecycle.md (main event loop)
+  - 50-command-model.md (undo/redo history)
+  - 61-indexing-links-backlinks.md (link indices)
+
+---
+
+## 1. Goals & Non-Goals
+
+### Goals
+- Detect when files are modified by external editors
+- Automatically reload modified pages without user intervention
+- Preserve application state (cursor position, current page) when possible
+- Clear undo/redo history for externally modified pages
+- Rebuild link indices for modified pages
+
+### Non-Goals
+- Interactive conflict resolution for concurrent edits (conflicts are only
+  preserved as a conflict copy, §4.3)
+- File watching with OS-level notifications (use polling instead)
+- Merge strategies for conflicting changes
+- Version control integration
+- Undo of reload operation
+
+---
+
+## 2. Detection Strategy
+
+### 2.1 Polling-Based Detection
+Use periodic polling in the main event loop rather than OS-level file watching:
+- Check for external modifications every N seconds (configurable, default: 2 seconds)
+- Use existing `is_externally_modified()` function from `persistence.rs`
+- Compare external-change signature against the last local-save signature
+  (not mtime-only).
+
+**Rationale:**
+- Simpler implementation (no additional dependencies)
+- Cross-platform compatibility (no OS-specific file watching APIs)
+- Sufficient for typical use cases (external edits are infrequent)
+- Avoids complexity of `notify` crate and its platform-specific quirks
+
+### 2.2 When to Check
+Check for external modifications:
+1. **Periodically** — Every 2 seconds during event loop timeout
+2. **On focus** — When terminal regains focus (if detectable)
+3. **On save** — Before saving a page (detect conflicts)
+
+---
+
+## 3. Reload Behavior
+
+### 3.1 Reload Process
+When external modification is detected for a page:
+
+1. **Load new content** — Parse the modified file using `PageFile::load_from_file()`
+2. **Validate content** — Run validation (missing IDs, duplicate IDs, etc.)
+3. **Update document** — Replace page and blocks in `Document`
+4. **Clear undo/redo** — Remove only undo/redo transactions that touch that page
+   (`clear_history_for_page(page_key)` page isolation).
+5. **Rebuild indices** — Update `LinkIndex` for modified blocks
+6. **Update mtime** — Store new mtime in `Page` struct
+
+### 3.2 Cursor Preservation
+After reload:
+- If cursor/selection is on the reloaded page:
+  - **Preserve editor mode** (Edit or Select mode)
+  - Try to preserve cursor/selection position by block content matching
+  - If block no longer exists, move cursor/selection to first block of page
+  - **Byte offset**: Reset to 0 (exact offset preservation not required)
+- If cursor/selection is on a different page:
+  - No cursor adjustment needed
+
+**Mode preservation details:**
+- **Edit mode**: If cursor was in Edit mode on a block, restore Edit mode on the matched block (or first block) with byte offset 0
+- **Select mode**: If a block was selected in Select mode, restore Select mode with the matched block (or first block) selected
+
+### 3.3 Multiple Modified Files
+If multiple files are modified:
+- Reload all modified pages in a single batch
+- Preserve cursor position as described above
+
+---
+
+## 4. Error Handling
+
+### 4.1 Parse Errors
+If reloaded file has parse errors:
+- Log error with details
+- Keep old version of page in memory
+- Do not clear undo/redo history
+- Retry on next poll cycle
+
+### 4.2 File Deletion
+If file is deleted externally:
+- Remove page from document
+- Clear all blocks belonging to that page
+- Update link indices
+
+### 4.3 File Conflicts
+A **conflict** exists when a page is dirty and its file content has changed on
+disk since the agreed base: the last on-disk signature Sinota loaded or wrote
+for that page (`file_signature`). Content means size and content hash; a
+changed modification time alone is not a change. A disk state matching the
+last local-save signature is an own save, not a change. An external deletion
+of the file of a dirty page is also a conflict. If the file exists but its
+state cannot be read, Sinota does not write the page: it stays dirty and the
+check is retried later.
+
+Detection points:
+- The reload poll or watcher event for a dirty page.
+- The save boundary: immediately before writing a page, save and autosave
+  compare the current disk signature with the agreed base. This closes the
+  race between the last poll and the write.
+
+Resolution (conflict copy):
+1. Sinota never overwrites or deletes the external version; the destructive
+   write for that page does not happen.
+2. Sinota first writes the local version as a new page named
+   `<display name> (conflict YYYY-MM-DD HHMM)`, using local time; if that name
+   is taken, it appends ` 2`, ` 3`, … The copy is a normal page next to the
+   original file (same pages directory or mount directory); a copy of a
+   journal page is created as a normal local page. The copy keeps page
+   properties and block content but writes no `id::` lines and no `alias::`
+   page property; its blocks get temporary IDs, so no permanent ID or alias is
+   duplicated.
+3. Only after the copy has been written successfully, the original page loads
+   the disk version (§3.1, including page-isolated history clearing) and
+   becomes clean; for an external deletion it is removed (§4.2).
+4. Sinota shows a warning naming both pages, for example
+   `"Plan" changed on disk; your edits were saved as "Plan (conflict
+   2026-12-07 1432)"`, and logs the conflict at `warn`.
+5. If writing the copy fails, the original page stays dirty and in memory,
+   nothing on disk changes, saving that page stays blocked, an error is shown
+   and the resolution is retried on the next poll or save.
+6. If the copy was written but loading the disk version fails (§4.1), the
+   original page stays dirty, saving it stays blocked and an error is shown.
+   Sinota retries only the reload; it writes another copy only when the disk
+   content or the local page content has changed since the copy.
+7. Shutdown and workspace switch resolve conflicts the same way and show or
+   log the warning. The crash recovery artifact records each dirty page's
+   agreed base. A page whose local version is already in a conflict copy is
+   not recovered over the original. On recovery, a page whose file no longer
+   matches its recorded base is resolved as a conflict instead of overlaying
+   the disk version.
+
+**Known limit (Alpha):** a page created in Sinota has no recorded disk
+version until its first save. If a file of that name appears on disk before
+that save, there is no agreed base to compare with, so the first save
+overwrites the file. This is documented in the README and not fixed before
+the Alpha.
+
+Other pages save and reload normally. Clean pages still reload external
+changes automatically. The user resolves the conflict manually by merging the
+copy into the original page in Sinota or any editor and then deleting the copy.
+`((id))` references keep pointing at the original page's blocks; a permanent
+ID that existed only in the local version is not carried over.
+
+No interactive prompt or merge UI is introduced. A recovery artifact written
+by an older version without recorded bases is applied as before
+(`95-persistence.md` §10.4).
+
+### 4.4 Atomic Page Saves
+Page saves MUST use an atomic replace workflow rather than direct in-place
+rewrites of the destination file.
+
+Required behavior:
+- Write the complete Markdown payload to a temporary file in the destination
+  directory
+- Use a temporary filename that is not a valid Sinota page file and does not
+  end in `.md`
+- The temporary file is unique per save attempt and created exclusively
+  (create-new); concurrent saves of the same page, or of pages whose names map
+  to the same sanitised stem, never share a staged path
+- A save removes only its own staged file and never another save's; staged
+  files left by a crash are not loaded as pages and are not cleaned up
+  automatically
+- Flush the temporary file before replacing the destination
+- Atomically replace the destination path with the completed temporary file
+- Where supported, flush the parent directory update after replacement
+
+Failure rules:
+- If the save fails before replacement, the preexisting page file MUST remain
+  unchanged
+- A page whose save fails before replacement MUST remain dirty and eligible for
+  a later save.
+- Sinota MUST not expose a truncated or half-written destination page file after
+  a failed save
+
+---
+
+## 5. Configuration
+
+### 5.1 Reload Settings
+Add to configuration file (future):
+```toml
+[reload]
+enabled = true
+auto_reload = true
+debounce_ms = 100
+```
+
+Notes:
+- `auto_reload` remains enabled by default in v1.
+- Interactive reload/conflict prompting is not introduced by this initiative.
+
+### 5.2 Disable Reload
+Allow users to disable reload:
+- Via configuration file
+- Via command-line flag: `--no-reload`
+- Useful for debugging or when using version control
+
+---
+
+## 6. Implementation Notes
+
+### 6.1 Integration Points
+- **Main event loop/runtime** (`src/app/runtime/`): Process save completions and
+  file-watcher events without blocking the UI thread
+- **Persistence layer** (`persistence.rs`): Use existing `is_externally_modified()`
+- **Command executor** (`command.rs`): Clear undo/redo history
+- **Link index** (`indexing.rs`): Rebuild indices for modified pages
+
+### 6.2 State Management
+Track reload state in application:
+```rust
+struct ReloadState {
+    enabled: bool,
+    pending_local_saves: HashMap<PageKey, PendingLocalSave>,
+}
+
+struct PendingLocalSave {
+    dirty_generation: u64,
+    expected_content_hash: u64,
+    expected_size_bytes: u64,
+}
+```
+
+Additional runtime rules:
+- Pending local-save records MUST be registered before asynchronous writes
+  start.
+- Matching own-save watcher events MUST be suppressed from the reload path.
+- Failed writes MUST not leave stale suppression state behind.
+
+---
+
+## 7. Testing Strategy
+
+### 7.1 Unit Tests
+- Test `is_externally_modified()` with various mtime scenarios
+- Test reload logic with mock file system
+- Test cursor preservation logic
+
+### 7.2 Integration Tests
+- Modify file externally, verify reload
+- Delete file externally, verify removal
+- Modify multiple files, verify batch reload
+- Test undo/redo history clearing
+- Verify atomic saves leave the old page intact when the pre-replace write fails
+- Verify watcher/reload handling stays correct when page saves surface as final
+  target-path create/rename events
+- Conflict before and after a poll, at the save boundary, by external
+  deletion, with several dirty pages, and with a failing copy write: both
+  versions survive and unrelated pages save normally (§4.3)
+
+### 8.3 Manual Testing
+- Edit file in VS Code while Sinota is running
+- Delete file in file manager
+- Modify file with conflicting changes
+
+---

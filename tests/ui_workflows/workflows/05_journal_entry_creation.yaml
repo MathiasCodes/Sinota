@@ -1,0 +1,113 @@
+# Workflow Test: Journal Entry Creation
+#
+# This test verifies creating journal entries for specific dates.
+# It covers CreateJournalEntry setup action and journal editing with multiple blocks.
+
+name: "Create journal entry for specific date"
+description: "User creates a journal entry for a specific date and adds structured content"
+
+setup:
+  - action: CreateDocument
+  - action: CreateJournalEntry
+    date: "2026-01-15"
+
+steps:
+  # === Initial state ===
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: BlockCount, count: 1 }
+  - assert: { type: CursorBlockIndex, index: 0 }
+  - assert: { type: CursorByteOffset, offset: 0 }
+
+  # === Create first entry: "Today I learned" ===
+  - event: { type: KeyPress, key: "T" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "d" }
+  - event: { type: KeyPress, key: "a" }
+  - event: { type: KeyPress, key: "y" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "I" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "a" }
+  - event: { type: KeyPress, key: "r" }
+  - event: { type: KeyPress, key: "n" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "d" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Today I learned" }
+  - assert: { type: CursorByteOffset, offset: 15 }
+  - assert: { type: ModeIs, mode: "Edit" }
+
+  # === Create second block ===
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 2 }
+  - assert: { type: CursorBlockIndex, index: 1 }
+  - assert: { type: ModeIs, mode: "Edit" }
+
+  # Type "Something" in second block (split by Enter in middle)
+  - event: { type: KeyPress, key: "S" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "m" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "t" }
+  - event: { type: KeyPress, key: "h" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Someth" }
+
+  # Split block with Enter (creates "Someth" and "ing" blocks)
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 3 }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Someth" }
+  - assert: { type: CursorBlockIndex, index: 2 }
+
+  - event: { type: KeyPress, key: "i" }
+  - event: { type: KeyPress, key: "n" }
+  - event: { type: KeyPress, key: "g" }
+  - assert: { type: BlockTextIs, block_index: 2, text: "ing" }
+
+  # === Create fourth block ===
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 4 }
+  - assert: { type: CursorBlockIndex, index: 3 }
+  - assert: { type: ModeIs, mode: "Edit" }
+
+  # Type "Important" in fourth block
+  - event: { type: KeyPress, key: "I" }
+  - event: { type: KeyPress, key: "m" }
+  - event: { type: KeyPress, key: "p" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "r" }
+  - event: { type: KeyPress, key: "t" }
+  - event: { type: KeyPress, key: "a" }
+  - event: { type: KeyPress, key: "n" }
+  - event: { type: KeyPress, key: "t" }
+  - assert: { type: BlockTextIs, block_index: 3, text: "Important" }
+  - assert: { type: CursorByteOffset, offset: 9 }
+
+  # === Switch to Select mode and navigate ===
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 3 }
+
+  # Navigate up through blocks
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 2 }
+  - assert: { type: BlockTextIs, block_index: 2, text: "ing" }
+
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 1 }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Someth" }
+
+  # === Return to Edit mode ===
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: CursorBlockIndex, index: 1 }
+
+  # === Verify final state ===
+  - assert: { type: BlockCount, count: 4 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Today I learned" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Someth" }
+  - assert: { type: BlockTextIs, block_index: 2, text: "ing" }
+  - assert: { type: BlockTextIs, block_index: 3, text: "Important" }
+

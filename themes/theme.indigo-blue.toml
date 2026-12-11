@@ -1,0 +1,107 @@
+# Sinota Theme File
+#
+# Indigo -> blue palette with crisp cool contrast.
+
+[visual]
+selection_bg = [23, 32, 58]
+
+[visual.split_view]
+focus_indicator_color = [63, 112, 208]
+
+[visual.info_boxes.link_target]
+color = [158, 203, 255]
+
+[visual.links.page]
+color = [112, 170, 255]
+
+[visual.links.block_ref]
+color = [86, 148, 245]
+
+[visual.links.external]
+color = [184, 220, 255]
+
+[visual.tags]
+color = [104, 160, 248]
+
+[visual.date_header]
+foreground_color = [172, 210, 255]
+background_color = [12, 18, 36]
+separator_color = [55, 96, 175]
+
+[visual.page_header]
+foreground_color = [118, 176, 255]
+background_color = [10, 16, 32]
+separator_color = [63, 112, 208]
+
+[visual.heading.h1]
+color = [74, 130, 232]
+
+[visual.heading.h1.separator_above]
+color = [44, 79, 149]
+
+[visual.heading.h1.separator_below]
+color = [97, 152, 244]
+
+[visual.heading.h2]
+color = [123, 180, 255]
+
+[visual.heading.h2.separator_above]
+color = [63, 112, 208]
+
+[visual.heading.h2.separator_below]
+color = [123, 180, 255]
+
+[visual.heading.h3]
+color = [155, 198, 247]
+
+[visual.heading.h3.separator_above]
+color = [75, 118, 181]
+
+[visual.heading.h3.separator_below]
+color = [155, 198, 247]
+
+[visual.heading.h4]
+color = [158, 188, 223]
+
+[visual.heading.h4.separator_above]
+color = [80, 110, 150]
+
+[visual.heading.h4.separator_below]
+color = [158, 188, 223]
+
+[visual.horizontal_rule]
+color = [48, 86, 144]
+
+[visual.parent_focus_connector]
+color = [75, 118, 196]
+
+[visual.code_block]
+background_color = [11, 17, 29]
+border_color = [54, 98, 162]
+
+[visual.overlays]
+border_color = [78, 133, 219]
+selection_foreground_color = [11, 17, 29]
+selection_background_color = [78, 133, 219]
+
+[visual.table]
+border_color = [52, 96, 159]
+header_foreground = [186, 221, 255]
+header_background = [18, 30, 52]
+zebra_background = [14, 21, 36]
+
+[visual.inline_code]
+background_color = [21, 34, 58]
+foreground_color = [177, 214, 255]
+
+[visual.task_status.todo]
+keyword_color = [126, 182, 255]
+text_color = [214, 225, 239]
+
+[visual.task_status.doing]
+keyword_color = [87, 147, 245]
+text_color = [215, 227, 241]
+
+[visual.task_status.done]
+keyword_color = [151, 181, 222]
+text_color = [131, 143, 161]

@@ -1,0 +1,117 @@
+# Workflow Test: Block Indentation
+#
+# This test verifies block indentation with Tab and Shift+Tab.
+# It covers indenting and outdenting blocks in Select mode.
+
+name: "Indent and outdent blocks"
+description: "User creates blocks and indents/outdents them using Tab and Shift+Tab in Select mode"
+
+setup:
+  - action: CreateDocument
+  - action: CreatePage
+    page: "Indentation"
+  - action: OpenPage
+    page: "Indentation"
+
+steps:
+  # === Initial state ===
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "Indentation" }
+  - assert: { type: BlockCount, count: 1 }
+  - assert: { type: CursorBlockIndex, index: 0 }
+
+  # === Create Block 1: "First" ===
+  - event: { type: KeyPress, key: "F" }
+  - event: { type: KeyPress, key: "i" }
+  - event: { type: KeyPress, key: "r" }
+  - event: { type: KeyPress, key: "s" }
+  - event: { type: KeyPress, key: "t" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "First" }
+
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 2 }
+  - assert: { type: CursorBlockIndex, index: 1 }
+
+  # === Create Block 2: "Second" ===
+  - event: { type: KeyPress, key: "S" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "c" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "n" }
+  - event: { type: KeyPress, key: "d" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Second" }
+
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 3 }
+  - assert: { type: CursorBlockIndex, index: 2 }
+
+  # === Create Block 3: "Third" ===
+  - event: { type: KeyPress, key: "T" }
+  - event: { type: KeyPress, key: "h" }
+  - event: { type: KeyPress, key: "i" }
+  - event: { type: KeyPress, key: "r" }
+  - event: { type: KeyPress, key: "d" }
+  - assert: { type: BlockTextIs, block_index: 2, text: "Third" }
+
+  # === Verify we have 3 blocks ===
+  - assert: { type: BlockCount, count: 3 }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: CursorBlockIndex, index: 2 }
+
+  # === Switch to Select mode ===
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 2 }
+
+  # === Indent Block 3 with Tab (becomes child of Block 2) ===
+  - event: { type: KeyPress, key: "Tab" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: BlockCount, count: 2 }
+  - assert: { type: SelectedBlockIndex, index: 2 }
+  - assert: { type: BlockDepth, block_index: 2, depth: 1 }
+  - assert: { type: BlockParentIs, block_index: 2, parent_index: 1 }
+
+  # === Outdent Block 3 with Shift+Tab (back to root) ===
+  - event: { type: KeyPress, key: "Tab", modifiers: ["Shift"] }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: BlockCount, count: 3 }
+  - assert: { type: SelectedBlockIndex, index: 2 }
+  - assert: { type: BlockDepth, block_index: 2, depth: 0 }
+
+  # === Navigate to Block 2 ===
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 1 }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Second" }
+
+  # === Indent Block 2 (becomes child of Block 1) ===
+  - event: { type: KeyPress, key: "Tab" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: BlockCount, count: 2 }
+  - assert: { type: SelectedBlockIndex, index: 1 }
+  - assert: { type: BlockDepth, block_index: 1, depth: 1 }
+  - assert: { type: BlockParentIs, block_index: 1, parent_index: 0 }
+
+  # === Navigate to Block 1 ===
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 0 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "First" }
+  - assert: { type: BlockChildCount, block_index: 0, count: 1 }
+
+  # === Return to Edit mode ===
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: CursorBlockIndex, index: 0 }
+
+  # === Verify final state ===
+  - assert: { type: BlockCount, count: 2 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "First" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Second" }
+  - assert: { type: BlockTextIs, block_index: 2, text: "Third" }
+  - assert: { type: BlockDepth, block_index: 0, depth: 0 }
+  - assert: { type: BlockDepth, block_index: 1, depth: 1 }
+  - assert: { type: BlockDepth, block_index: 2, depth: 0 }
+  - assert: { type: BlockChildCount, block_index: 0, count: 1 }
+  - assert: { type: PageIs, page: "Indentation" }
+

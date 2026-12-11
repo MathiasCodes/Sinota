@@ -1,0 +1,102 @@
+# Workflow Test: Mode Switching
+#
+# This test verifies switching between Edit and Select modes.
+# It covers Escape (Edit → Select) and Enter (Select → Edit).
+
+name: "Switch between Edit and Select modes"
+description: "User switches between Edit and Select modes using Escape and Enter keys"
+
+setup:
+  - action: CreateDocument
+  - action: CreatePage
+    page: "ModeSwitching"
+  - action: OpenPage
+    page: "ModeSwitching"
+
+steps:
+  # Verify initial state (Edit mode)
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "ModeSwitching" }
+  - assert: { type: BlockCount, count: 1 }
+  - assert: { type: CursorBlockIndex, index: 0 }
+  - assert: { type: CursorByteOffset, offset: 0 }
+
+  # Type "Test" in first block
+  - event: { type: KeyPress, key: "T" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "s" }
+  - event: { type: KeyPress, key: "t" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Test" }
+  - assert: { type: CursorByteOffset, offset: 4 }
+
+  # Switch to Select mode with Escape
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 0 }
+
+  # Switch back to Edit mode with Enter
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: CursorBlockIndex, index: 0 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Test" }
+
+  # Switch to Select mode again
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 0 }
+
+  # Switch back to Edit mode again
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: CursorBlockIndex, index: 0 }
+
+  # Create a second block with Enter (cursor at end of "Test")
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 2 }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Test" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "" }
+  - assert: { type: CursorBlockIndex, index: 1 }
+  - assert: { type: CursorByteOffset, offset: 0 }
+
+  # Type "Block" in second block
+  - event: { type: KeyPress, key: "B" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "c" }
+  - event: { type: KeyPress, key: "k" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Block" }
+  - assert: { type: CursorByteOffset, offset: 5 }
+
+  # Switch to Select mode with Escape
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 1 }
+
+  # Navigate up to first block in Select mode
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 0 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Test" }
+
+  # Navigate down to second block in Select mode
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 1 }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Block" }
+
+  # Switch back to Edit mode with Enter
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: CursorBlockIndex, index: 1 }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Block" }
+
+  # Verify final state
+  - assert: { type: BlockCount, count: 2 }
+  - assert: { type: PageIs, page: "ModeSwitching" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Test" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Block" }
+

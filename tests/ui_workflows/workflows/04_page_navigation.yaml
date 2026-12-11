@@ -1,0 +1,108 @@
+# Workflow Test: Page Content Persistence
+#
+# This test verifies that page content is preserved when editing multiple blocks.
+# It covers block creation, navigation, and content verification.
+
+name: "Page content persistence with multiple blocks"
+description: "User creates multiple blocks, navigates between them, and verifies content is preserved"
+
+setup:
+  - action: CreateDocument
+  - action: CreatePage
+    page: "TestPage"
+  - action: OpenPage
+    page: "TestPage"
+
+steps:
+  # === Initial state ===
+  - assert: { type: PageIs, page: "TestPage" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: BlockCount, count: 1 }
+  - assert: { type: CursorBlockIndex, index: 0 }
+
+  # === Create first block with content ===
+  - event: { type: KeyPress, key: "F" }
+  - event: { type: KeyPress, key: "i" }
+  - event: { type: KeyPress, key: "r" }
+  - event: { type: KeyPress, key: "s" }
+  - event: { type: KeyPress, key: "t" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "First" }
+  - assert: { type: CursorByteOffset, offset: 5 }
+
+  # === Create second block ===
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 2 }
+  - assert: { type: CursorBlockIndex, index: 1 }
+
+  # Type "Second" in second block
+  - event: { type: KeyPress, key: "S" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "c" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "n" }
+  - event: { type: KeyPress, key: "d" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Second" }
+  - assert: { type: CursorByteOffset, offset: 6 }
+
+  # === Create third block ===
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 3 }
+  - assert: { type: CursorBlockIndex, index: 2 }
+
+  # Type "Third" in third block
+  - event: { type: KeyPress, key: "T" }
+  - event: { type: KeyPress, key: "h" }
+  - event: { type: KeyPress, key: "i" }
+  - event: { type: KeyPress, key: "r" }
+  - event: { type: KeyPress, key: "d" }
+  - assert: { type: BlockTextIs, block_index: 2, text: "Third" }
+  - assert: { type: CursorByteOffset, offset: 5 }
+
+  # === Navigate up through blocks and verify content ===
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: CursorBlockIndex, index: 1 }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Second" }
+
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: CursorBlockIndex, index: 0 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "First" }
+
+  # === Navigate down and verify content ===
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - assert: { type: CursorBlockIndex, index: 1 }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Second" }
+
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - assert: { type: CursorBlockIndex, index: 2 }
+  - assert: { type: BlockTextIs, block_index: 2, text: "Third" }
+
+  # === Switch to Select mode and navigate ===
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 2 }
+
+  # Navigate up in Select mode
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: SelectedBlockIndex, index: 1 }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Second" }
+
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: SelectedBlockIndex, index: 0 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "First" }
+
+  # Navigate down in Select mode
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - assert: { type: SelectedBlockIndex, index: 1 }
+
+  # === Return to Edit mode and verify all content ===
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: CursorBlockIndex, index: 1 }
+
+  # Verify all blocks still have correct content
+  - assert: { type: BlockCount, count: 3 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "First" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Second" }
+  - assert: { type: BlockTextIs, block_index: 2, text: "Third" }
+  - assert: { type: PageIs, page: "TestPage" }
+

@@ -1,0 +1,111 @@
+# Workflow Test: Code Block Rendering
+#
+# This test verifies code block creation and rendering.
+# It covers creating code blocks with triple backticks and language specifiers.
+
+name: "Code block rendering"
+description: "User creates code blocks with syntax highlighting markers"
+
+setup:
+  - action: CreateDocument
+  - action: CreatePage
+    page: "CodeTest"
+  - action: OpenPage
+    page: "CodeTest"
+
+steps:
+  # === Initial state ===
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "CodeTest" }
+  - assert: { type: BlockCount, count: 1 }
+
+  # === Type "Code example:" ===
+  - event: { type: KeyPress, key: "C" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "d" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "x" }
+  - event: { type: KeyPress, key: "a" }
+  - event: { type: KeyPress, key: "m" }
+  - event: { type: KeyPress, key: "p" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: ":" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Code example:" }
+
+  # === Create new block for code ===
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 2 }
+
+  # === Type "```rust" (code block start) ===
+  - event: { type: KeyPress, key: "`" }
+  - event: { type: KeyPress, key: "`" }
+  - event: { type: KeyPress, key: "`" }
+  - event: { type: KeyPress, key: "r" }
+  - event: { type: KeyPress, key: "u" }
+  - event: { type: KeyPress, key: "s" }
+  - event: { type: KeyPress, key: "t" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "```rust" }
+
+  # === Create new block for code content ===
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 3 }
+
+  # === Type "fn main() {" ===
+  - event: { type: KeyPress, key: "f" }
+  - event: { type: KeyPress, key: "n" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "m" }
+  - event: { type: KeyPress, key: "a" }
+  - event: { type: KeyPress, key: "i" }
+  - event: { type: KeyPress, key: "n" }
+  - event: { type: KeyPress, key: "(" }
+  - event: { type: KeyPress, key: ")" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "{" }
+  - assert: { type: BlockTextIs, block_index: 2, text: "fn main() {}" }
+
+  # === Create new block ===
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 4 }
+
+  # === Type "}" ===
+  - event: { type: KeyPress, key: "}" }
+  - assert: { type: BlockTextIs, block_index: 3, text: "}" }
+
+  # === Create new block for code block end ===
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 5 }
+
+  # === Type "```" (code block end) ===
+  - event: { type: KeyPress, key: "`" }
+  - event: { type: KeyPress, key: "`" }
+  - event: { type: KeyPress, key: "`" }
+  - assert: { type: BlockTextIs, block_index: 4, text: "```" }
+
+  # === Verify all blocks ===
+  - assert: { type: BlockCount, count: 5 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Code example:" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "```rust" }
+  - assert: { type: BlockTextIs, block_index: 2, text: "fn main() {" }
+  - assert: { type: BlockTextIs, block_index: 3, text: "}" }
+  - assert: { type: BlockTextIs, block_index: 4, text: "```" }
+
+  # === Switch to Select mode ===
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+
+  # === Navigate through code blocks ===
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: SelectedBlockIndex, index: 3 }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: SelectedBlockIndex, index: 2 }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: SelectedBlockIndex, index: 1 }
+
+  # === Verify final state ===
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: PageIs, page: "CodeTest" }
+  - assert: { type: BlockCount, count: 5 }

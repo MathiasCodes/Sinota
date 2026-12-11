@@ -1,0 +1,12 @@
+default: true
+
+# Relax rules that generate many false positives in our spec docs
+MD013: false  # line length (spec tables and paragraphs are intentionally wide)
+MD031: false  # blanks-around-fences (Fenced code blocks should be surrounded by blank lines)
+MD033: false  # inline HTML allowed in specs
+MD041: false  # first-line heading not required for change logs/snippets
+MD032: false  # lists may be separated by blank lines in specs
+MD022: false  # allow varying heading spacing (blanks) in specs
+MD038: false  # allow spaces inside code span backticks
+MD040: false  # allow fenced code blocks without language info
+MD060: false  # allow strong/emphasis markers before headings (tables trigger noise)

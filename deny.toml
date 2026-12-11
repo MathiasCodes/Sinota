@@ -1,0 +1,34 @@
+# cargo-deny policy for Sinota (MIT). Run by ./check.sh and CI:
+#   cargo deny check licenses advisories
+
+[licenses]
+# Only licences compatible with the MIT project licence. Dependencies that
+# offer a choice (for example "MIT OR Apache-2.0 OR LGPL-2.1-or-later") pass
+# when at least one alternative is listed here.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "ISC",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+
+# libfuzzer-sys is "(MIT OR Apache-2.0) AND NCSA". It is only a dependency of
+# rav1e under cfg(fuzzing) and is never compiled in a normal build; NCSA is a
+# permissive MIT-style licence.
+exceptions = [
+    { crate = "libfuzzer-sys", allow = ["NCSA"] },
+]
+
+[advisories]
+version = 2
+ignore = [
+    { id = "RUSTSEC-2026-0543", reason = "chrono is flagged unmaintained and no fix exists; it is a direct dependency and replacing it is out of scope (accepted 2026-12-09)" },
+    { crate = "core2@0.4.0", reason = "every core2 release is yanked upstream; bitstream-io (via rav1e, ravif, image) pins ^0.4 and no newer bitstream-io drops it" },
+]

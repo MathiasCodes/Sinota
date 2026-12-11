@@ -1,0 +1,143 @@
+# Workflow Test: Text Replacement
+#
+# This test verifies text replacement operations.
+# It covers selecting text and replacing it with new text.
+
+name: "Text replacement operations"
+description: "User selects text and replaces it with new content"
+
+setup:
+  - action: CreateDocument
+  - action: CreatePage
+    page: "ReplaceTest"
+  - action: OpenPage
+    page: "ReplaceTest"
+
+steps:
+  # === Initial state ===
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "ReplaceTest" }
+  - assert: { type: BlockCount, count: 1 }
+
+  # === Type "Hello World" ===
+  - event: { type: KeyPress, key: "H" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "W" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "r" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "d" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Hello World" }
+
+  # === Navigate to start ===
+  - event: { type: KeyPress, key: "Home" }
+  - assert: { type: CursorByteOffset, offset: 0 }
+
+  # === Select "Hello" with Shift+Right ===
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - assert: { type: ModeIs, mode: "Edit" }
+
+  # === Replace "Hello" with "Goodbye" by typing ===
+  - event: { type: KeyPress, key: "G" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "d" }
+  - event: { type: KeyPress, key: "b" }
+  - event: { type: KeyPress, key: "y" }
+  - event: { type: KeyPress, key: "e" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Goodbye World" }
+
+  # === Navigate to end ===
+  - event: { type: KeyPress, key: "End" }
+  - assert: { type: CursorByteOffset, offset: 13 }
+
+  # === Select "World" with Shift+Left ===
+  - event: { type: KeyPress, key: "ArrowLeft", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowLeft", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowLeft", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowLeft", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowLeft", modifiers: ["Shift"] }
+  - assert: { type: ModeIs, mode: "Edit" }
+
+  # === Replace "World" with "Universe" ===
+  - event: { type: KeyPress, key: "U" }
+  - event: { type: KeyPress, key: "n" }
+  - event: { type: KeyPress, key: "i" }
+  - event: { type: KeyPress, key: "v" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "r" }
+  - event: { type: KeyPress, key: "s" }
+  - event: { type: KeyPress, key: "e" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Goodbye Universe" }
+
+  # === Create new block ===
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 2 }
+
+  # === Type "Test replacement" ===
+  - event: { type: KeyPress, key: "T" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "s" }
+  - event: { type: KeyPress, key: "t" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "r" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "p" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "a" }
+  - event: { type: KeyPress, key: "c" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "m" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "n" }
+  - event: { type: KeyPress, key: "t" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Test replacement" }
+
+  # === Select all text with Home + Shift+End ===
+  - event: { type: KeyPress, key: "Home" }
+  - assert: { type: CursorByteOffset, offset: 0 }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - assert: { type: ModeIs, mode: "Edit" }
+
+  # === Replace first 4 chars with "Done" ===
+  - event: { type: KeyPress, key: "D" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "n" }
+  - event: { type: KeyPress, key: "e" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Done replacement" }
+
+  # === Select and replace rest ===
+  - event: { type: KeyPress, key: "End" }
+  - event: { type: KeyPress, key: "ArrowLeft", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowLeft", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowLeft", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowLeft", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowLeft", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowLeft", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowLeft", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowLeft", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowLeft", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowLeft", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowLeft", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowLeft", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "Backspace" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Done" }
+
+  # === Verify final state ===
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "ReplaceTest" }
+  - assert: { type: BlockCount, count: 2 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Goodbye Universe" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Done" }
+

@@ -1,0 +1,641 @@
+# English translations for Sinota UI
+# Format: YAML key-value pairs
+# Variables: Use %{variable_name} for placeholders
+
+# Status bar labels and messages
+startup_progress:
+  workspace: "Preparing workspace..."
+  git: "Checking Git..."
+  document: "Loading document..."
+  editor: "Preparing editor..."
+  tui: "Entering terminal interface..."
+
+status_bar:
+  # Link display
+  link_prefix: "Link: "
+  link_hint_open: "(Press 'o' to open)"
+  link_count: "(First of %{count} links)"
+  
+  # Statistics separator
+  separator: " · "
+  
+  # Pending key prefix (multi-key sequences)
+  pending_key_arrow: " → "
+  confirm: "Confirm"
+  cancel: "Cancel"
+
+tasks_overview:
+  group:
+    overdue: "Overdue"
+    today: "Today"
+    upcoming: "Upcoming"
+    no_date: "No date"
+    completed: "Completed"
+  column:
+    status: "Status"
+    task: "Task"
+    due: "Due"
+    source: "Source"
+  source: "Source: %{page}"
+  due: "Due: %{date}"
+  priority: "Priority: %{priority}"
+  priority_high: "High"
+  priority_normal: "Normal"
+  priority_low: "Low"
+  warning: "⚠ Metadata warning"
+
+overlays:
+  alert:
+    warning_title: "Warning"
+    error_title: "Error"
+  link_target:
+    title: "Link"
+
+editing:
+  alert:
+    frontmatter_indent_blocked: "Indent not possible: frontmatter lines cannot have child blocks."
+
+page_name:
+  empty: "Page name cannot be empty"
+  forbidden_character: "Character '%{character}' is not allowed in page names"
+  reserved: "\"%{name}\" is reserved on Windows"
+
+persistence:
+  alert:
+    frontmatter_children_repaired: "Invalid child blocks under frontmatter were moved into page content during save."
+    save_conflict_modified: "\"%{page}\" changed on disk; your edits were saved as \"%{copy}\""
+    save_conflict_deleted: "\"%{page}\" was deleted on disk; your edits were saved as \"%{copy}\""
+    save_conflict_copy_failed: "\"%{page}\" changed on disk; could not save a conflict copy (%{error}). Saving this page is blocked."
+    save_conflict_reload_failed: "\"%{page}\" changed on disk; your edits were saved as \"%{copy}\", but the disk version could not be loaded (%{error}). Saving this page is blocked."
+
+workspace_format:
+  refused_newer: "Workspace %{path} uses data format version %{found}, but this Sinota supports only version %{supported}. Open it with a newer Sinota or choose another workspace."
+  refused_unreadable: "Workspace %{path} has an unreadable format marker (%{error}); this Sinota supports only version %{supported}. Open it with a newer Sinota or choose another workspace."
+
+# Git status messages
+git:
+  clean: "Git: Clean"
+  dirty: "Git: %{parts}"
+  conflict: "Git: Conflict"
+  error: "Git: Error"
+  offline: "Git: Offline"
+
+  # Git status parts (for dirty status)
+  uncommitted: "*%{count}"
+  ahead: "↑%{count}"
+  behind: "↓%{count}"
+
+  # Git operation error alerts
+  operation:
+    commit: "commit"
+    push: "push"
+    pull: "pull"
+    fetch: "fetch"
+    startup_pull: "startup pull"
+  alert:
+    commit_failed: "Commit failed: %{message}"
+    push_failed: "Push failed: %{message}"
+    pull_failed: "Pull failed: %{message}"
+    fetch_failed: "Fetch failed: %{message}"
+    operation_failed_for_root: "Git %{operation} failed for %{root}: %{message}"
+    operation_blocked_for_root: "Git %{operation} blocked for %{root}: %{message}"
+    startup_pull_failed_for_root: "Git startup pull failed for %{root}: %{message}"
+    startup_pull_blocked_for_root: "Git startup pull blocked for %{root}: %{message}"
+    retained_auto_stash_recovery: "Git retained auto-stash recovery required:\n%{entries}"
+    retained_auto_stash_entry: "- %{root} (%{path}): local changes remain in a retained Sinota auto-stash. Inspect and recover it with external Git tooling."
+    merge_in_progress: "Merge in progress - resolve conflicts before editing"
+    rebase_in_progress: "Rebase in progress - resolve conflicts before editing"
+    cherry_pick_in_progress: "Cherry-pick in progress - resolve conflicts before editing"
+    revert_in_progress: "Revert in progress - resolve conflicts before editing"
+    index_conflicts: "Repository has unresolved conflicts"
+    stash_pop_conflict: "Stash pop resulted in conflicts - resolve before editing"
+
+# Error messages
+errors:
+  path_required: "Path is required"
+
+query_blocks:
+  empty: "No rows matched"
+  error: "Query error: %{message}"
+  execution_error: "Query failed: %{message}"
+
+excerpt:
+  alert:
+    root_deleted: "Excerpt source block was deleted."
+
+clipboard:
+  alert:
+    no_code_snippet_at_cursor: "No code in this block."
+    empty_code_snippet: "Code occurrence is empty."
+    copy_code_block_failed: "Copy code block failed"
+    stale_code_source: "The source block changed or was deleted; nothing was copied."
+
+keymap:
+  alert:
+    read_error: "Keymap warning: Could not read %{path}: %{error}. Using the standard keymap."
+    parse_error: "Keymap warning: Could not parse %{path}: %{error}. Using the standard keymap."
+    invalid_command_entry: "Keymap warning: Rejected command '%{command_id}' (%{reason})."
+    conflicting_command_entry: "Keymap warning: Rejected command '%{command_id}' because its keys conflict with another active binding."
+    additional_warnings: "%{message} (%{count} more keymap warning(s))"
+
+theme:
+  alert:
+    invalid_file_value: "Theme warning: Invalid theme.file '%{value}'; falling back to theme.toml."
+    missing_file: "Theme warning: Theme file '%{path}' does not exist. Using config/default colors only."
+    read_error: "Theme warning: Could not read %{path}: %{error}."
+    parse_error: "Theme warning: Could not parse %{path}: %{error}."
+
+templates:
+  warning:
+    unresolved_reference: "The selected template is no longer available"
+    ineligible_active_block: "Insert Template is not available for this block"
+    empty_template: "The selected template has no content to insert"
+    invalid_placeholder: "The template contains an invalid placeholder"
+
+# Dialog titles and labels
+dialogs:
+  task_due:
+    title: "Edit due date"
+    date: "Due date (YYYY-MM-DD)"
+    format_hint: "Format: YYYY-MM-DD"
+    invalid_date: "Enter a real date in YYYY-MM-DD format"
+    valid_date: "Valid date"
+    remove: "Remove due date"
+    remove_disabled: "Remove due date (not set)"
+    linked_hint: "Linked date style will be preserved"
+    confirm_hint: "Enter: confirm · Tab: Remove · Esc: cancel"
+    invalid_source: "Repair invalid or duplicate due:: lines in the source task first"
+    stale: "Task changed; due date was not saved"
+    no_selected_task: "Select a task in Tasks Overview first"
+  task_priority:
+    title: "Edit priority"
+    help: "↑/↓ choose · Enter save · Esc cancel"
+    invalid_source: "Repair invalid or duplicate priority:: lines in the source task first"
+    stale: "Task changed; priority was not saved"
+    no_selected_task: "Select a task in Tasks Overview first"
+  template_picker:
+    title: "Insert Template"
+    filter: "Filter"
+    empty: "No templates are available"
+    no_match: "No templates match this filter"
+    duplicate: "(duplicate name)"
+    help: "↑/↓ or Page Up/Down to move · Enter to insert · Esc to clear filter or close"
+  code_copy:
+    title: "Choose code to copy"
+    help: "↑/↓ or Page Up/Down to move · Enter to copy · Esc to cancel"
+    inline_code: "Inline"
+    fenced_code: "Fenced"
+  # Quick Open dialog
+  quick_open:
+    title: "Quick Open"
+    search: "Search"
+    placeholder: "Type to search or create"
+    create_new: "Create \"%{name}\""
+    results_title: "Results"
+    details_title: "Details"
+    hint_open: "Open"
+    hint_close: "Close"
+    hint_move_up: "Move Up"
+    hint_move_down: "Move Down"
+    section_pinned: "PINNED (%{count})"
+    section_recent: "RECENT (%{count})"
+    section_pages: "PAGES (%{count})"
+    section_properties: "PROPERTIES (%{count})"
+    section_tags: "TAGS (%{count})"
+    section_page_tags: "PAGE TAGS (%{count})"
+    section_blocks: "BLOCKS (%{count})"
+    section_blocks_limited: "BLOCKS (%{total} total, showing 1-10)"
+
+  # Workspace Switcher dialog
+  workspace_switcher:
+    title_recent: "Recent"
+    title_path: "Path"
+    no_recent: "No recent workspaces"
+    help_recent: "Select a workspace from the recent list."
+    help_recent_startup: "Select a workspace from the recent list."
+    help_path: "Enter the path to an existing workspace, or to an empty or new directory that should be used as a workspace."
+    help_path_startup: "Enter the path to an existing workspace, or to an empty or new directory that should be used as a workspace."
+    hint_navigate: "Navigate"
+    hint_complete_path: "Complete Path"
+    hint_remove_recent: "Remove Recent"
+    hint_confirm: "Switch"
+    hint_close: "Cancel"
+    confirm_non_empty_title: "Use directory as workspace?"
+    confirm_non_empty_message: "The selected directory is not empty and does not appear to be a Sinota workspace."
+    confirm_accept_hint: "Use anyway"
+    confirm_cancel_hint: "Back"
+    remove_failed: "Could not update recent workspaces"
+
+  # Autocomplete popup
+  autocomplete:
+    placeholder: "Search for page"
+    create_new_page: "Create new page"
+    new_tag: "New tag"
+
+  rename_page:
+    title: "Rename Page"
+    input_title: "New name"
+    hint_empty: "Name cannot be empty"
+    hint_forbidden_character: "Character '%{character}' is not allowed"
+    hint_reserved: "\"%{name}\" is reserved on Windows"
+    hint_collision: "A page with this name already exists"
+    hint_failed: "Rename failed. Please try again."
+    journal_not_supported: "Journal pages cannot be renamed"
+    hint_confirm: "Rename"
+    hint_close: "Cancel"
+    actions: "[%{enter}] Rename   [%{esc}] Cancel"
+
+  delete_page:
+    title: "Delete Page"
+    confirm_message: "Delete page \"%{name}\"?"
+    confirm_message_journal: "Delete journal page \"%{name}\"?"
+    error_failed: "Delete failed. Page was not removed."
+    error_cause: "Cause: %{cause}"
+    error_trash_hint: "No system trash? Set strategy = \"hard_delete\" in [persistence.delete]."
+    hint_confirm: "Delete"
+    hint_close: "Cancel"
+    actions: "[%{enter}] Delete   [%{esc}] Cancel"
+
+  move_page_to_workspace:
+    title: "Move Page To Workspace"
+    input_title: "Target Workspace"
+    linked_pages_title: "Linked Pages"
+    linked_pages_info: "Checked linked pages will be moved too."
+    linked_pages_empty: "No linked pages discovered"
+    linked_page_collision_hint: "already exists in target; left in source"
+    page_name: "Page: %{name}"
+    keep_placeholder_label: "Keep local placeholder page"
+    keep_placeholder_on: "Yes"
+    keep_placeholder_off: "No"
+    default_retained_page_message: "This page was moved to '%{target}'"
+    hint_empty: "Enter a target workspace path"
+    hint_same_workspace: "The target workspace must differ from the current workspace"
+    hint_destination_exists: "The target workspace already contains a page with this filename"
+    hint_new_target_needs_creation_confirmation: "Target workspace does not exist. Press Enter once to confirm creating it."
+    hint_new_target_creation_confirmed: "New target workspace creation confirmed. Press Enter again to move."
+    hint_failed: "Move failed. Please try again."
+    hint_navigate: "Navigate"
+    hint_complete_path: "Complete Path"
+    hint_toggle: "Toggle"
+    hint_confirm: "Move"
+    hint_close: "Cancel"
+    journal_not_supported: "Journal pages cannot be moved to another workspace"
+    actions: "[%{up}/%{down}] Navigate   [%{enter}] Move   [%{tab}] Switch Field   [%{space}] Toggle   [%{esc}] Cancel"
+
+  command_list:
+    title: "Command List"
+    filter: "Filter"
+    empty_section: "No commands available"
+    no_results: "No command matches the current filter"
+    section_global: "Global"
+    section_selection_mode: "Selection mode"
+    section_edit_mode: "Edit mode"
+    section_visual_mode: "Visual mode"
+  which_key:
+    commands_fallback: "Commands …"
+    overflow: "%{count} more commands"
+
+# Command descriptions (short for status bar, long for ? dialog)
+commands:
+  namespaces:
+    git: "Git"
+    table_editor: "Table Editor"
+    time_tracking: "Time tracking"
+  short:
+    # Navigation
+    move_up: "Move Up"
+    move_down: "Move Down"
+    move_left: "Move Left"
+    move_right: "Move Right"
+    move_word_left: "Word Left"
+    move_word_right: "Word Right"
+    home: "Home"
+    end: "End"
+    document_home: "Doc Home"
+    document_end: "Doc End"
+
+    # Selection Navigation
+    select_prev_block: "Select Previous"
+    select_next_block: "Select Next"
+    select_page_up: "Page Up"
+    select_page_down: "Page Down"
+    move_selection_up: "Move Block Up"
+    move_selection_down: "Move Block Down"
+
+    # Character Selection
+    extend_selection_left: "Extend Left"
+    extend_selection_right: "Extend Right"
+    extend_selection_up: "Extend Up"
+    extend_selection_down: "Extend Down"
+    extend_selection_word_left: "Extend Word Left"
+    extend_selection_word_right: "Extend Word Right"
+    extend_selection_home: "Extend Home"
+    extend_selection_end: "Extend End"
+
+    # Block Selection
+    extend_block_selection_up: "Extend Block Up"
+    extend_block_selection_down: "Extend Block Down"
+
+    # Editing
+    insert_text: "Insert Text"
+    insert_hard_line_break: "Hard Line Break"
+    delete_backward: "Delete Backward"
+    delete_forward: "Delete Forward"
+    delete_word_backward: "Delete Word Backward"
+    delete_word_forward: "Delete Word Forward"
+    delete_selection: "Delete Selection"
+    delete_selection_subtree: "Delete Selection"
+    delete_multi_block_selection: "Delete Blocks"
+    replace_selection: "Replace Selection"
+
+    # Block Operations
+    split_block: "Split Block"
+    indent: "Indent"
+    outdent: "Outdent"
+    indent_multi_block_selection: "Indent Blocks"
+    outdent_multi_block_selection: "Outdent Blocks"
+
+    # Clipboard
+    copy_selection: "Copy"
+    cut_selection: "Cut"
+    paste_from_clipboard: "Paste"
+    copy_code_block_to_clipboard: "Copy Code"
+    copy_block_selection: "Copy Blocks"
+    cut_block_selection: "Cut Blocks"
+    paste_blocks_from_clipboard: "Paste Blocks"
+    copy_block_reference: "Copy Block Ref"
+
+    # Mode Switching
+    enter_selection_mode: "Select Mode"
+    enter_edit_from_selection: "Enter Edit"
+    open_task_source_from_selection: "Open Task Source"
+    clear_selection: "Clear Selection"
+
+    # Page Properties
+    go_to_page_property: "Page Properties"
+    cycle_task_status: "Cycle Task Status"
+    toggle_block_collapse: "Toggle Collapse"
+    collapse_block: "Collapse Block"
+    expand_block: "Expand Block"
+
+    # Links
+    open_page_search: "Page Search"
+    find_next_match: "Next Match"
+    find_previous_match: "Previous Match"
+    follow_link: "Open Link"
+    follow_link_in_reference_pane: "Open Link in Reference Pane"
+    open_actionable_target: "Open Target"
+    open_actionable_target_in_reference_pane: "Open Target in Reference Pane"
+    open_first_link: "Open Link"
+    open_link_at_index: "Open Link %{index}"
+    dismiss_alerts: "Dismiss Alert"
+    open_config_file: "Config"
+    open_tasks_overview: "Tasks"
+    start_task_tracking: "Start/resume tracking"
+    pause_task_tracking: "Pause tracking"
+    finish_task_tracking: "Finish tracking"
+    open_task_due_dialog: "Set task due date"
+    open_task_priority_dialog: "Set task priority"
+    toggle_task_grouping: "Toggle task grouping"
+    toggle_task_completed: "Show or hide completed tasks"
+    open_block_excerpt: "Excerpt"
+    open_rename_page_dialog: "Rename Page"
+    open_delete_page_dialog: "Delete Page"
+    confirm_delete_page: "Confirm Delete Page"
+    open_move_page_to_workspace_dialog: "Move Page"
+    move_page_to_workspace_select_all_linked_pages: "Select All Linked"
+    move_page_to_workspace_deselect_all_linked_pages: "Deselect All Linked"
+
+    # Journal
+    open_journal_stream: "Journal"
+    jump_to_today_and_edit: "Today"
+    jump_to_previous_day: "Prev Day"
+    jump_to_next_day: "Next Day"
+
+    # History
+    navigate_back: "Back"
+    navigate_forward: "Forward"
+    open_current_target_in_reference_pane: "Open Current in Reference Pane"
+    open_selected_source_in_reference_pane: "Open Selected Source in Reference Pane"
+    open_in_reference_pane: "Open in Reference Pane"
+    close_reference_pane: "Close Reference Pane"
+    focus_other_pane: "Focus Other Pane"
+    scroll_reference_pane_up: "Scroll Reference Pane Up"
+    scroll_reference_pane_down: "Scroll Reference Pane Down"
+    undo: "Undo"
+    redo: "Redo"
+
+    # Git
+    git_commit: "Git Commit & Push"
+    git_pull_rebase: "Git Pull"
+    git_fetch: "Git Fetch"
+
+    # Table Editor
+    open_table_editor: "Open Table Editor"
+    table_move_cursor_up: "Cell Up"
+    table_move_cursor_down: "Cell Down"
+    table_move_cursor_left: "Cell Left"
+    table_move_cursor_right: "Cell Right"
+    table_next_cell: "Next Cell"
+    table_prev_cell: "Prev Cell"
+    table_enter_cell_edit: "Edit Cell"
+    table_close_editor: "Save Table"
+    table_insert_row_below: "Row Below"
+    table_insert_row_above: "Row Above"
+    table_insert_col_right: "Col Right"
+    table_insert_col_left: "Col Left"
+    table_delete_row: "Delete Row"
+    table_delete_col: "Delete Col"
+    table_move_row_up: "Row Up"
+    table_move_row_down: "Row Down"
+    table_move_col_left: "Move Col Left"
+    table_move_col_right: "Move Col Right"
+    table_cycle_alignment: "Align"
+
+    # App Actions
+    open_quick_open: "QuickOpen"
+    quick_open_pin_page: "Pin Page"
+    quick_open_unpin_page: "Unpin Page"
+    open_workspace_switcher: "Workspace"
+    insert_template: "Insert Template"
+    open_command_list: "Commands"
+    quit: "Quit"
+    none: "None"
+
+  feedback:
+    unavailable: "%{command} is not available in the current context"
+
+  long:
+    # Navigation
+    move_up: "Move cursor up one line"
+    move_down: "Move cursor down one line"
+    move_left: "Move cursor left one character"
+    move_right: "Move cursor right one character"
+    move_word_left: "Move cursor left one word"
+    move_word_right: "Move cursor right one word"
+    home: "Move cursor to line start"
+    end: "Move cursor to line end"
+    document_home: "Move cursor to document start"
+    document_end: "Move cursor to document end"
+
+    # Selection Navigation
+    select_prev_block: "Select previous block"
+    select_next_block: "Select next block"
+    select_page_up: "Move selection up by one viewport"
+    select_page_down: "Move selection down by one viewport"
+    move_selection_up: "Move selected block or block group up by one sibling slot"
+    move_selection_down: "Move selected block or block group down by one sibling slot"
+
+    # Character Selection
+    extend_selection_left: "Extend selection left one character"
+    extend_selection_right: "Extend selection right one character"
+    extend_selection_up: "Extend selection up one line"
+    extend_selection_down: "Extend selection down one line"
+    extend_selection_word_left: "Extend selection left one word"
+    extend_selection_word_right: "Extend selection right one word"
+    extend_selection_home: "Extend selection to line start"
+    extend_selection_end: "Extend selection to line end"
+
+    # Block Selection
+    extend_block_selection_up: "Extend block selection upward"
+    extend_block_selection_down: "Extend block selection downward"
+
+    # Editing
+    insert_text: "Insert text at cursor"
+    insert_hard_line_break: "Insert hard line break (newline without splitting block)"
+    delete_backward: "Delete character before cursor"
+    delete_forward: "Delete character after cursor"
+    delete_word_backward: "Delete word before cursor"
+    delete_word_forward: "Delete word after cursor"
+    delete_selection: "Delete selected characters"
+    delete_selection_subtree: "Delete selected block and all children"
+    delete_multi_block_selection: "Delete all selected blocks"
+    replace_selection: "Replace selected text with new text"
+
+    # Block Operations
+    split_block: "Split block at cursor position"
+    indent: "Indent block (make it a child of previous sibling)"
+    outdent: "Outdent block (move it up one level)"
+    indent_multi_block_selection: "Indent all selected blocks"
+    outdent_multi_block_selection: "Outdent all selected blocks"
+
+    # Clipboard
+    copy_selection: "Copy selected text to clipboard"
+    cut_selection: "Cut selected text to clipboard"
+    paste_from_clipboard: "Paste text from clipboard"
+    copy_code_block_to_clipboard: "Copy code occurrence from the current block"
+    copy_block_selection: "Copy selected blocks to clipboard"
+    cut_block_selection: "Cut selected blocks to clipboard"
+    paste_blocks_from_clipboard: "Paste blocks from clipboard"
+    copy_block_reference: "Copy block reference to clipboard"
+
+    # Mode Switching
+    enter_selection_mode: "Enter selection mode (select current block)"
+    enter_edit_from_selection: "Enter edit mode at selected block"
+    open_task_source_from_selection: "Open selected task source block in edit mode"
+    clear_selection: "Clear block selection"
+
+    # Page Properties
+    go_to_page_property: "Navigate to page properties (frontmatter)"
+    cycle_task_status: "Cycle task status (TODO -> DOING -> DONE -> none)"
+    toggle_block_collapse: "Toggle block collapse state"
+    collapse_block: "Collapse selected block (no-op if already collapsed)"
+    expand_block: "Expand selected block (no-op if already expanded)"
+
+    # Links
+    open_page_search: "Open current-page search field"
+    find_next_match: "Jump to the next current-page search match"
+    find_previous_match: "Jump to the previous current-page search match"
+    follow_link: "Follow link under cursor (page link, block ref, or external link)"
+    follow_link_in_reference_pane: "Open link under cursor in the inactive reference pane"
+    open_actionable_target: "Open the actionable target at the cursor or selected source-backed row"
+    open_actionable_target_in_reference_pane: "Open the actionable target in the inactive reference pane"
+    open_rename_page_dialog: "Open rename dialog for current page"
+    open_delete_page_dialog: "Open delete confirmation for current page"
+    confirm_delete_page: "Confirm deletion of the current page"
+    open_move_page_to_workspace_dialog: "Open move-to-workspace dialog for current page"
+    move_page_to_workspace_select_all_linked_pages: "Select all linked pages in the move-to-workspace dialog"
+    move_page_to_workspace_deselect_all_linked_pages: "Deselect all linked pages in the move-to-workspace dialog"
+    open_first_link: "Open first link in selected block"
+    open_link_at_index: "Open link %{index} in selected block"
+    dismiss_alerts: "Dismiss active warning/error alert"
+    open_config_file: "Open the effective global config.toml in an external editor"
+    open_tasks_overview: "Open Tasks Overview page"
+    start_task_tracking: "Start or resume tracking time for the selected task"
+    pause_task_tracking: "Pause the open tracking interval and leave the task doing"
+    finish_task_tracking: "Finish tracking and mark the task done"
+    open_task_due_dialog: "Set the due date of the selected task"
+    open_task_priority_dialog: "Set the priority of the selected task"
+    toggle_task_grouping: "Switch between date and source-page task grouping"
+    toggle_task_completed: "Show or hide the Completed task group"
+    open_block_excerpt: "Open focused Block Excerpt view for the selected block"
+
+    # Journal
+    open_journal_stream: "Open Journal Stream"
+    jump_to_today_and_edit: "Jump to today's journal and enter edit mode"
+    jump_to_previous_day: "Jump to previous day in journal stream"
+    jump_to_next_day: "Jump to next day in journal stream"
+
+    # History
+    navigate_back: "Navigate back to previous view"
+    navigate_forward: "Navigate forward to next view"
+    open_current_target_in_reference_pane: "Show the current target in the reference pane"
+    open_selected_source_in_reference_pane: "Show the selected source in the reference pane"
+    open_in_reference_pane: "Open a target in the reference pane"
+    close_reference_pane: "Close the reference pane and retain the active view"
+    focus_other_pane: "Switch focus to the other pane"
+    scroll_reference_pane_up: "Scroll the inactive reference pane toward older content"
+    scroll_reference_pane_down: "Scroll the inactive reference pane toward newer content"
+    undo: "Undo last change"
+    redo: "Redo last undone change"
+
+    # Git
+    git_commit: "Commit all changes and push to remote"
+    git_pull_rebase: "Pull with rebase from remote"
+    git_fetch: "Fetch from remote origin"
+
+    # Table Editor
+    open_table_editor: "Open the Table Editor for the selected block's first pipe table"
+    table_move_cursor_up: "Move active table cell up"
+    table_move_cursor_down: "Move active table cell down"
+    table_move_cursor_left: "Move active table cell left"
+    table_move_cursor_right: "Move active table cell right"
+    table_next_cell: "Move to the next table cell"
+    table_prev_cell: "Move to the previous table cell"
+    table_enter_cell_edit: "Edit the active table cell"
+    table_close_editor: "Save the edited table and close the dialog"
+    table_insert_row_below: "Insert an empty row below the active row"
+    table_insert_row_above: "Insert an empty row above the active row"
+    table_insert_col_right: "Insert an empty column to the right"
+    table_insert_col_left: "Insert an empty column to the left"
+    table_delete_row: "Delete the active table row"
+    table_delete_col: "Delete the active table column"
+    table_move_row_up: "Move the active row up"
+    table_move_row_down: "Move the active row down"
+    table_move_col_left: "Move the active column left"
+    table_move_col_right: "Move the active column right"
+    table_cycle_alignment: "Cycle alignment for the active column"
+
+    # App Actions
+    open_quick_open: "Open page search palette"
+    open_workspace_switcher: "Open workspace switcher dialog"
+    insert_template: "Open the template picker"
+    open_command_list: "Open command list"
+    quit: "Quit the application"
+    none: "No action"
+
+config:
+  alert:
+    open_failed: "Failed to open config file: %{path}"
+    invalid_link_schemes: "Config warning: Ignoring invalid [links.schemes] keys: %{keys}."
+
+# Modifier key labels
+modifiers:
+  ctrl: "Ctrl"
+  alt: "Alt"
+  shift: "Shift"
+time_tracking:
+  duration: "Duration"
+  column: "Time"
+  check_entries: "Check time entries"
+  invalid_entries: "Invalid time-tracking data. Check time entries for this task."

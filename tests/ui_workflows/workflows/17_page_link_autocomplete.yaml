@@ -1,0 +1,16 @@
+# Workflow Test: Page Link Autocomplete (DISABLED - Autocomplete not supported in replay)
+#
+# This test would verify page link autocomplete functionality triggered by [[,
+# but autocomplete UI interaction is not currently supported in the replay engine.
+# TODO: Enable this test once autocomplete replay support is implemented.
+
+name: "Page link autocomplete (DISABLED)"
+description: "DISABLED: Autocomplete UI not supported in replay mode"
+
+setup:
+  - action: CreateDocument
+
+steps:
+  # Placeholder test - Autocomplete not supported in replay
+  - assert: { type: ModeIs, mode: "Edit" }
+

@@ -1,0 +1,142 @@
+# Workflow Test: Character Selection
+#
+# This test verifies character selection with Shift+Arrow keys.
+# It covers creating selections, verifying HasCharSelection, and clearing selections.
+
+name: "Character selection with Shift+Arrow keys"
+description: "User types text and creates character selections using Shift+Arrow keys"
+
+setup:
+  - action: CreateDocument
+  - action: CreatePage
+    page: "CharSelection"
+  - action: OpenPage
+    page: "CharSelection"
+
+steps:
+  # === Initial state ===
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "CharSelection" }
+  - assert: { type: BlockCount, count: 1 }
+  - assert: { type: CursorBlockIndex, index: 0 }
+  - assert: { type: CursorByteOffset, offset: 0 }
+  - assert: { type: HasCharSelection, expected: false }
+
+  # === Type "Hello World" ===
+  - event: { type: KeyPress, key: "H" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "W" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "r" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "d" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Hello World" }
+  - assert: { type: CursorByteOffset, offset: 11 }
+
+  # === Navigate to start ===
+  - event: { type: KeyPress, key: "Home" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: CursorByteOffset, offset: 0 }
+  - assert: { type: HasCharSelection, expected: false }
+
+  # === Select 5 characters with Shift+Right ("Hello") ===
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: HasCharSelection, expected: true }
+  - assert: { type: CursorByteOffset, offset: 1 }
+
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: HasCharSelection, expected: true }
+  - assert: { type: CursorByteOffset, offset: 2 }
+
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: HasCharSelection, expected: true }
+  - assert: { type: CursorByteOffset, offset: 3 }
+
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: HasCharSelection, expected: true }
+  - assert: { type: CursorByteOffset, offset: 4 }
+
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: HasCharSelection, expected: true }
+  - assert: { type: CursorByteOffset, offset: 5 }
+
+  # === Shrink selection with Shift+Left (back to 3 chars) ===
+  - event: { type: KeyPress, key: "ArrowLeft", modifiers: ["Shift"] }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: HasCharSelection, expected: true }
+  - assert: { type: CursorByteOffset, offset: 4 }
+
+  - event: { type: KeyPress, key: "ArrowLeft", modifiers: ["Shift"] }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: HasCharSelection, expected: true }
+  - assert: { type: CursorByteOffset, offset: 3 }
+
+  # === Clear selection with Escape (stays in Edit mode) ===
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: HasCharSelection, expected: false }
+  - assert: { type: CursorByteOffset, offset: 3 }
+
+  # === Switch to Select mode (no selection active now) ===
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 0 }
+
+  # === Return to Edit mode ===
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: CursorBlockIndex, index: 0 }
+  - assert: { type: HasCharSelection, expected: false }
+
+  # === Create second block ===
+  - event: { type: KeyPress, key: "End" }
+  - assert: { type: CursorByteOffset, offset: 11 }
+
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 2 }
+  - assert: { type: CursorBlockIndex, index: 1 }
+  - assert: { type: CursorByteOffset, offset: 0 }
+
+  # === Type "Test" in second block ===
+  - event: { type: KeyPress, key: "T" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "s" }
+  - event: { type: KeyPress, key: "t" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Test" }
+  - assert: { type: CursorByteOffset, offset: 4 }
+
+  # === Select all text in second block ===
+  - event: { type: KeyPress, key: "Home" }
+  - assert: { type: CursorByteOffset, offset: 0 }
+  - assert: { type: HasCharSelection, expected: false }
+
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - assert: { type: HasCharSelection, expected: true }
+
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - assert: { type: HasCharSelection, expected: true }
+
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - assert: { type: HasCharSelection, expected: true }
+
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: HasCharSelection, expected: true }
+  - assert: { type: CursorByteOffset, offset: 4 }
+
+  # === Verify final state ===
+  - assert: { type: BlockCount, count: 2 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Hello World" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Test" }
+  - assert: { type: CursorBlockIndex, index: 1 }
+  - assert: { type: PageIs, page: "CharSelection" }
+

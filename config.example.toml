@@ -1,0 +1,694 @@
+# Sinota Configuration File (Example)
+#
+# All options below show their default values and are commented out.
+# Uncomment and modify only the options you want to change.
+# Missing options will use the defaults shown here.
+#
+# This file shows all available configuration options with their default values.
+# Copy this file to your config directory and customize as needed.
+#
+# Config file location:
+#   Linux/macOS: ~/.config/sinota/config.toml
+#   Windows:     %APPDATA%\sinota\config.toml
+#
+# All sections and fields are optional. Missing values use defaults shown below.
+#
+# Keymap configuration lives in a separate file:
+#   Linux/macOS: ~/.config/sinota/keymap.toml
+#   Windows:     %APPDATA%\\sinota\\keymap.toml
+# See keymap.example.toml for syntax and examples.
+#
+# Theme files also live in the same config directory. The active theme file is
+# selected via `[theme].file` below and defaults to `theme.toml`.
+#
+# --- Color Format Reference ---
+# All color options support three formats:
+#   1. "Default"           → Use terminal default color
+#   2. Named colors        → E.g., "Red", "Cyan", "LightBlue"
+#   3. RGB arrays          → [r, g, b] with values 0-255
+#
+# Available named colors:
+#   Black, Red, Green, Yellow, Blue, Magenta, Cyan, Gray, White,
+#   DarkGray, LightRed, LightGreen, LightYellow, LightBlue,
+#   LightMagenta, LightCyan, Reset
+
+# ============================================================================
+# Theme Selection
+# ============================================================================
+[theme]
+# File name of the active theme file in the Sinota config directory.
+# This must be a plain file name, not a path.
+# Default: "theme.toml"
+#file = "theme.toml"
+
+# ============================================================================
+# Visual Configuration - Appearance and Rendering
+# ============================================================================
+[visual]
+# Global standard text color for ordinary page/stream text and overlay text
+# entry. The style-rendered text cursor also uses this same effective color.
+# Default: None (uses terminal default foreground).
+#text_color = "Default"
+
+# Selection background color for highlighted blocks.
+# Formats: "Default", named color (e.g., "Cyan"), or RGB [r, g, b] (0-255).
+#selection_bg = [40, 40, 40]
+
+# Indentation width in spaces for nested blocks.
+# Recommended: 2-4 spaces.
+#indent_width = 2
+
+# Bullet prefix text rendered before each non-collapsed block.
+#standard_bullet = "• "
+
+# Bullet prefix text rendered before each collapsed block.
+#collapsed_bullet = "▶ "
+
+# Number of visible rows kept above the cursor before scrolling.
+# Range: 0-20. Higher values keep cursor away from top edge.
+#scrolloff_top = 4
+
+# Number of visible rows kept below the cursor before scrolling.
+# Range: 0-20. Higher values keep cursor away from bottom edge.
+#scrolloff_bottom = 4
+
+# Symbol shown before HTTP(S) links to known video hosts in non-focused display
+# mode. Set to "" to suppress the prefix.
+#video_embed_symbol = "▶"
+
+# --- Split View Focus Rail ---
+[visual.split_view]
+# Foreground colour for the continuous `▏` rail on the active Split View pane.
+# Theme files may override this colour. When absent, the effective visual text
+# colour is used, followed by the terminal default foreground.
+#focus_indicator_color = [100, 100, 100]
+
+# --- Link Styling ---
+# Configure in-document rendering for different link types.
+# Theme files may override only the `color` fields below.
+
+[visual.links.page]
+# Foreground color for page links (`[[Page Name]]`).
+#color = [0, 0, 255]
+#bold = false
+#italic = false
+#underlined = false
+
+[visual.links.block_ref]
+# Foreground color for block references (`((block-id))`).
+#color = [255, 0, 255]
+#bold = false
+#italic = true
+#underlined = false
+
+[visual.links.external]
+# Foreground color for bare and Markdown external links (all schemes and
+# bare e-mail addresses).
+#color = [0, 0, 255]
+#bold = false
+#italic = false
+#underlined = true
+
+# --- Direct Link-Target Marker Visibility ---
+# Controls only direct `[[Page]]` and `((block-id))` targets in non-focused
+# display mode. Focused blocks still show raw text, and Markdown alias links
+# keep rendering only their alias text.
+# Theme files cannot override these fields.
+[visual.links.markers]
+# Show `[[ ]]` around direct page links in non-focused display mode.
+# Alias links such as `[Alias]([[Page]])` still render only the alias text.
+#page_link = false
+
+# Show `(( ))` around direct block references in non-focused display mode.
+# Alias links such as `[Alias](((block-id)))` still render only the alias text.
+#block_ref = false
+
+[visual.tags]
+# Foreground color for `#tag` tokens.
+#color = [173, 216, 230]
+#bold = true
+#italic = false
+#underlined = false
+
+# --- Overlay Info Boxes ---
+# Position for persistent warning/error Alert Box.
+# Options: "top_left", "top_right", "bottom_left", "bottom_right"
+[visual.info_boxes.alerts]
+#position = "top_right"
+
+# Position for Link-Target Box (shown when link context is active).
+# Options: "top_left", "top_right", "bottom_left", "bottom_right"
+[visual.info_boxes.link_target]
+#position = "bottom_right"
+#color = [0, 255, 255]
+
+# --- Date Header Configuration ---
+[visual.date_header]
+# Show separator line above date header in Journal Stream.
+#separator_above = true
+
+# Show separator line below date header in Journal Stream.
+#separator_below = false
+
+# Separator character used for date header lines.
+#separator_char = "─"
+
+# Separator color.
+# Formats: "Default", named color (e.g., "Cyan"), or RGB [r, g, b] (0-255).
+# Default: None (uses terminal default). Uncomment to customize:
+#separator_color = [80, 80, 80]
+
+# ASCII art style: "None", "Standard", "Small", or "Banner".
+# "None"     = No ASCII art, render plain date text
+# "Standard" = Large, bold letters (multi-line)
+# "Small"    = Compact, single-line style
+# "Banner"   = Very large, decorative style
+#ascii_art_style = "Standard"
+
+# Foreground color for date header text.
+# Formats: "Default", named color (e.g., "Cyan"), or RGB [r, g, b] (0-255).
+#foreground_color = "Default"
+
+# Background color for date header text.
+# Formats: "Default", named color (e.g., "Cyan"), or RGB [r, g, b] (0-255).
+# Default: None (uses terminal default). Uncomment to customize:
+# background_color = [30, 30, 30]
+
+# Alignment for date header text/ASCII art: "Left", "Center", or "Right".
+# "Left"   = Align to left edge of viewport
+# "Center" = Center horizontally in viewport
+# "Right"  = Align to right edge of viewport
+#alignment = "Left"
+
+# Padding (spaces) applied on left and right of the date text.
+#padding = 0
+
+# Date format template for non-ASCII headers.
+# Available placeholders:
+#   {YYYY} = 4-digit year (e.g., 2026)
+#   {MM}   = 2-digit month (e.g., 02)
+#   {DD}   = 2-digit day (e.g., 04)
+# Examples:
+#   "{YYYY}-{MM}-{DD}"     → 2026-02-04
+#   "{DD}.{MM}.{YYYY}"     → 04.02.2026
+#   "{YYYY}/{MM}/{DD}"     → 2026/02/04
+#date_format = "{YYYY}-{MM}-{DD}"
+
+# Spacing above and below date header (empty lines).
+#spacing = { above = 2, below = 0 }
+
+# --- Page Header Configuration ---
+[visual.page_header]
+# Enable page header display on normal (non-journal) pages.
+#enabled = true
+
+# Show separator line above page header.
+#separator_above = false
+
+# Show separator line below page header.
+#separator_below = true
+
+# Separator character used for page header lines.
+#separator_char = "─"
+
+# Separator color.
+# Formats: "Default", named color (e.g., "Cyan"), or RGB [r, g, b] (0-255).
+# Default: None (uses terminal default). Uncomment to customize:
+# separator_color = [80, 80, 80]
+
+# ASCII art style: "None", "Standard", "Small", or "Banner".
+# "None"     = No ASCII art, render plain page title text
+# "Standard" = Large, bold letters (multi-line)
+# "Small"    = Compact, single-line style
+# "Banner"   = Very large, decorative style
+#ascii_art_style = "None"
+
+# Foreground color for page header text.
+# Formats: "Default", named color (e.g., "Cyan"), or RGB [r, g, b] (0-255).
+#foreground_color = "Default"
+
+# Background color for page header text.
+# Formats: "Default", named color (e.g., "Cyan"), or RGB [r, g, b] (0-255).
+# Default: None (uses terminal default). Uncomment to customize:
+# background_color = [30, 30, 30]
+
+# Alignment for page header text/ASCII art: "Left", "Center", or "Right".
+#alignment = "Left"
+
+# Padding (spaces) applied on left and right of the page title.
+#padding = 0
+
+# Spacing above and below page header (empty lines).
+#spacing = { above = 1, below = 0 }
+
+# --- Heading Configuration ---
+# Configure styling, spacing, and separators for headings (H1-H4).
+# Each heading level can be customized independently.
+#
+# Fields for each heading level:
+# - above: Number of empty lines above the heading (default: 1 for H1/H2, 0 for H3/H4)
+# - below: Number of empty lines below the heading (default: 0 for all levels)
+# - bold: Render heading text in bold (default: true for all levels)
+# - italic: Render heading text in italic (default: false for all levels)
+# - color: Heading text color (see color format below)
+# - separator_above: Optional separator line above the heading
+# - separator_below: Optional separator line below the heading
+#
+# Color format (applies to text color and separator color):
+# - "Default" = Use terminal default color
+# - Named color = "Red", "Green", "Blue", "Yellow", "Magenta", "Cyan", "White", "Black"
+# - RGB array = [R, G, B] where R, G, B are 0-255
+#
+# Separator configuration:
+# - enabled: true/false (default: false)
+# - char: Character to use for the separator line (default: '-')
+# - color: Optional color for the separator (Default, named, or RGB)
+# - width: "full" (viewport width) or "text" (heading text width) (default: "full")
+
+# H1 Configuration (default: bold blue text, gray separator above, blue separator below)
+#[visual.heading.h1]
+#above = 1
+#below = 0
+#bold = true
+#italic = false
+#color = [100, 150, 255]  # Strong blue
+#
+#[visual.heading.h1.separator_above]
+#enabled = true
+#char = '─'
+#color = [50, 50, 50]  # Gray
+#width = "full"
+#
+#[visual.heading.h1.separator_below]
+#enabled = true
+#char = '━'
+#color = [100, 150, 255]  # Same as heading text
+#width = "text"
+
+# H2 Configuration (default: bold green text, green separator below)
+#[visual.heading.h2]
+#above = 1
+#below = 0
+#bold = true
+#italic = false
+#color = [100, 200, 100]  # Green
+#
+#[visual.heading.h2.separator_below]
+#enabled = true
+#char = '─'
+#color = [100, 200, 100]  # Same as heading text
+#width = "text"
+
+# H3 Configuration (default: bold green text, no separators)
+#[visual.heading.h3]
+#above = 0
+#below = 0
+#bold = true
+#italic = false
+#color = [100, 200, 100]  # Green
+
+# H4 Configuration (default: bold default color, no separators)
+#[visual.heading.h4]
+#above = 0
+#below = 0
+#bold = true
+#italic = false
+#color = "Default"
+
+# --- Horizontal Rule Configuration ---
+# Blocks with text exactly `---` are rendered as a full-width rule line in
+# non-focused display mode (focused block still shows raw text for editing).
+#
+# Color format:
+# - "Default" = Use terminal default color
+# - Named color = "Red", "Green", "Blue", "Yellow", "Magenta", "Cyan", "White", "Black"
+# - RGB array = [R, G, B] where R, G, B are 0-255
+
+#[visual.horizontal_rule]
+#color = "DarkGray"
+
+# --- Parent Focus Connector ---
+[visual.parent_focus_connector]
+# Connector color for the Edit-mode line that links a focused child block to
+# its direct parent indentation column.
+# Formats: "Default", named color (e.g., "Cyan"), or RGB [r, g, b] (0-255).
+#color = [90, 90, 90]
+
+# --- Code Block Configuration ---
+[visual.code_block]
+# Background color for code blocks.
+# Formats: "Default", named color (e.g., "Cyan"), or RGB [r, g, b] (0-255).
+# Default: None (uses terminal default).
+# Uncomment to customize:
+# background_color = [30, 30, 30]
+
+# Border style for code blocks.
+# Options: "None", "Single", "Double", "Rounded", or "Thick".
+#border_style = "Rounded"
+
+# Border color for code blocks.
+# Formats: "Default", named color (e.g., "Cyan"), or RGB [r, g, b] (0-255).
+# Default: None (uses terminal default).
+# Uncomment to customize:
+# border_color = [100, 100, 100]
+
+# Show line numbers in code blocks.
+#show_line_numbers = true
+
+# Show language label in the code block header.
+#show_language_label = true
+
+# Syntax highlighting theme name.
+# Available themes depend on syntect configuration.
+#syntax_theme = "Solarized (dark)"
+
+# --- Overlay Frame Configuration ---
+[visual.overlays]
+# Shared border style for centered dialogs and the SinglePage search field.
+# Options: "None", "Single", "Double", "Rounded".
+#border_style = "Rounded"
+
+# Shared border color for centered dialogs and the SinglePage search field.
+# Formats: "Default", named color (e.g., "Cyan"), or RGB [r, g, b] (0-255).
+# Default: None (uses terminal default).
+# border_color = [100, 100, 100]
+
+# Shared overlay title color.
+# Default: falls back to border_color, then terminal default.
+# title_color = [255, 255, 255]
+
+# Shared help/secondary text color.
+# Default: built-in DarkGray.
+# muted_text_color = [120, 120, 120]
+
+# Shared focus highlight color for active fields and frames.
+# Default: falls back to border_color, then terminal default.
+# focus_color = [255, 255, 0]
+
+# Shared selected-row foreground color.
+# Default: built-in Black.
+# selection_foreground_color = [0, 0, 0]
+
+# Shared selected-row background color.
+# Default: built-in Cyan.
+# selection_background_color = [0, 255, 255]
+
+# Shared inline error text color.
+# Default: built-in Red.
+# error_color = [255, 0, 0]
+
+# --- Table Configuration ---
+[visual.table]
+# Enable table rendering in non-focused display mode.
+#enabled = true
+
+# Border style for table separators.
+# Options: "None", "Single", "Double", "Rounded".
+#border_style = "Rounded"
+
+# Render outer border around the table.
+#outer_border = true
+
+# Render inner vertical separators between columns.
+#inner_vertical = true
+
+# Render inner horizontal separator on delimiter rows.
+#inner_horizontal = true
+
+# Border color for table separators.
+# Default: None (uses terminal default).
+# border_color = [100, 100, 100]
+
+# Header text style.
+#header_bold = true
+#header_italic = false
+
+# Header foreground and background colors.
+# Default: None (uses terminal default).
+# header_foreground = [220, 220, 220]
+# header_background = [35, 35, 35]
+
+# Enable zebra striping for body rows.
+#zebra_striping = false
+
+# Background color for zebra-striped rows.
+# Default: None (no zebra background if unset).
+# zebra_background = [25, 25, 25]
+
+# Cell padding and minimum content width.
+#cell_padding_left = 1
+#cell_padding_right = 1
+#min_column_width = 3
+
+# Overflow mode when cell content exceeds column width.
+# "Wrap": word-aware wrap with grapheme fallback for long tokens.
+# "Ellipsis": clip and append "…".
+#overflow_mode = "Wrap"
+
+# --- Inline Code Configuration ---
+[visual.inline_code]
+# Background color for inline code (`text`).
+# Formats: "Default", named color (e.g., "Cyan"), or RGB [r, g, b] (0-255).
+# Default: DarkGray
+#background_color = "DarkGray"
+
+# Foreground color for inline code.
+# Formats: "Default", named color (e.g., "Cyan"), or RGB [r, g, b] (0-255).
+# Default: None (uses terminal default).
+# Uncomment to customize:
+# foreground_color = "Default"
+
+# --- Inline Image Configuration ---
+[visual.inline_images]
+# Enable inline image rendering for Markdown image syntax (`![alt](path)`).
+# Only active when the terminal runtime supports image display.
+#enabled = true
+
+# Soft cap on placeholder height as a fraction of the visible viewport.
+# Width is bounded by the available content width (no separate config).
+# Images render at their natural cell-equivalent size when they fit
+# within (content_width, viewport_height × this_fraction); otherwise
+# they are scaled proportionally. Range: 0.1..=1.0.
+#max_viewport_height_fraction = 0.75
+
+# --- Task Status Configuration ---
+[visual.task_status.todo]
+# Keyword style for "TODO"
+#keyword_bold = false
+#keyword_italic = false
+#keyword_dim = false
+#keyword_color = "Yellow"
+#text_color = "Default"
+
+[visual.task_status.doing]
+# Keyword style for "DOING"
+#keyword_bold = false
+#keyword_italic = false
+#keyword_dim = false
+#keyword_color = "Cyan"
+#text_color = "Default"
+
+[visual.task_status.done]
+# Keyword style for "DONE"
+#keyword_bold = false
+#keyword_italic = false
+#keyword_dim = false
+#keyword_color = "Green"
+#text_color = "Gray"
+
+# --- Backlinks Configuration ---
+[visual.backlinks]
+# Show backlinks section at the bottom of pages.
+#enabled = true
+
+# Sort order for backlinks: "Alphabetical" or "MostRecent".
+#sort_order = "Alphabetical"
+
+# ============================================================================
+# Editor Configuration - Behavior and Performance
+# ============================================================================
+[editor]
+# Auto-save idle timeout in seconds.
+# Range: 1-300. Lower values save more frequently.
+#auto_save_idle_seconds = 5
+
+# Viewport wrap margin (cells from edge) before hard wrapping.
+# Measured in terminal cells from the right edge.
+#viewport_wrap_margin = 10
+
+# Minimum wrap width (in cells) to avoid extreme wrapping.
+# Minimum: 10. Prevents wrapping in very narrow viewports.
+#min_wrap_width = 10
+
+# Undo coalesce window in milliseconds.
+# Range: 100-5000. Commands within this window are grouped as one undo.
+#coalesce_window_ms = 1000
+
+# Maximum number of quick-open results.
+# Range: 1-200. Higher values may slow down search.
+#quick_open_max_results = 20
+
+# Maximum number of days to keep loaded in journal stream mode.
+# When this limit is exceeded, oldest or newest days are automatically unloaded
+# to bring the count back to this maximum. This prevents performance degradation
+# when navigating large date ranges.
+# Range: 7-365. Default: 30.
+#max_loaded_days = 30
+
+# If true, pressing Enter at the end of a heading block creates the new block
+# one level deeper (+1 indentation).
+#auto_indent_after_heading_enter = true
+
+# If true, task status transitions triggered by Alt+T also update fold state:
+# - DOING -> DONE: auto-collapse (if block has children)
+# - DONE -> no status: auto-expand (if block has children)
+#task_status_auto_fold = true
+
+# ============================================================================
+# File Reload Configuration
+# ============================================================================
+[reload]
+# Enable automatic file reload using OS-native file watching.
+# Uses notify crate for cross-platform file system events:
+#   Linux: inotify, macOS: FSEvents, Windows: ReadDirectoryChangesW
+# Runs in background thread, never blocks UI.
+#enabled = true
+
+# Reload automatically without prompting (currently always true).
+#auto_reload = true
+
+# Debounce time in milliseconds for batching rapid file changes.
+# Range: 50-500. Recommended: 100-200.
+# Multiple changes within this window are batched into a single reload.
+# Prevents reload spam during bulk edits or external tool operations.
+#debounce_ms = 100
+
+# ============================================================================
+# Persistence Configuration - File Storage
+# ============================================================================
+[persistence]
+# Directory for journal files (relative to workspace root).
+#journal_directory = "journals"
+
+# Directory for page files (relative to workspace root).
+#pages_directory = "pages"
+
+# Directory for pasted image assets (relative to workspace root).
+# When an image is pasted from clipboard, it is saved to this directory
+# as a PNG file with a unique timestamped filename.
+#assets_directory = "assets"
+
+# Store journal files in year subdirectories (journals/YYYY/).
+#journal_year_subdir = false
+
+# Display name template for journal pages (strftime format).
+# Common placeholders:
+#   %Y = 4-digit year (e.g., 2026)
+#   %m = 2-digit month (e.g., 02)
+#   %d = 2-digit day (e.g., 04)
+#   %B = Full month name (e.g., February)
+#   %A = Full weekday name (e.g., Tuesday)
+#   %b = Abbreviated month (e.g., Feb)
+#   %a = Abbreviated weekday (e.g., Tue)
+# Examples:
+#   "%Y-%m-%d"           → 2026-02-04
+#   "%A, %B %d, %Y"      → Tuesday, February 04, 2026
+#   "%d.%m.%Y"           → 04.02.2026
+#journal_title_template = "%Y-%m-%d"
+
+[persistence.move_to_workspace]
+# Optional placeholder text for the source page when "keep placeholder page"
+# is enabled in the move-to-workspace dialog. Empty string uses Sinota's
+# localized built-in default message.
+#retained_page_message = ""
+
+# ============================================================================
+# Git Integration Configuration
+# ============================================================================
+[git]
+# Enable Git integration (repository detection, status display, commands).
+#enabled = true
+
+# Status polling interval in seconds (how often to check Git status).
+# Range: 30-300. Recommended: 60-120. Lower values increase CPU usage.
+#poll_interval_seconds = 60
+
+# Automatically pull (fetch + merge) from remote when loading workspace.
+# This prevents conflicts when journal entries were edited elsewhere (e.g., another editor).
+# Pull happens BEFORE loading the document, so today's journal file is created
+# with the latest remote content.
+# If pull fails (network error, merge conflict), continues with local state
+# and shows "Git: Offline" in status bar.
+#auto_pull_on_load = true
+
+# Default commit message template for Git commits.
+#commit_message = "Update from Sinota"
+
+# After each successful autosave, also run a background Git commit and push
+# using the configured commit_message.
+# Disabled by default to avoid unexpected repository writes/network activity.
+#auto_commit_push_on_autosave = false
+
+# Per-root timeout in seconds for Git network operations (fetch/push/pull-fetch),
+# including SSH-direct and auth-fallback external git CLI invocations.
+#network_timeout_seconds = 30
+
+# --- Git Status Colors ---
+[git.colors]
+# Color for "Clean" status (no uncommitted changes).
+# Formats: "Default", named color (e.g., "Green"), or RGB [r, g, b] (0-255).
+#clean = [0, 200, 0]
+
+# Color for "Dirty" status (uncommitted changes).
+# Formats: "Default", named color (e.g., "Yellow"), or RGB [r, g, b] (0-255).
+#dirty = [255, 165, 0]
+
+# Color for "Conflict" status (merge conflicts).
+# Formats: "Default", named color (e.g., "Red"), or RGB [r, g, b] (0-255).
+#conflict = [255, 0, 0]
+
+# Color for "Error" status (Git errors).
+# Formats: "Default", named color (e.g., "Gray"), or RGB [r, g, b] (0-255).
+#error = [128, 128, 128]
+
+# Color for "Running" status (Git operation in progress).
+# Formats: "Default", named color (e.g., "Yellow"), or RGB [r, g, b] (0-255).
+#running = [255, 255, 0]
+
+# ============================================================================
+# Link Scheme Configuration
+# ============================================================================
+[links.schemes]
+# Link schemes and the symbols shown before external links in non-focused
+# display mode. Keys are case-insensitive URI schemes matching
+# [A-Za-z][A-Za-z0-9+.-]*; invalid or colliding keys are ignored with a
+# startup warning. Built-in entries apply without being listed:
+#   http = "🌐", https = "🌐", mailto = "✉", tel = "☎"
+# A key that is not built in adds a recognised scheme (also without `//`).
+# An empty string removes only the symbol; built-in recognition stays.
+# Theme files cannot set this table.
+#onenote = "📓"
+#msteams = ""
+#mailto = "@"
+
+# ============================================================================
+# Tasks Overview Configuration
+# ============================================================================
+[tasks]
+# Enable/disable the virtual Tasks Overview page feature.
+#enabled = true
+
+# Display title for the virtual tasks page.
+# Used for the overview header and page lookup (OpenPageByName/Quick Open).
+#page_title = "Tasks"
+
+# ============================================================================
+# Locale Configuration - Internationalization (i18n)
+# ============================================================================
+[locale]
+# Language code (ISO 639-1) for UI strings.
+# Supported languages:
+#   "en" = English (default)
+#   "de" = German (Deutsch)
+# Falls back to English if translation missing or language unavailable.
+#language = "en"

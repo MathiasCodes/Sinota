@@ -1,0 +1,111 @@
+# Workflow Test: Code Block Border Rendering
+#
+# This test verifies that code block borders are rendered correctly.
+# It creates a simple code block and checks the border characters.
+
+name: "Code block border rendering"
+description: "Verify code block borders are rendered with correct width"
+
+setup:
+  - action: CreateDocument
+  - action: CreatePage
+    page: "BorderTest"
+  - action: OpenPage
+    page: "BorderTest"
+
+steps:
+  # === Initial state ===
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "BorderTest" }
+  - assert: { type: BlockCount, count: 1 }
+
+  # === Type "```test" (code block start) ===
+  # Note: Code blocks must be within a single block (using Shift+Enter for line breaks)
+  - event: { type: KeyPress, key: "`" }
+  - event: { type: KeyPress, key: "`" }
+  - event: { type: KeyPress, key: "`" }
+  - event: { type: KeyPress, key: "t" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "s" }
+  - event: { type: KeyPress, key: "t" }
+
+  # === Add line break (Shift+Enter) for code content ===
+  - event: { type: KeyPress, key: "Enter", modifiers: ["Shift"] }
+
+  # === Type "Ein Test" ===
+  - event: { type: KeyPress, key: "E" }
+  - event: { type: KeyPress, key: "i" }
+  - event: { type: KeyPress, key: "n" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "T" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "s" }
+  - event: { type: KeyPress, key: "t" }
+
+  # === Add line break (Shift+Enter) for closing fence ===
+  - event: { type: KeyPress, key: "Enter", modifiers: ["Shift"] }
+
+  # === Type "```" (code block end) ===
+  - event: { type: KeyPress, key: "`" }
+  - event: { type: KeyPress, key: "`" }
+  - event: { type: KeyPress, key: "`" }
+
+  # === Verify block content ===
+  # The entire code block should be in one block with line breaks
+  - assert: { type: BlockCount, count: 1 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "```test\nEin Test\n```" }
+
+  # === Switch to Select mode to see rendering ===
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+
+  # === Check rendering ===
+  # The code block should be rendered with borders.
+  # In Select mode, the fence lines (```test and ```) should be hidden
+  # and replaced with border decorations.
+  #
+  # Expected rendering:
+  # Row 0: ╭─ [test] ─────...─╮  (top border with language label)
+  # Row 1: │ 1 │ Ein Test       (content line with line number)
+  # Row 2: ╰────────────────...╯  (bottom border)
+  #
+  # The terminal width in tests is typically 80 characters.
+  # With bullet prefix "• " (2 chars), the content area starts at x=2.
+
+  # First, let's check what's actually at the beginning of each row
+  # to understand the rendering
+
+  # Check row 0 - should be the top border
+  - assert: { type: BufferContains, text: "╭", position: [2, 0], case_sensitive: true }
+
+  # Check that the language label is present in the top border
+  # Format: ╭─ [test] ─...
+  # Position: 2 (╭) + 1 (─) + 1 (space) = 4, so [test] starts at 4
+  - assert: { type: BufferContains, text: "[test]", position: [5, 0], case_sensitive: true }
+
+  # Check that the top-right corner is rendered at the correct position
+  # Terminal width = 80, bullet = 2 chars, so border should end at x=79
+  - assert: { type: BufferContains, text: "╮", position: [79, 0], case_sensitive: true }
+
+  # Check row 1 - should be the content line with left border
+  - assert: { type: BufferContains, text: "│", position: [2, 1], case_sensitive: true }
+
+  # Check that the content is rendered (after line number)
+  # Format: │ 1 │ Ein Test
+  # Position: 2 (border) + 1 (space) + 1 (line number) + 1 (space) + 1 (separator) + 1 (space) = 7
+  # But actual position seems to be 8 (one more space)
+  - assert: { type: BufferContains, text: "Ein Test", position: [8, 1], case_sensitive: true }
+
+  # Check row 2 - should be the bottom border
+  - assert: { type: BufferContains, text: "╰", position: [2, 2], case_sensitive: true }
+
+  # Check that the bottom-right corner is rendered
+  # The bottom border should have the same width as the top border
+  # So it should also end at x=77 (but this is correct for the footer!)
+  - assert: { type: BufferContains, text: "╯", position: [79, 2], case_sensitive: true }
+
+  # === Verify final state ===
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: PageIs, page: "BorderTest" }
+  - assert: { type: BlockCount, count: 1 }
+

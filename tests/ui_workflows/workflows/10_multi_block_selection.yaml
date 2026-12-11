@@ -1,0 +1,119 @@
+# Workflow Test: Block Selection Navigation
+#
+# This test verifies block selection and navigation in Select mode.
+# It covers Shift+Arrow navigation behavior in Select mode.
+
+name: "Block selection navigation in Select mode"
+description: "User creates multiple blocks and navigates with Shift+Arrow keys in Select mode"
+
+setup:
+  - action: CreateDocument
+  - action: CreatePage
+    page: "MultiSelect"
+  - action: OpenPage
+    page: "MultiSelect"
+
+steps:
+  # === Initial state ===
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "MultiSelect" }
+  - assert: { type: BlockCount, count: 1 }
+
+  # === Create Block 1 ===
+  - event: { type: KeyPress, key: "B" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "c" }
+  - event: { type: KeyPress, key: "k" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "1" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Block 1" }
+
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 2 }
+
+  # === Create Block 2 ===
+  - event: { type: KeyPress, key: "B" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "c" }
+  - event: { type: KeyPress, key: "k" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "2" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Block 2" }
+
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 3 }
+
+  # === Create Block 3 ===
+  - event: { type: KeyPress, key: "B" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "c" }
+  - event: { type: KeyPress, key: "k" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "3" }
+  - assert: { type: BlockTextIs, block_index: 2, text: "Block 3" }
+
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 4 }
+
+  # === Create Block 4 ===
+  - event: { type: KeyPress, key: "B" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "c" }
+  - event: { type: KeyPress, key: "k" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "4" }
+  - assert: { type: BlockTextIs, block_index: 3, text: "Block 4" }
+
+  # === Verify we have 4 blocks ===
+  - assert: { type: BlockCount, count: 4 }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: CursorBlockIndex, index: 3 }
+
+  # === Switch to Select mode ===
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+
+  # === Navigate with Arrow keys in Select mode ===
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 2 }
+  - assert: { type: BlockTextIs, block_index: 2, text: "Block 3" }
+
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 1 }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Block 2" }
+
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 0 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Block 1" }
+
+  # === Navigate down ===
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 1 }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Block 2" }
+
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 2 }
+  - assert: { type: BlockTextIs, block_index: 2, text: "Block 3" }
+
+  # === Return to Edit mode ===
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: CursorBlockIndex, index: 2 }
+
+  # === Verify final state ===
+  - assert: { type: BlockCount, count: 4 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Block 1" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Block 2" }
+  - assert: { type: BlockTextIs, block_index: 2, text: "Block 3" }
+  - assert: { type: BlockTextIs, block_index: 3, text: "Block 4" }
+  - assert: { type: PageIs, page: "MultiSelect" }
+

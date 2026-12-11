@@ -1,0 +1,67 @@
+# Workflow Test: Basic Text Editing
+#
+# This test verifies basic text editing operations in a single block.
+# It covers typing, navigation, and mode switching.
+
+name: "Basic text editing in a single block"
+description: "User types text, navigates within the block, and switches between Edit and Select modes"
+
+setup:
+  - action: CreateDocument
+  - action: CreatePage
+    page: "BasicEdit"
+  - action: OpenPage
+    page: "BasicEdit"
+
+steps:
+  # Verify initial state
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "BasicEdit" }
+  - assert: { type: BlockCount, count: 1 }
+  
+  # Type "Hello World"
+  - event: { type: KeyPress, key: "H" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "W" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "r" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "d" }
+  
+  # Verify still in Edit mode
+  - assert: { type: ModeIs, mode: "Edit" }
+  
+  # Navigate to start of line
+  - event: { type: KeyPress, key: "Home" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  
+  # Navigate to end of line
+  - event: { type: KeyPress, key: "End" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  
+  # Navigate left with arrow key
+  - event: { type: KeyPress, key: "ArrowLeft" }
+  - event: { type: KeyPress, key: "ArrowLeft" }
+  - event: { type: KeyPress, key: "ArrowLeft" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  
+  # Navigate right with arrow key
+  - event: { type: KeyPress, key: "ArrowRight" }
+  - event: { type: KeyPress, key: "ArrowRight" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  
+  # Switch to Select mode
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+  
+  # Switch back to Edit mode
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  
+  # Verify block count unchanged
+  - assert: { type: BlockCount, count: 1 }
+

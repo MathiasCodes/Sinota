@@ -1,0 +1,1280 @@
+use std::cell::RefCell;
+use std::path::Path;
+use std::rc::Rc;
+use std::time::Instant;
+
+use crate::core::commands::{Command, CommandExecutor, EditorMode};
+use crate::core::config::{
+    AppConfig, ThemeConfig, ThemeFileSettingStatus, ThemeLoadStatus, get_global_config_path,
+    load_theme_file_setting_from_config_path, resolve_theme_config_path,
+};
+use crate::core::cursor::Cursor;
+use crate::core::document::{PageKey, PageOrigin};
+use crate::core::file_watcher::same_watch_path_identity;
+use crate::core::git::{GitOperation, GitStatus, GitWorker};
+use crate::core::index::LinkIndex;
+use crate::core::logging::LogLevel;
+use crate::core::mounts::load_workspace_mounts;
+use crate::core::persistence::{
+    SaveConflictKind, detect_page_conflict, file_signature_from_path, is_externally_modified,
+    page_file_path_for_page,
+};
+use crate::core::reload::{
+    ConflictCopy, ReloadError, handle_deleted_page, import_new_page, reload_page,
+};
+use crate::core::syntax::SyntaxHighlighter;
+use crate::ui::status_bar::GitStatusDisplay;
+
+use super::conflict_resolution::{
+    announce_conflict_resolved, block_for_retry, queue_due_conflict_resolutions,
+    report_reload_failed_after_copy, write_copy_or_block,
+};
+use super::state::AppRuntimeState;
+
+const MAX_FILE_EVENTS_PER_TICK: usize = 8;
+
+pub(crate) struct BackgroundTickResult {
+    pub(crate) file_events_processed: bool,
+    pub(crate) git_status_updated: bool,
+}
+
+struct ModifiedPageEventContext<'a> {
+    config: &'a AppConfig,
+    workspace_dir: &'a Path,
+    executor: &'a mut CommandExecutor,
+    runtime_state: &'a mut AppRuntimeState,
+    link_index: &'a Rc<RefCell<LinkIndex>>,
+    git_worker: Option<&'a GitWorker>,
+}
+
+pub(crate) fn process_background_tick(
+    config: &mut AppConfig,
+    workspace_dir: &Path,
+    executor: &mut CommandExecutor,
+    runtime_state: &mut AppRuntimeState,
+    link_index: &Rc<RefCell<LinkIndex>>,
+    git_worker: Option<&GitWorker>,
+) -> BackgroundTickResult {
+    let mut result = BackgroundTickResult {
+        file_events_processed: false,
+        git_status_updated: false,
+    };
+
+    queue_due_conflict_resolutions(config, workspace_dir, executor, runtime_state);
+
+    if let Some(watcher) = runtime_state.file_watcher.as_ref() {
+        while let Some(event) = watcher.try_recv() {
+            runtime_state.pending_file_events.push_back(event);
+        }
+    }
+
+    let events_to_process = runtime_state
+        .pending_file_events
+        .len()
+        .min(MAX_FILE_EVENTS_PER_TICK);
+
+    for _ in 0..events_to_process {
+        let Some(event) = runtime_state.pending_file_events.pop_front() else {
+            break;
+        };
+        use crate::core::file_watcher::FileEvent;
+        result.file_events_processed = true;
+
+        match event {
+            FileEvent::Deleted(page_key_str) => {
+                handle_deleted_page_event(
+                    &page_key_str,
+                    config,
+                    workspace_dir,
+                    executor,
+                    runtime_state,
+                    link_index,
+                );
+            }
+            FileEvent::Modified(page_key_str, file_path) => {
+                handle_modified_page_event(
+                    &page_key_str,
+                    &file_path,
+                    ModifiedPageEventContext {
+                        config,
+                        workspace_dir,
+                        executor,
+                        runtime_state,
+                        link_index,
+                        git_worker,
+                    },
+                );
+            }
+            FileEvent::ConfigChanged => {
+                handle_config_change_event(
+                    config,
+                    executor,
+                    runtime_state,
+                    &get_global_config_path(),
+                );
+            }
+            FileEvent::ThemeChanged(path) => {
+                if same_watch_path_identity(&path, &runtime_state.active_theme_path) {
+                    handle_theme_change_event(config, executor, runtime_state, &path, false);
+                }
+            }
+        }
+    }
+
+    if result.file_events_processed {
+        close_stale_code_copy_chooser(executor, runtime_state);
+    }
+
+    // After processing file events, check if a BlockExcerpt root block was
+    // removed by an external reload or page deletion (spec §10.2, BEV-9).
+    if result.file_events_processed && executor.check_excerpt_root_validity() {
+        runtime_state.wrap_cache.clear();
+        runtime_state.format_cache.clear();
+    }
+
+    if let Some(worker) = git_worker
+        && let Some(update) = worker.try_recv()
+    {
+        runtime_state.last_git_status = update.status.as_ref().map(|status| {
+            let color = match status {
+                GitStatus::Clean => config.git.colors.clean,
+                GitStatus::Dirty { .. } => config.git.colors.dirty,
+                GitStatus::Conflict => config.git.colors.conflict,
+                GitStatus::Error(_) => config.git.colors.error,
+                GitStatus::Offline => config.git.colors.error,
+            };
+            GitStatusDisplay {
+                text: crate::ui::git_status_formatter::format_git_status(
+                    status,
+                    config.locale.language.as_str(),
+                ),
+                color,
+            }
+        });
+        result.git_status_updated = true;
+
+        // Handle operation errors by setting Alert (spec 85 section 10)
+        if let Some(op_error) = update.operation_error {
+            let operation_label_key =
+                format!("git.operation.{}", op_error.operation.label_key_suffix());
+            let operation_label = rust_i18n::t!(&operation_label_key).to_string();
+            let localized_detail = if op_error.blocked_conflict {
+                let conflict_key = format!("git.alert.{}", op_error.message);
+                let candidate = rust_i18n::t!(&conflict_key).to_string();
+                if candidate == conflict_key {
+                    op_error.message.clone()
+                } else {
+                    candidate
+                }
+            } else {
+                op_error.message.clone()
+            };
+            let i18n_key = format!("git.alert.{}", op_error.alert_key());
+            let localized_message = rust_i18n::t!(
+                &i18n_key,
+                operation = operation_label,
+                root = op_error.root_alias.as_str(),
+                message = localized_detail.as_str()
+            );
+            // Workspace-open preparation may already have installed a
+            // conflict or retained-stash Alert. Its recovery guidance takes
+            // precedence over the queued startup-pull detail.
+            if op_error.operation != GitOperation::StartupPull || executor.status_alert().is_none()
+            {
+                executor.set_status_error(localized_message.to_string());
+            }
+
+            crate::log_event!(
+                LogLevel::Warn,
+                "GIT_OPERATION_ERROR_ALERT",
+                "operation" => format!("{:?}", op_error.operation),
+                "message" => op_error.message
+            );
+        }
+    }
+
+    result
+}
+
+fn close_stale_code_copy_chooser(
+    executor: &mut CommandExecutor,
+    runtime_state: &mut AppRuntimeState,
+) {
+    let Some(chooser) = runtime_state.code_copy_chooser.as_ref() else {
+        return;
+    };
+    let current_source = executor
+        .document
+        .get_block(&chooser.source_block())
+        .map(|block| block.text.to_string());
+    if !chooser.source_is_fresh(current_source.as_deref()) {
+        runtime_state.code_copy_chooser = None;
+        executor.set_status_warning(rust_i18n::t!("clipboard.alert.stale_code_source").to_string());
+    }
+}
+
+fn handle_config_change_event(
+    config: &mut AppConfig,
+    executor: &mut CommandExecutor,
+    runtime_state: &mut AppRuntimeState,
+    config_path: &Path,
+) {
+    let (theme_file, report) = load_theme_file_setting_from_config_path(config_path);
+    match report.status {
+        ThemeFileSettingStatus::Loaded | ThemeFileSettingStatus::Missing => {
+            config.theme.file = theme_file;
+            let resolution = resolve_theme_config_path(config);
+            if let Some(invalid_value) = resolution.invalid_value.as_deref() {
+                let message = format!("Invalid theme.file '{}'; using theme.toml", invalid_value);
+                set_runtime_theme_warning(executor, runtime_state, message);
+            }
+
+            if resolution.path != runtime_state.active_theme_path {
+                runtime_state.active_theme_path = resolution.path.clone();
+                handle_theme_change_event(config, executor, runtime_state, &resolution.path, true);
+            }
+        }
+        ThemeFileSettingStatus::ReadError => {
+            set_runtime_theme_warning(
+                executor,
+                runtime_state,
+                "Theme switch skipped: could not read config.toml".to_string(),
+            );
+        }
+        ThemeFileSettingStatus::ParseError => {
+            set_runtime_theme_warning(
+                executor,
+                runtime_state,
+                "Theme switch skipped: invalid config.toml".to_string(),
+            );
+        }
+    }
+}
+
+fn handle_theme_change_event(
+    config: &mut AppConfig,
+    executor: &mut CommandExecutor,
+    runtime_state: &mut AppRuntimeState,
+    theme_path: &Path,
+    switched_theme_file: bool,
+) {
+    let previous_visual = config.visual.clone();
+    let (theme, report) = ThemeConfig::load_from_path_with_report(theme_path);
+    let theme_label = theme_path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("theme.toml");
+
+    match report.status {
+        ThemeLoadStatus::Loaded => {
+            config.visual = runtime_state.base_visual_config.clone();
+            theme.apply_to(&mut config.visual);
+            runtime_state.wrap_cache.clear();
+            runtime_state.format_cache.clear();
+            runtime_state.highlight_cache.clear();
+            runtime_state.syntax_highlighter =
+                SyntaxHighlighter::new(config.visual.code_block.syntax_theme.clone());
+            runtime_state.stream_cache.clear();
+            runtime_state.last_page_rows = std::rc::Rc::from(Vec::new());
+            runtime_state.last_stream_rows = std::rc::Rc::from(Vec::new());
+            runtime_state.invalidate_all_prepared_rows();
+            runtime_state.flash_message = Some(if switched_theme_file {
+                format!("[Theme Switched] {}", theme_label)
+            } else {
+                format!("[Theme Reloaded] {}", theme_label)
+            });
+            runtime_state.flash_pending_clear = true;
+
+            crate::log_event!(
+                LogLevel::Info,
+                "THEME_RELOAD",
+                "path" => report.path.display(),
+                "status" => "loaded"
+            );
+        }
+        ThemeLoadStatus::Missing => {
+            config.visual = previous_visual;
+            set_runtime_theme_warning(
+                executor,
+                runtime_state,
+                format!("Theme reload skipped: {} missing", theme_label),
+            );
+            crate::log_event!(
+                LogLevel::Warn,
+                "THEME_RELOAD",
+                "path" => report.path.display(),
+                "status" => "missing"
+            );
+        }
+        ThemeLoadStatus::ReadError => {
+            config.visual = previous_visual;
+            set_runtime_theme_warning(
+                executor,
+                runtime_state,
+                format!("Theme reload failed: could not read {}", theme_label),
+            );
+            crate::log_event!(
+                LogLevel::Warn,
+                "THEME_RELOAD",
+                "path" => report.path.display(),
+                "status" => "read_error"
+            );
+        }
+        ThemeLoadStatus::ParseError => {
+            config.visual = previous_visual;
+            set_runtime_theme_warning(
+                executor,
+                runtime_state,
+                format!("Theme reload failed: invalid {}", theme_label),
+            );
+            crate::log_event!(
+                LogLevel::Warn,
+                "THEME_RELOAD",
+                "path" => report.path.display(),
+                "status" => "parse_error"
+            );
+        }
+    }
+}
+
+fn set_runtime_theme_warning(
+    executor: &mut CommandExecutor,
+    runtime_state: &mut AppRuntimeState,
+    message: String,
+) {
+    runtime_state.flash_message = Some(message.clone());
+    runtime_state.flash_pending_clear = true;
+    executor.set_status_warning(message);
+}
+
+fn handle_deleted_page_event(
+    page_key_str: &str,
+    config: &AppConfig,
+    workspace_dir: &Path,
+    executor: &mut CommandExecutor,
+    runtime_state: &mut AppRuntimeState,
+    link_index: &Rc<RefCell<LinkIndex>>,
+) {
+    let page_key = PageKey::from_canonical(page_key_str.to_string());
+
+    // On Windows, fs::rename replacing an existing file generates a spurious Remove
+    // event for the destination before the corresponding Create event arrives.
+    // Suppress the deletion if we have a pending own-save for this page (in-flight
+    // autosave) or if the file still exists on disk (atomic replace already finished).
+    if runtime_state.pending_local_saves.contains_key(&page_key) {
+        runtime_state.pending_delete_checks.remove(&page_key);
+        crate::log_event!(
+            LogLevel::Debug,
+            "EXTERNAL_EVENT_SUPPRESSED",
+            "event" => "delete",
+            "page" => page_key.as_str(),
+            "reason" => "pending_local_save"
+        );
+        return;
+    }
+    if let Some(page) = executor.document.get_page(&page_key)
+        && let Ok(file_path) =
+            page_file_path_for_page(page, workspace_dir, &config.persistence, false)
+        && file_path.exists()
+    {
+        runtime_state.pending_delete_checks.remove(&page_key);
+        crate::log_event!(
+            LogLevel::Debug,
+            "EXTERNAL_EVENT_SUPPRESSED",
+            "event" => "delete",
+            "page" => page_key.as_str(),
+            "reason" => "file_still_exists"
+        );
+        return;
+    }
+
+    let checks = runtime_state
+        .pending_delete_checks
+        .entry(page_key.clone())
+        .and_modify(|count| *count = count.saturating_add(1))
+        .or_insert(1);
+
+    if *checks < 2 {
+        runtime_state
+            .pending_file_events
+            .push_back(crate::core::file_watcher::FileEvent::Deleted(
+                page_key.as_str().to_string(),
+            ));
+        crate::log_event!(
+            LogLevel::Debug,
+            "EXTERNAL_EVENT_DEFERRED",
+            "event" => "delete",
+            "page" => page_key.as_str(),
+            "check" => *checks
+        );
+        return;
+    }
+    runtime_state.pending_delete_checks.remove(&page_key);
+
+    // A dirty page whose file vanished keeps its local version as a conflict
+    // copy before the page is removed (spec/96-file-reload.md section 4.3).
+    let mut conflict_notice = None;
+    if let Some(page) = executor.document.get_page(&page_key)
+        && page.dirty
+        && page.file_signature.is_some()
+    {
+        let page_name = page.display_name.clone();
+        let Some(copy) = write_copy_or_block(
+            config,
+            workspace_dir,
+            executor,
+            runtime_state,
+            link_index,
+            &page_key,
+        ) else {
+            return;
+        };
+        conflict_notice = Some((page_name, copy));
+    }
+
+    // The active live target—not whether it currently owns a cursor or
+    // selection—determines whether the watcher must transition to a fallback.
+    // Select mode may legitimately be cursorless while still displaying this
+    // page in the active pane.
+    let deleted_page_is_active = executor.current_view_target()
+        == crate::core::view_state::ViewTarget::SinglePage(page_key.clone());
+    let cockpit_selection_before = executor.view_mode.is_tasks_overview().then(|| {
+        let selected = executor.selected_block();
+        let rows = executor.collect_tasks_overview_projection();
+        let ids: Vec<_> = rows
+            .iter()
+            .filter_map(crate::core::view_mode::TasksOverviewProjectionRow::source_block_id)
+            .collect();
+        (selected, ids)
+    });
+
+    if let Some(_blocks_removed) = handle_deleted_page(&mut executor.document, &page_key) {
+        executor.clear_history_for_page(&page_key);
+        link_index
+            .borrow_mut()
+            .rebuild_from_document_with_schemes(&executor.document, executor.link_schemes());
+
+        if deleted_page_is_active {
+            let _ = executor.execute(Command::OpenTodayJournal);
+            // Opening the fallback target records the deleted page in the legacy
+            // active history unless it is removed after the fallback command.
+            executor.clear_history_for_page(&page_key);
+        }
+        // A confirmed watcher deletion is the same shared-document lifecycle
+        // transition as an in-app delete. Reuse its centralized reconciliation
+        // so deleted target-keyed view state cannot revive on recreation.
+        executor.reconcile_deleted_single_page_target(&page_key);
+        if let Some((Some(selected), previous_ids)) = cockpit_selection_before
+            && executor.document.get_block(&selected).is_none()
+            && executor.view_mode.is_tasks_overview()
+        {
+            let next_ids: Vec<_> = executor
+                .collect_tasks_overview_projection()
+                .iter()
+                .filter_map(crate::core::view_mode::TasksOverviewProjectionRow::source_block_id)
+                .collect();
+            let remapped = previous_ids
+                .iter()
+                .position(|id| *id == selected)
+                .and_then(|index| {
+                    next_ids
+                        .get(index.min(next_ids.len().saturating_sub(1)))
+                        .copied()
+                })
+                .or_else(|| next_ids.first().copied());
+            executor.set_editor_mode(EditorMode::Select {
+                selected_block: remapped,
+                multi_block_selection: None,
+                table_row_selection: None,
+            });
+        }
+
+        runtime_state.last_change_time = Some(Instant::now());
+        executor.reconcile_panes_after_external_document_change();
+        runtime_state.invalidate_pane_viewports_after_document_mutation();
+        runtime_state.refresh_pane_searches_after_document_mutation(executor);
+        runtime_state.wrap_cache.clear();
+        runtime_state.format_cache.clear();
+        runtime_state.stream_cache.invalidate_page(&page_key);
+        crate::log_event!(
+            LogLevel::Info,
+            "EXTERNAL_EVENT_APPLIED",
+            "event" => "delete",
+            "page" => page_key.as_str(),
+            "outcome" => "page_removed"
+        );
+        if let Some((page_name, copy)) = conflict_notice {
+            announce_conflict_resolved(
+                executor,
+                runtime_state,
+                &page_key,
+                &page_name,
+                SaveConflictKind::Deleted,
+                &copy,
+            );
+        }
+    }
+}
+
+fn handle_modified_page_event(
+    page_key_str: &str,
+    event_file_path: &Path, // absolute path from the FileEvent — used for import
+    context: ModifiedPageEventContext<'_>,
+) {
+    let ModifiedPageEventContext {
+        config,
+        workspace_dir,
+        executor,
+        runtime_state,
+        link_index,
+        git_worker,
+    } = context;
+    let page_key = PageKey::from_canonical(page_key_str.to_string());
+    let mut suppress_duplicate_flash = false;
+    let mut conflict_notice: Option<(String, ConflictCopy)> = None;
+
+    runtime_state.pending_delete_checks.remove(&page_key);
+
+    if !runtime_state.retry_manager.should_retry(&page_key) {
+        crate::log_event!(
+            LogLevel::Debug,
+            "EXTERNAL_EVENT_SUPPRESSED",
+            "event" => "modify",
+            "page" => page_key.as_str(),
+            "reason" => "retry_backoff"
+        );
+        return;
+    }
+
+    if let Some(page) = executor.document.get_page(&page_key) {
+        let Some(route) = resolve_existing_page_event_route(
+            workspace_dir,
+            event_file_path,
+            page,
+            &config.persistence,
+        ) else {
+            crate::log_event!(
+                LogLevel::Debug,
+                "EXTERNAL_EVENT_SUPPRESSED",
+                "event" => "modify",
+                "page" => page_key.as_str(),
+                "reason" => "route_unresolved"
+            );
+            return;
+        };
+
+        match route {
+            ExistingPageEventRoute::ReloadCurrentPath => {}
+            ExistingPageEventRoute::UpdateMountedPathAndReload { relative_path } => {
+                if let Some(page_mut) = executor.document.get_page_mut(&page_key)
+                    && let PageOrigin::Mounted {
+                        relative_path: current_relative_path,
+                        ..
+                    } = &mut page_mut.origin
+                {
+                    *current_relative_path = relative_path;
+                    suppress_duplicate_flash = true;
+                    crate::log_event!(
+                        LogLevel::Debug,
+                        "EXTERNAL_EVENT_APPLIED",
+                        "event" => "modify",
+                        "page" => page_key.as_str(),
+                        "outcome" => "mounted_path_metadata_updated"
+                    );
+                }
+            }
+            ExistingPageEventRoute::RouteViaImportPath => {
+                crate::log_event!(
+                    LogLevel::Debug,
+                    "EXTERNAL_EVENT_ROUTED",
+                    "event" => "modify",
+                    "page" => page_key.as_str(),
+                    "route" => "import_path"
+                );
+                route_event_to_import_path(
+                    &page_key,
+                    event_file_path,
+                    ImportPathRouteContext {
+                        config,
+                        workspace_dir,
+                        executor,
+                        runtime_state,
+                        link_index,
+                    },
+                    true,
+                );
+                return;
+            }
+        }
+
+        if let Ok(disk_path) = page_file_path_for_page(
+            executor.document.get_page(&page_key).unwrap(),
+            workspace_dir,
+            &config.persistence,
+            false,
+        ) {
+            if matches_pending_local_save(runtime_state, &page_key, &disk_path) {
+                crate::log_event!(
+                    LogLevel::Debug,
+                    "EXTERNAL_EVENT_SUPPRESSED",
+                    "event" => "modify",
+                    "page" => page_key.as_str(),
+                    "reason" => "matches_pending_local_save"
+                );
+                return;
+            }
+            if let Some(page) = executor.document.get_page(&page_key)
+                && page.dirty
+            {
+                match detect_page_conflict(page, &disk_path) {
+                    None => {
+                        runtime_state.conflict_blocked_pages.remove(&page_key);
+                        runtime_state.conflict_copy_records.remove(&page_key);
+                        crate::log_event!(
+                            LogLevel::Debug,
+                            "EXTERNAL_EVENT_SUPPRESSED",
+                            "event" => "modify",
+                            "page" => page_key.as_str(),
+                            "reason" => "dirty_page_no_conflict"
+                        );
+                        return;
+                    }
+                    Some(SaveConflictKind::Deleted) => {
+                        // The deletion handler writes the copy and removes
+                        // the page after its confirmation checks.
+                        runtime_state.pending_file_events.push_back(
+                            crate::core::file_watcher::FileEvent::Deleted(
+                                page_key.as_str().to_string(),
+                            ),
+                        );
+                        return;
+                    }
+                    Some(SaveConflictKind::Unreadable) => {
+                        // Fail closed: the page is not written; the check is
+                        // retried by the conflict retry schedule.
+                        block_for_retry(runtime_state, &page_key);
+                        crate::log_event!(
+                            LogLevel::Warn,
+                            "SAVE_BLOCKED_UNREADABLE",
+                            "page" => page_key.as_str()
+                        );
+                        return;
+                    }
+                    Some(SaveConflictKind::Modified) => {
+                        let page_name = page.display_name.clone();
+                        let Some(copy) = write_copy_or_block(
+                            config,
+                            workspace_dir,
+                            executor,
+                            runtime_state,
+                            link_index,
+                            &page_key,
+                        ) else {
+                            return;
+                        };
+                        conflict_notice = Some((page_name, copy));
+                    }
+                }
+            }
+            if executor
+                .document
+                .get_page(&page_key)
+                .is_some_and(|p| !is_externally_modified(p, &disk_path))
+            {
+                crate::log_event!(
+                    LogLevel::Debug,
+                    "EXTERNAL_EVENT_SUPPRESSED",
+                    "event" => "modify",
+                    "page" => page_key.as_str(),
+                    "reason" => "no_external_signature_change"
+                );
+                return;
+            }
+        }
+    }
+
+    let (block_on_page, was_edit_mode) = match executor.editor_mode() {
+        EditorMode::Edit { cursor, .. } => {
+            let cursor_block_id = cursor.block_id;
+            let on_page = executor
+                .document
+                .find_page_of_block(&cursor_block_id)
+                .filter(|page_key_of_block| page_key_of_block.key.as_str() == page_key.as_str())
+                .map(|_| cursor_block_id);
+            (on_page, true)
+        }
+        EditorMode::Select { selected_block, .. } => {
+            if let Some(selected_id) = selected_block {
+                let on_page = executor
+                    .document
+                    .find_page_of_block(&selected_id)
+                    .filter(|page_key_of_block| page_key_of_block.key.as_str() == page_key.as_str())
+                    .map(|_| selected_id);
+                (on_page, false)
+            } else {
+                (None, false)
+            }
+        }
+        _ => (None, false),
+    };
+    let cockpit_selection_before = executor.view_mode.is_tasks_overview().then(|| {
+        let selected = executor.selected_block();
+        let previous_ids = executor
+            .collect_tasks_overview_projection()
+            .iter()
+            .filter_map(crate::core::view_mode::TasksOverviewProjectionRow::source_block_id)
+            .collect::<Vec<_>>();
+        (selected, previous_ids)
+    });
+
+    match reload_page(
+        &mut executor.document,
+        &page_key,
+        workspace_dir,
+        block_on_page,
+        config,
+    ) {
+        Ok(report) => {
+            runtime_state.retry_manager.clear(&page_key);
+            executor.clear_history_for_page(&page_key);
+            link_index.borrow_mut().rebuild_for_page_with_schemes(
+                &page_key,
+                &executor.document,
+                Some(&report.old_block_ids),
+                executor.link_schemes(),
+            );
+            executor.page_stats_dirty = true;
+
+            if let Some((previous_selected, previous_ids)) = cockpit_selection_before {
+                let next_ids = executor
+                    .collect_tasks_overview_projection()
+                    .iter()
+                    .filter_map(crate::core::view_mode::TasksOverviewProjectionRow::source_block_id)
+                    .collect::<Vec<_>>();
+                let remapped = previous_selected
+                    .filter(|selected| next_ids.contains(selected))
+                    .or_else(|| {
+                        let previous_index = previous_ids
+                            .iter()
+                            .position(|id| Some(*id) == previous_selected)?;
+                        next_ids
+                            .get(previous_index.min(next_ids.len().saturating_sub(1)))
+                            .copied()
+                    })
+                    .or_else(|| next_ids.first().copied());
+                executor.set_editor_mode(EditorMode::Select {
+                    selected_block: remapped,
+                    multi_block_selection: None,
+                    table_row_selection: None,
+                });
+                executor.ensure_visible_selection();
+            } else if block_on_page.is_some() {
+                let target_block = report.cursor_mapping.or_else(|| {
+                    executor
+                        .document
+                        .get_page(&page_key)
+                        .and_then(|page| page.root_blocks.first().copied())
+                });
+
+                if let Some(block_id) = target_block {
+                    let new_mode = if was_edit_mode {
+                        EditorMode::Edit {
+                            cursor: Cursor::new(block_id, 0),
+                            char_selection: None,
+                        }
+                    } else {
+                        EditorMode::Select {
+                            selected_block: Some(block_id),
+                            multi_block_selection: None,
+                            table_row_selection: None,
+                        }
+                    };
+                    executor.set_editor_mode(new_mode);
+                    executor.ensure_visible_selection();
+                }
+            }
+
+            executor.document.mark_page_clean(&page_key);
+            executor.reconcile_panes_after_external_document_change();
+            runtime_state.invalidate_pane_viewports_after_document_mutation();
+            runtime_state.refresh_pane_searches_after_document_mutation(executor);
+            runtime_state.wrap_cache.clear();
+            runtime_state.format_cache.clear();
+            runtime_state.stream_cache.invalidate_page(&page_key);
+            if let Some(worker) = git_worker {
+                worker.trigger_check();
+            }
+            crate::log_event!(
+                LogLevel::Info,
+                "EXTERNAL_EVENT_APPLIED",
+                "event" => "modify",
+                "page" => page_key.as_str(),
+                "outcome" => "reloaded",
+                "blocks_added" => report.blocks_added,
+                "blocks_removed" => report.blocks_removed,
+                "blocks_modified" => report.blocks_modified
+            );
+            if let Some((page_name, copy)) = conflict_notice.take() {
+                announce_conflict_resolved(
+                    executor,
+                    runtime_state,
+                    &page_key,
+                    &page_name,
+                    SaveConflictKind::Modified,
+                    &copy,
+                );
+            }
+        }
+        Err(e) => {
+            let conflict_reported = conflict_notice.is_some();
+            if let Some((page_name, copy)) = conflict_notice.take() {
+                report_reload_failed_after_copy(
+                    executor,
+                    runtime_state,
+                    &page_key,
+                    &page_name,
+                    &copy,
+                    &e.to_string(),
+                );
+            }
+            match &e {
+                ReloadError::PageNotFound(_) => {
+                    runtime_state.retry_manager.clear(&page_key);
+                    route_event_to_import_path(
+                        &page_key,
+                        event_file_path,
+                        ImportPathRouteContext {
+                            config,
+                            workspace_dir,
+                            executor,
+                            runtime_state,
+                            link_index,
+                        },
+                        false,
+                    );
+                }
+                _ => {
+                    if let ReloadError::DuplicateConflict(conflict) = &e {
+                        let message =
+                            format!("Reload rejected for '{}': {}", page_key.as_str(), conflict);
+                        // The reload-failed-after-copy error already names the
+                        // problem; do not overwrite it.
+                        if !conflict_reported {
+                            executor.set_status_warning(message.clone());
+                        }
+                        if !suppress_duplicate_flash && !conflict_reported {
+                            runtime_state.flash_message = Some(message);
+                            runtime_state.flash_pending_clear = true;
+                        }
+                        crate::log_event!(
+                            LogLevel::Warn,
+                            "RELOAD_REJECTED_DUPLICATE",
+                            "page" => page_key.as_str(),
+                            "error" => conflict
+                        );
+                        return;
+                    }
+                    let error_msg = e.to_string();
+                    runtime_state
+                        .retry_manager
+                        .record_failure(&page_key, error_msg.clone());
+
+                    if should_defer_reload_error(&e) {
+                        runtime_state.pending_file_events.push_back(
+                            crate::core::file_watcher::FileEvent::Modified(
+                                page_key.as_str().to_string(),
+                                event_file_path.to_path_buf(),
+                            ),
+                        );
+                        crate::log_event!(
+                            LogLevel::Debug,
+                            "EXTERNAL_EVENT_DEFERRED",
+                            "event" => "modify",
+                            "page" => page_key.as_str(),
+                            "reason" => "transient_reload_failure",
+                            "error" => error_msg.clone()
+                        );
+                    }
+
+                    let retry_count = runtime_state.retry_manager.retry_count(&page_key);
+                    crate::log_event!(
+                        LogLevel::Warn,
+                        "RELOAD_FAILED",
+                        "page" => page_key.as_str(),
+                        "attempt" => retry_count,
+                        "error" => error_msg
+                    );
+                }
+            }
+        }
+    }
+}
+
+fn should_defer_reload_error(error: &ReloadError) -> bool {
+    match error {
+        ReloadError::Io(io_error) => matches!(
+            io_error.kind(),
+            std::io::ErrorKind::NotFound
+                | std::io::ErrorKind::PermissionDenied
+                | std::io::ErrorKind::WouldBlock
+                | std::io::ErrorKind::Interrupted
+                | std::io::ErrorKind::UnexpectedEof
+                | std::io::ErrorKind::InvalidData
+        ),
+        ReloadError::ParseError(_) => true,
+        _ => false,
+    }
+}
+
+enum ExistingPageEventRoute {
+    ReloadCurrentPath,
+    UpdateMountedPathAndReload { relative_path: std::path::PathBuf },
+    RouteViaImportPath,
+}
+
+fn resolve_existing_page_event_route(
+    workspace_dir: &Path,
+    event_file_path: &Path,
+    page: &crate::core::document::Page,
+    persistence: &crate::core::config::PersistenceConfig,
+) -> Option<ExistingPageEventRoute> {
+    let expected_path = page_file_path_for_page(page, workspace_dir, persistence, false).ok()?;
+    if expected_path == event_file_path {
+        return Some(ExistingPageEventRoute::ReloadCurrentPath);
+    }
+
+    match &page.origin {
+        PageOrigin::Mounted { mount_alias, .. } => {
+            let mounts = load_workspace_mounts(workspace_dir).ok()?;
+            let Some(mount) = mounts.iter().find(|m| m.alias == *mount_alias) else {
+                return Some(ExistingPageEventRoute::RouteViaImportPath);
+            };
+            if event_file_path.starts_with(&mount.path) {
+                let relative_path = event_file_path
+                    .strip_prefix(&mount.path)
+                    .ok()?
+                    .to_path_buf();
+                return Some(ExistingPageEventRoute::UpdateMountedPathAndReload { relative_path });
+            }
+            Some(ExistingPageEventRoute::RouteViaImportPath)
+        }
+        PageOrigin::LocalNormal | PageOrigin::LocalJournal => {
+            Some(ExistingPageEventRoute::RouteViaImportPath)
+        }
+    }
+}
+
+struct ImportPathRouteContext<'a> {
+    config: &'a AppConfig,
+    workspace_dir: &'a Path,
+    executor: &'a mut CommandExecutor,
+    runtime_state: &'a mut AppRuntimeState,
+    link_index: &'a Rc<RefCell<LinkIndex>>,
+}
+
+fn route_event_to_import_path(
+    page_key: &PageKey,
+    event_file_path: &Path,
+    context: ImportPathRouteContext<'_>,
+    suppress_flash_for_duplicate: bool,
+) {
+    let ImportPathRouteContext {
+        config,
+        workspace_dir,
+        executor,
+        runtime_state,
+        link_index,
+    } = context;
+    let import_origin = resolve_import_origin_for_event_path(workspace_dir, event_file_path);
+    match import_new_page(
+        &mut executor.document,
+        page_key,
+        event_file_path,
+        config,
+        import_origin,
+    ) {
+        Ok(report) => {
+            link_index.borrow_mut().rebuild_for_page_with_schemes(
+                &report.page_key,
+                &executor.document,
+                Some(&[]),
+                executor.link_schemes(),
+            );
+            executor.page_stats_dirty = true;
+            runtime_state.last_change_time = Some(Instant::now());
+            runtime_state.invalidate_all_prepared_rows();
+            runtime_state.wrap_cache.clear();
+            runtime_state.format_cache.clear();
+            runtime_state.stream_cache.invalidate_page(page_key);
+            crate::log_event!(
+                LogLevel::Info,
+                "EXTERNAL_EVENT_APPLIED",
+                "event" => "modify",
+                "page" => page_key.as_str(),
+                "outcome" => "imported",
+                "blocks" => report.blocks_imported
+            );
+        }
+        Err(ReloadError::EmptyPage) => {
+            crate::log_event!(
+                LogLevel::Debug,
+                "IMPORT_SKIPPED",
+                "page" => page_key.as_str(),
+                "reason" => "empty_page"
+            );
+        }
+        Err(ReloadError::DuplicateConflict(conflict)) => {
+            let message = format!("Import rejected for '{}': {}", page_key.as_str(), conflict);
+            executor.set_status_warning(message.clone());
+            if !suppress_flash_for_duplicate {
+                runtime_state.flash_message = Some(message);
+                runtime_state.flash_pending_clear = true;
+            }
+            crate::log_event!(
+                LogLevel::Warn,
+                "IMPORT_REJECTED_DUPLICATE",
+                "page" => page_key.as_str(),
+                "error" => conflict
+            );
+        }
+        Err(import_err) => {
+            crate::log_event!(
+                LogLevel::Warn,
+                "IMPORT_FAILED",
+                "page" => page_key.as_str(),
+                "error" => import_err.to_string()
+            );
+        }
+    }
+}
+
+fn resolve_import_origin_for_event_path(
+    workspace_dir: &Path,
+    event_file_path: &Path,
+) -> Option<crate::core::document::PageOrigin> {
+    let mounts = load_workspace_mounts(workspace_dir).ok()?;
+    for mount in mounts {
+        if event_file_path.starts_with(&mount.path) {
+            let relative_path = event_file_path
+                .strip_prefix(&mount.path)
+                .ok()?
+                .to_path_buf();
+            return Some(crate::core::document::PageOrigin::Mounted {
+                mount_alias: mount.alias,
+                relative_path,
+            });
+        }
+    }
+    None
+}
+
+fn matches_pending_local_save(
+    runtime_state: &AppRuntimeState,
+    page_key: &PageKey,
+    file_path: &Path,
+) -> bool {
+    let Some(pending) = runtime_state.pending_local_saves.get(page_key) else {
+        return false;
+    };
+
+    let Some(signature) = file_signature_from_path(file_path) else {
+        return false;
+    };
+
+    signature.size_bytes == pending.size_bytes && signature.content_hash == pending.content_hash
+}
+
+#[cfg(test)]
+#[path = "tests/background_tick_regression_tests.rs"]
+mod regression_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::commands::CommandExecutor;
+    use crate::core::config::VisualConfig;
+    use crate::core::git::{GitOperation, GitOperationError, GitWorker};
+    use crate::core::index::LinkIndex;
+    use git2::Repository;
+    use ratatui::style::Color;
+    use std::cell::RefCell;
+    use std::io::Write;
+    use std::path::Path;
+    use std::rc::Rc;
+    use tempfile::NamedTempFile;
+
+    #[test]
+    fn test_handle_theme_change_event_applies_theme_and_clears_caches() {
+        let link_index = Rc::new(RefCell::new(LinkIndex::new()));
+        let mut executor = CommandExecutor::new(Rc::clone(&link_index), 1000);
+        let mut config =
+            AppConfig::load_from_path(Path::new("/tmp/sinota-test-theme-reload-none.toml"));
+        config.reload.enabled = false;
+        config.visual.code_block.syntax_theme = "base16-ocean.dark".to_string();
+
+        let base_visual_config = config.visual.clone();
+        let mut runtime_state = AppRuntimeState::new(
+            &config,
+            base_visual_config.clone(),
+            Path::new("/tmp"),
+            &executor,
+        );
+        runtime_state.wrap_cache.clear();
+        runtime_state.format_cache.clear();
+        runtime_state.highlight_cache.clear();
+        runtime_state.stream_cache.clear();
+
+        config.visual.selection_bg = Color::Rgb(1, 1, 1);
+        runtime_state.base_visual_config.selection_bg = Color::Rgb(40, 40, 40);
+
+        let mut temp_file = NamedTempFile::new().unwrap();
+        writeln!(temp_file, "[visual]").unwrap();
+        writeln!(temp_file, "selection_bg = [9, 8, 7]").unwrap();
+        temp_file.flush().unwrap();
+
+        handle_theme_change_event(
+            &mut config,
+            &mut executor,
+            &mut runtime_state,
+            temp_file.path(),
+            false,
+        );
+
+        assert_eq!(config.visual.selection_bg, Color::Rgb(9, 8, 7));
+        assert_eq!(
+            runtime_state.syntax_highlighter.theme(),
+            "base16-ocean.dark"
+        );
+        assert!(
+            runtime_state
+                .flash_message
+                .as_deref()
+                .is_some_and(|msg| msg.starts_with("[Theme Reloaded] "))
+        );
+        assert!(runtime_state.flash_pending_clear);
+    }
+
+    #[test]
+    fn test_handle_theme_change_event_preserves_previous_visual_on_parse_error() {
+        let link_index = Rc::new(RefCell::new(LinkIndex::new()));
+        let mut executor = CommandExecutor::new(Rc::clone(&link_index), 1000);
+        let mut config =
+            AppConfig::load_from_path(Path::new("/tmp/sinota-test-theme-reload-invalid.toml"));
+        config.reload.enabled = false;
+        config.visual.selection_bg = Color::Rgb(3, 3, 3);
+
+        let mut runtime_state = AppRuntimeState::new(
+            &config,
+            VisualConfig::default(),
+            Path::new("/tmp"),
+            &executor,
+        );
+
+        let mut temp_file = NamedTempFile::new().unwrap();
+        writeln!(temp_file, "[visual]").unwrap();
+        writeln!(temp_file, "indent_width = 4").unwrap();
+        temp_file.flush().unwrap();
+
+        handle_theme_change_event(
+            &mut config,
+            &mut executor,
+            &mut runtime_state,
+            temp_file.path(),
+            false,
+        );
+
+        assert_eq!(config.visual.selection_bg, Color::Rgb(3, 3, 3));
+        assert!(
+            runtime_state
+                .flash_message
+                .as_deref()
+                .is_some_and(|msg| msg.starts_with("Theme reload failed: invalid "))
+        );
+        assert!(
+            executor
+                .status_alert()
+                .is_some_and(|alert| alert.message.starts_with("Theme reload failed: invalid "))
+        );
+    }
+
+    #[test]
+    fn test_handle_config_change_event_sets_alert_for_invalid_theme_file_value() {
+        let link_index = Rc::new(RefCell::new(LinkIndex::new()));
+        let mut executor = CommandExecutor::new(Rc::clone(&link_index), 1000);
+        let mut config = AppConfig::default();
+        config.reload.enabled = false;
+
+        let mut runtime_state = AppRuntimeState::new(
+            &config,
+            VisualConfig::default(),
+            Path::new("/tmp"),
+            &executor,
+        );
+
+        let mut config_file = NamedTempFile::new().unwrap();
+        writeln!(config_file, "[theme]").unwrap();
+        writeln!(config_file, "file = \"../outside.toml\"").unwrap();
+        config_file.flush().unwrap();
+
+        handle_config_change_event(
+            &mut config,
+            &mut executor,
+            &mut runtime_state,
+            config_file.path(),
+        );
+
+        assert_eq!(config.theme.file, "../outside.toml");
+        assert!(
+            runtime_state
+                .flash_message
+                .as_deref()
+                .is_some_and(|msg| msg.contains("Invalid theme.file '../outside.toml'"))
+        );
+        assert!(executor.status_alert().is_some_and(|alert| {
+            alert
+                .message
+                .contains("Invalid theme.file '../outside.toml'")
+        }));
+    }
+
+    #[test]
+    fn process_background_tick_localizes_conflict_block_alert_message() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        Repository::init(temp_dir.path()).unwrap();
+
+        let link_index = Rc::new(RefCell::new(LinkIndex::new()));
+        let mut executor = CommandExecutor::new(Rc::clone(&link_index), 1000);
+        let mut config = AppConfig::default();
+        config.reload.enabled = false;
+        let mut runtime_state =
+            AppRuntimeState::new(&config, config.visual.clone(), temp_dir.path(), &executor);
+
+        let worker = GitWorker::new(temp_dir.path().to_path_buf(), 3600).unwrap();
+        worker.send_operation_error(GitOperationError::blocked_conflict(
+            GitOperation::Pull,
+            "kb",
+            "merge_in_progress",
+        ));
+
+        process_background_tick(
+            &mut config,
+            temp_dir.path(),
+            &mut executor,
+            &mut runtime_state,
+            &link_index,
+            Some(&worker),
+        );
+
+        let alert = executor
+            .status_alert()
+            .expect("git conflict alert expected");
+        assert!(
+            alert
+                .message
+                .contains("Merge in progress - resolve conflicts before editing"),
+            "conflict block detail must be localized in user-facing alert"
+        );
+        assert!(!alert.message.contains("merge_in_progress"));
+        worker.shutdown();
+    }
+}

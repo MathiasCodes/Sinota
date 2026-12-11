@@ -1,0 +1,170 @@
+# Workflow Test: Complex Editing Workflow
+#
+# This test verifies a complex editing workflow combining multiple operations.
+# It covers typing, navigation, mode switching, block creation, and indentation.
+
+name: "Complex editing workflow with multiple operations"
+description: "User performs a realistic editing session with various operations"
+
+setup:
+  - action: CreateDocument
+  - action: CreatePage
+    page: "ComplexEdit"
+  - action: OpenPage
+    page: "ComplexEdit"
+
+steps:
+  # === Initial state ===
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "ComplexEdit" }
+  - assert: { type: BlockCount, count: 1 }
+
+  # === Create "Main Topic" ===
+  - event: { type: KeyPress, key: "M" }
+  - event: { type: KeyPress, key: "a" }
+  - event: { type: KeyPress, key: "i" }
+  - event: { type: KeyPress, key: "n" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "T" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "p" }
+  - event: { type: KeyPress, key: "i" }
+  - event: { type: KeyPress, key: "c" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Main Topic" }
+
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 2 }
+  - assert: { type: CursorBlockIndex, index: 1 }
+
+  # === Create "Subtopic 1" ===
+  - event: { type: KeyPress, key: "S" }
+  - event: { type: KeyPress, key: "u" }
+  - event: { type: KeyPress, key: "b" }
+  - event: { type: KeyPress, key: "t" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "p" }
+  - event: { type: KeyPress, key: "i" }
+  - event: { type: KeyPress, key: "c" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "1" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Subtopic 1" }
+
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 3 }
+  - assert: { type: CursorBlockIndex, index: 2 }
+
+  # === Switch to Select mode to indent Subtopic 1 ===
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 2 }
+
+  # Navigate to Subtopic 1
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: SelectedBlockIndex, index: 1 }
+
+  # === Indent Subtopic 1 (becomes child of Main Topic) ===
+  - event: { type: KeyPress, key: "Tab" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: BlockCount, count: 2 }
+  - assert: { type: BlockDepth, block_index: 1, depth: 1 }
+  - assert: { type: BlockParentIs, block_index: 1, parent_index: 0 }
+
+  # === Navigate to empty block ===
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - assert: { type: SelectedBlockIndex, index: 2 }
+
+  # === Return to Edit mode ===
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: CursorBlockIndex, index: 2 }
+
+  # === Create "Detail A" ===
+  - event: { type: KeyPress, key: "D" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "t" }
+  - event: { type: KeyPress, key: "a" }
+  - event: { type: KeyPress, key: "i" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "A" }
+  - assert: { type: BlockTextIs, block_index: 2, text: "Detail A" }
+
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 3 }
+  - assert: { type: CursorBlockIndex, index: 3 }
+
+  # === Switch to Select mode to indent Detail A ===
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 3 }
+
+  # Navigate to Detail A
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: SelectedBlockIndex, index: 2 }
+
+  # === Indent Detail A (becomes child of Main Topic) ===
+  - event: { type: KeyPress, key: "Tab" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: BlockCount, count: 2 }
+  - assert: { type: BlockDepth, block_index: 2, depth: 1 }
+  - assert: { type: BlockParentIs, block_index: 2, parent_index: 0 }
+
+  # === Navigate to empty block ===
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - assert: { type: SelectedBlockIndex, index: 3 }
+
+  # === Return to Edit mode ===
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: CursorBlockIndex, index: 3 }
+
+  # === Create "Detail B" ===
+  - event: { type: KeyPress, key: "D" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "t" }
+  - event: { type: KeyPress, key: "a" }
+  - event: { type: KeyPress, key: "i" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "B" }
+  - assert: { type: BlockTextIs, block_index: 3, text: "Detail B" }
+
+  # === Navigate to Main Topic ===
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: CursorBlockIndex, index: 2 }
+
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: CursorBlockIndex, index: 1 }
+
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: CursorBlockIndex, index: 0 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Main Topic" }
+
+  # === Add " (edited)" to Main Topic ===
+  - event: { type: KeyPress, key: "End" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "(" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "d" }
+  - event: { type: KeyPress, key: "i" }
+  - event: { type: KeyPress, key: "t" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "d" }
+  - event: { type: KeyPress, key: ")" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Main Topic (edited)" }
+
+  # === Verify final state ===
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: BlockCount, count: 2 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Main Topic (edited)" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Subtopic 1" }
+  - assert: { type: BlockTextIs, block_index: 2, text: "Detail A" }
+  - assert: { type: BlockTextIs, block_index: 3, text: "Detail B" }
+  - assert: { type: BlockDepth, block_index: 0, depth: 0 }
+  - assert: { type: BlockDepth, block_index: 1, depth: 1 }
+  - assert: { type: BlockDepth, block_index: 2, depth: 1 }
+  - assert: { type: BlockDepth, block_index: 3, depth: 0 }
+  - assert: { type: BlockChildCount, block_index: 0, count: 2 }
+  - assert: { type: PageIs, page: "ComplexEdit" }
+

@@ -1,0 +1,95 @@
+name: "Demonstration of rendering-based assertions"
+description: "Shows all new rendering assertions: BufferContains, CursorAt, VisualLineCount, BlockVisibleAt"
+
+setup:
+  - action: CreateDocument
+  - action: CreatePage
+    page: "Test"
+  - action: OpenPage
+    page: "Test"
+
+steps:
+  # Verify initial state
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "Test" }
+  - assert: { type: BlockCount, count: 1 }
+
+  # Create first block with text "Hello World"
+  - event: { type: KeyPress, key: "H" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "W" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "r" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "d" }
+    assert: { type: BlockTextIs, block_index: 0, text: "Hello World" }
+
+  # Test VisualLineCount - should have 1 line (no headers in test config)
+  - assert: { type: VisualLineCount, count: 1 }
+
+  # Test BufferContains - verify "• Hello" appears at position (0, 0)
+  # Note: Bullet prefix "• " is added by default rendering
+  - assert: { type: BufferContains, text: "• Hello", position: [0, 0], case_sensitive: true }
+
+  # Test BufferContains - verify "World" appears later in the line
+  # "• Hello World" -> bullet (2 chars), "Hello" (5 chars), space (1 char), "World" starts at position 8
+  - assert: { type: BufferContains, text: "World", position: [8, 0], case_sensitive: true }
+
+  # Test BufferContains - case-insensitive search
+  - assert: { type: BufferContains, text: "world", position: [8, 0], case_sensitive: false }
+
+  # Create second block
+  - event: { type: KeyPress, key: "Enter" }
+    assert: { type: BlockCount, count: 2 }
+
+  # Type "Second line"
+  - event: { type: KeyPress, key: "S" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "c" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "n" }
+  - event: { type: KeyPress, key: "d" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "i" }
+  - event: { type: KeyPress, key: "n" }
+  - event: { type: KeyPress, key: "e" }
+    assert: { type: BlockTextIs, block_index: 1, text: "Second line" }
+
+  # Test VisualLineCount - should have at least 2 lines
+  - assert: { type: VisualLineCount, count: 2 }
+
+  # Test BlockVisibleAt - first block should be at row 0
+  - assert: { type: BlockVisibleAt, block_index: 0, row: 0 }
+
+  # Test BlockVisibleAt - second block should be at row 1
+  - assert: { type: BlockVisibleAt, block_index: 1, row: 1 }
+
+  # Move cursor to start of first block
+  - event: { type: KeyPress, key: "Up" }
+    assert: { type: CursorBlockIndex, index: 0 }
+
+  - event: { type: KeyPress, key: "Home" }
+    assert: { type: CursorByteOffset, offset: 0 }
+
+  # Test CursorAt - cursor should be at terminal position (0, 0)
+  - assert: { type: CursorAt, x: 0, y: 0 }
+
+  # Move cursor to end of first line
+  - event: { type: KeyPress, key: "End" }
+    assert: { type: CursorByteOffset, offset: 11 }
+
+  # Test CursorAt - cursor should be at end of "Hello World"
+  - assert: { type: CursorAt, x: 11, y: 0 }
+
+  # Move to second line
+  - event: { type: KeyPress, key: "Down" }
+    assert: { type: CursorBlockIndex, index: 1 }
+
+  # Test CursorAt - cursor should be on second line
+  - assert: { type: CursorAt, x: 11, y: 1 }
+

@@ -1,0 +1,118 @@
+# Workflow Test: Multi-Block Selection Operations
+#
+# This test verifies operations on multiple selected blocks.
+# It covers selecting multiple blocks with Shift+Arrow and performing
+# copy, cut, and delete operations on the selection.
+
+name: "Multi-block selection operations"
+description: "User selects multiple blocks and performs copy, cut, and delete operations"
+
+setup:
+  - action: CreateDocument
+  - action: CreatePage
+    page: "MultiBlockOps"
+  - action: OpenPage
+    page: "MultiBlockOps"
+
+steps:
+  # === Initial state ===
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "MultiBlockOps" }
+  - assert: { type: BlockCount, count: 1 }
+
+  # === Create 5 blocks ===
+  - event: { type: KeyPress, key: "A" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "B" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "C" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "D" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "E" }
+  - assert: { type: BlockCount, count: 5 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "A" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "B" }
+  - assert: { type: BlockTextIs, block_index: 2, text: "C" }
+  - assert: { type: BlockTextIs, block_index: 3, text: "D" }
+  - assert: { type: BlockTextIs, block_index: 4, text: "E" }
+
+  # === Switch to Select mode ===
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 4 }
+
+  # === Navigate to block 1 (index 1) ===
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: SelectedBlockIndex, index: 1 }
+
+  # === Select blocks 1-3 (B, C, D) with Shift+Down ===
+  - event: { type: KeyPress, key: "ArrowDown", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowDown", modifiers: ["Shift"] }
+  - assert: { type: ModeIs, mode: "Select" }
+  # Multi-block selection should be active (blocks 1, 2, 3)
+
+  # === Copy multi-block selection with Ctrl+C ===
+  - event: { type: KeyPress, key: "c", modifiers: ["Ctrl"] }
+  - assert: { type: ModeIs, mode: "Select" }
+  # After copy, selection is cleared and we're at the first selected block (index 1)
+  - assert: { type: SelectedBlockIndex, index: 1 }
+
+  # === Navigate to end (block E) ===
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - assert: { type: SelectedBlockIndex, index: 4 }
+
+  # === Enter Edit mode and create new block ===
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - event: { type: KeyPress, key: "End" }
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 6 }
+
+  # === Paste multi-block selection ===
+  - event: { type: KeyPress, key: "v", modifiers: ["Ctrl"] }
+  - assert: { type: ModeIs, mode: "Edit" }
+  # Edit-mode paste of blocks replaces the empty block with the pasted blocks
+  - assert: { type: BlockCount, count: 8 }
+  - assert: { type: BlockTextIs, block_index: 5, text: "B" }
+  - assert: { type: BlockTextIs, block_index: 6, text: "C" }
+  - assert: { type: BlockTextIs, block_index: 7, text: "D" }
+
+  # === Switch to Select mode ===
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+
+  # === Navigate to block 1 (B) ===
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: SelectedBlockIndex, index: 1 }
+
+  # === Select blocks 1-3 (B, C, D) with Shift+Down ===
+  - event: { type: KeyPress, key: "ArrowDown", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowDown", modifiers: ["Shift"] }
+  - assert: { type: ModeIs, mode: "Select" }
+
+  # === Delete multi-block selection with Delete key ===
+  - event: { type: KeyPress, key: "Delete" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: BlockCount, count: 5 }
+  # Blocks A, E, and the pasted B, C, D should remain (original B, C, D deleted)
+  - assert: { type: BlockTextIs, block_index: 0, text: "A" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "E" }
+  - assert: { type: BlockTextIs, block_index: 2, text: "B" }
+  - assert: { type: BlockTextIs, block_index: 3, text: "C" }
+  - assert: { type: BlockTextIs, block_index: 4, text: "D" }
+
+  # === Verify final state ===
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: PageIs, page: "MultiBlockOps" }
+  - assert: { type: BlockCount, count: 5 }
+

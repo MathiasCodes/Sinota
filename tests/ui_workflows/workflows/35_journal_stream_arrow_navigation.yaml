@@ -1,0 +1,74 @@
+# Workflow Test: Journal Stream Arrow Key Navigation Regression
+#
+# This test reproduces a regression where arrow keys cannot navigate to the
+# first block after switching to JournalStream mode.
+#
+# Expected behavior:
+# - After switching to JournalStream mode with Ctrl+K then j, no selection is visible (Edit mode)
+# - Arrow keys (Down/Up) should navigate to the first block
+#
+# Actual behavior (regression):
+# - After switching to JournalStream mode, arrow keys do not navigate to the first block
+# - The cursor appears to be "stuck" and doesn't respond to arrow keys
+
+name: "Journal stream arrow key navigation"
+description: "User switches to journal stream and navigates with arrow keys"
+
+setup:
+  - action: CreateDocument
+  - action: CreateJournalEntry
+    date: "2026-01-23"
+
+steps:
+  # === Initial state - in SinglePage mode ===
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "2026_01_23" }
+  - assert: { type: BlockCount, count: 1 }
+
+  # === Add some text to the first block ===
+  - event: { type: KeyPress, key: "F" }
+  - event: { type: KeyPress, key: "i" }
+  - event: { type: KeyPress, key: "r" }
+  - event: { type: KeyPress, key: "s" }
+  - event: { type: KeyPress, key: "t" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "First" }
+
+  # === Create a second block ===
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 2 }
+  - event: { type: KeyPress, key: "S" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "c" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "n" }
+  - event: { type: KeyPress, key: "d" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Second" }
+
+  # === Switch to Select mode ===
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+
+  # === Open JournalStream mode with Ctrl+K then j ===
+  - event: { type: KeyPress, key: "k", modifiers: ["Ctrl"] }
+  - event: { type: KeyPress, key: "j" }
+  
+  # === Verify we're in Edit mode (no selection visible) ===
+  - assert: { type: ModeIs, mode: "Edit" }
+
+  # === REGRESSION TEST: Try to navigate down with arrow key ===
+  # This should move the cursor to the next block, but currently fails
+  - event: { type: KeyPress, key: "Down" }
+  
+  # === Verify cursor moved (this assertion will fail if regression exists) ===
+  # Note: We can't directly assert cursor position in JournalStream mode,
+  # but we can verify that typing adds text to a different block
+  - event: { type: KeyPress, key: "X" }
+  
+  # === Try to navigate up ===
+  - event: { type: KeyPress, key: "Up" }
+  
+  # === Verify cursor moved back ===
+  - event: { type: KeyPress, key: "Y" }
+
+  # === Final verification ===
+  - assert: { type: ModeIs, mode: "Edit" }

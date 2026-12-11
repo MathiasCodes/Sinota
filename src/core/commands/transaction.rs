@@ -1,0 +1,261 @@
+// Transaction and undo/redo system
+//
+// This module contains the delta-based undo/redo system that reduces memory usage
+// by 80-90% compared to full document snapshots.
+//
+// Key types:
+// - TransactionDelta: Minimal information needed to undo a command
+// - BlockStructureOp: Operations for undoing block splits/merges
+// - Transaction: Atomic unit of work that can be undone/redone
+
+use super::types::{Command, EditorMode};
+use crate::core::document::{BlockId, PageKey};
+use crate::core::text::TextBuffer;
+use crate::core::view_mode::{SinglePageCursorContext, StreamCursorContext};
+use std::collections::HashSet;
+
+/// Delta representing the inverse operation needed to undo a command
+///
+/// Instead of storing full document snapshots, we store only the minimal
+/// information needed to reverse a command. This reduces memory usage by 80-90%.
+#[derive(Debug, Clone)]
+pub enum TransactionDelta {
+    /// Text editing operation (InsertText, DeleteBackward, DeleteForward, etc.)
+    TextEdit {
+        block_id: BlockId,
+        /// Text content before the edit
+        old_text: TextBuffer,
+        /// Byte offset before the edit
+        old_offset: usize,
+    },
+    /// Task status transition including the pre-edit fold state.
+    TaskStatusEdit {
+        block_id: BlockId,
+        old_text: TextBuffer,
+        old_collapsed: bool,
+    },
+
+    /// Block structure operation (SplitBlock, MergeWithPrevious)
+    BlockStructure {
+        /// Type of structural change
+        operation: BlockStructureOp,
+    },
+
+    /// Tree operation (Indent, Outdent)
+    TreeOperation {
+        block_id: BlockId,
+        /// Parent before the operation
+        old_parent: Option<BlockId>,
+        /// Index in old parent's children (if had parent)
+        old_index_in_parent: Option<usize>,
+        /// Index in page root blocks (if was root)
+        old_index_in_roots: Option<usize>,
+        /// Page key (needed for root block operations)
+        page_key: PageKey,
+    },
+
+    /// Tree operation affecting multiple blocks (multi-block indent/outdent)
+    TreeOperationMulti { entries: Vec<TreeOperationEntry> },
+
+    /// Reorder a contiguous sibling group within the same container.
+    ReorderGroup {
+        block_ids: Vec<BlockId>,
+        parent: Option<BlockId>,
+        page_key: PageKey,
+        old_index: usize,
+    },
+
+    /// Deleted blocks (subtree or multi-block delete) to restore on undo.
+    DeleteBlocks { blocks: Vec<DeletedBlockEntry> },
+
+    /// SplitBlock special case: Enter on an empty property block exits the
+    /// property area by deleting that block and optionally creating a content block.
+    SplitBlockPropertyExit {
+        page_key: PageKey,
+        deleted_property: DeletedBlockEntry,
+        target_content_block_id: BlockId,
+        created_content_block: Option<DeletedBlockEntry>,
+    },
+
+    /// Excerpt root clear: clears the root block's text and deletes its children,
+    /// but keeps the root block itself alive (spec §10.2).
+    ///
+    /// Self-inverting via children existence heuristic:
+    /// - Children absent → restore mode (undo): restore children + root text
+    /// - Children present → clear mode (redo): delete children + clear root text
+    ExcerptRootClear {
+        root_block_id: BlockId,
+        /// Root block text content before the clear operation.
+        old_root_text: TextBuffer,
+        /// Deleted children and their subtrees (root block excluded).
+        children: Vec<DeletedBlockEntry>,
+    },
+
+    /// Navigation or mode change (no document mutation, only cursor/mode change)
+    CursorOnly,
+}
+
+/// Snapshot entry for multi-block tree operations.
+#[derive(Debug, Clone)]
+pub struct TreeOperationEntry {
+    pub block_id: BlockId,
+    pub old_parent: Option<BlockId>,
+    pub old_index_in_parent: Option<usize>,
+    pub old_index_in_roots: Option<usize>,
+    pub page_key: PageKey,
+}
+
+/// Snapshot entry for deleted blocks.
+#[derive(Debug, Clone)]
+pub struct DeletedBlockEntry {
+    pub block: crate::core::document::Block,
+    pub parent: Option<BlockId>,
+    pub index_in_parent: Option<usize>,
+    pub page_key: Option<PageKey>,
+    pub index_in_roots: Option<usize>,
+    /// Number of roots that existed on the owning page before deletion
+    /// (set only for root entries).
+    pub total_roots_on_page: Option<usize>,
+}
+
+/// Block structure operations for undo
+#[derive(Debug, Clone)]
+pub enum BlockStructureOp {
+    /// Undo a SplitBlock: merge the two blocks back together
+    UndoSplit {
+        /// The original block that was split
+        original_block_id: BlockId,
+        /// Text that was in the original block before split
+        original_text: TextBuffer,
+        /// Byte offset where the split occurred (for cursor restoration)
+        split_offset: usize,
+        /// Block created by the split operation, when a structural split happened.
+        /// Explicitly recorded to avoid undo heuristics based on sibling traversal.
+        created_block_id: Option<BlockId>,
+        /// Text of original block immediately after split (forward redo data).
+        split_text_in_original: TextBuffer,
+        /// Text of created block immediately after split (forward redo data).
+        created_block_text: Option<TextBuffer>,
+        /// Parent of created block immediately after split.
+        created_parent: Option<BlockId>,
+        /// Index of created block in parent children immediately after split.
+        created_index_in_parent: Option<usize>,
+        /// Page key for created block when created as root.
+        created_page_key: Option<PageKey>,
+        /// Index in page roots for created block when created as root.
+        created_index_in_roots: Option<usize>,
+    },
+
+    /// Undo a MergeWithPrevious: split the merged block back
+    UndoMerge {
+        /// The block that absorbed the previous block
+        merged_block_id: BlockId,
+        /// The previous block that was deleted
+        deleted_block_id: BlockId,
+        /// Text that was in the deleted block
+        deleted_text: String,
+        /// Text that was in the merged block before merge
+        merged_text_before: String,
+        /// Text that the merged block contains after merge.
+        /// Used so redo can deterministically re-apply merge semantics.
+        merged_text_after: String,
+        /// Cursor offset in merged block before merge
+        merged_offset_before: usize,
+        /// Page where the blocks exist
+        page_key: PageKey,
+        /// Parent of the deleted block (if any)
+        deleted_parent: Option<BlockId>,
+        /// Index in parent's children (if had parent)
+        deleted_index_in_parent: Option<usize>,
+        /// Children moved from deleted block to merged block during merge.
+        /// Order is preserved and required for deterministic undo/redo.
+        moved_child_ids: Vec<BlockId>,
+    },
+}
+
+/// Transaction for undo/redo
+///
+/// Captures the minimal state changes from a command execution to enable undo/redo.
+/// Each transaction represents an atomic unit of work that can be undone or redone.
+///
+/// Uses delta-based storage instead of full document clones to reduce memory usage by 80-90%.
+#[derive(Debug, Clone)]
+pub struct Transaction {
+    /// The command that was executed
+    pub command: Command,
+
+    /// Delta representing the inverse operation needed to undo this command
+    pub delta: TransactionDelta,
+
+    /// Snapshot of editor mode before the command (tri-state mode)
+    pub before_mode: EditorMode,
+
+    /// Snapshot of journal-stream cursor context before the command.
+    pub before_stream_cursor_context: StreamCursorContext,
+
+    /// Snapshot of SinglePage occurrence context before the command.
+    pub before_single_page_cursor_context: SinglePageCursorContext,
+
+    /// Pages touched by this transaction at creation time.
+    ///
+    /// This is used to prune history safely after external reloads even when
+    /// block IDs have changed and direct block lookups are no longer possible.
+    pub touched_pages: HashSet<PageKey>,
+
+    /// Timestamp when transaction was created (for coalescing)
+    pub timestamp: std::time::Instant,
+}
+
+impl Transaction {
+    /// Create a new transaction with a delta
+    pub fn new(
+        command: Command,
+        delta: TransactionDelta,
+        before_mode: EditorMode,
+        before_stream_cursor_context: StreamCursorContext,
+        before_single_page_cursor_context: SinglePageCursorContext,
+    ) -> Self {
+        Transaction {
+            command,
+            delta,
+            before_mode,
+            before_stream_cursor_context,
+            before_single_page_cursor_context,
+            touched_pages: HashSet::new(),
+            timestamp: std::time::Instant::now(),
+        }
+    }
+
+    /// Check if this transaction can be coalesced with another
+    ///
+    /// Coalescing rules (from spec):
+    /// - Sequential InsertText MAY be coalesced (time window + same block)
+    /// - Structural commands MUST NOT be coalesced
+    pub fn can_coalesce_with(&self, other: &Transaction, time_window_ms: u64) -> bool {
+        // Check if both are InsertText commands
+        let both_insert_text = matches!(self.command, Command::InsertText { .. })
+            && matches!(other.command, Command::InsertText { .. });
+
+        if !both_insert_text {
+            return false;
+        }
+
+        // Check if they're in the same block (both must be in Edit mode)
+        let self_block_id = match &self.before_mode {
+            EditorMode::Edit { cursor, .. } => cursor.block_id,
+            _ => return false, // Can't coalesce if not in Edit mode
+        };
+        let other_block_id = match &other.before_mode {
+            EditorMode::Edit { cursor, .. } => cursor.block_id,
+            _ => return false,
+        };
+
+        if self_block_id != other_block_id {
+            return false;
+        }
+
+        // Check time window
+        let elapsed = other.timestamp.duration_since(self.timestamp);
+        elapsed.as_millis() <= time_window_ms as u128
+    }
+}

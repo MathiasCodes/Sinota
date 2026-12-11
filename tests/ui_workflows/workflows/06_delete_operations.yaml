@@ -1,0 +1,124 @@
+# Workflow Test: Delete Operations
+#
+# This test verifies delete and backspace operations in Edit mode.
+# It covers character deletion with Backspace and Delete keys.
+
+name: "Delete and backspace operations"
+description: "User types text and uses Delete and Backspace keys to remove characters"
+
+setup:
+  - action: CreateDocument
+  - action: CreatePage
+    page: "DeleteTest"
+  - action: OpenPage
+    page: "DeleteTest"
+
+steps:
+  # === Initial state ===
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "DeleteTest" }
+  - assert: { type: BlockCount, count: 1 }
+  - assert: { type: CursorBlockIndex, index: 0 }
+  - assert: { type: CursorByteOffset, offset: 0 }
+
+  # === Type "Hello World" ===
+  - event: { type: KeyPress, key: "H" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "W" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "r" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "d" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Hello World" }
+  - assert: { type: CursorByteOffset, offset: 11 }
+
+  # === Delete last character with Backspace ===
+  - event: { type: KeyPress, key: "Backspace" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Hello Worl" }
+  - assert: { type: CursorByteOffset, offset: 10 }
+
+  # === Delete another character ===
+  - event: { type: KeyPress, key: "Backspace" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Hello Wor" }
+  - assert: { type: CursorByteOffset, offset: 9 }
+
+  # === Navigate to middle of text (after space) ===
+  - event: { type: KeyPress, key: "Home" }
+  - assert: { type: CursorByteOffset, offset: 0 }
+
+  - event: { type: KeyPress, key: "ArrowRight" }
+  - event: { type: KeyPress, key: "ArrowRight" }
+  - event: { type: KeyPress, key: "ArrowRight" }
+  - event: { type: KeyPress, key: "ArrowRight" }
+  - event: { type: KeyPress, key: "ArrowRight" }
+  - event: { type: KeyPress, key: "ArrowRight" }
+  - assert: { type: CursorByteOffset, offset: 6 }
+
+  # === Delete character with Delete key (deletes 'W') ===
+  - event: { type: KeyPress, key: "Delete" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Hello or" }
+  - assert: { type: CursorByteOffset, offset: 6 }
+
+  # === Create second block ===
+  - event: { type: KeyPress, key: "End" }
+  - assert: { type: CursorByteOffset, offset: 8 }
+
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 2 }
+  - assert: { type: CursorBlockIndex, index: 1 }
+  - assert: { type: CursorByteOffset, offset: 0 }
+
+  # === Type "Second" in second block ===
+  - event: { type: KeyPress, key: "S" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "c" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "n" }
+  - event: { type: KeyPress, key: "d" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Second" }
+  - assert: { type: CursorByteOffset, offset: 6 }
+
+  # === Delete 3 characters with Backspace ===
+  - event: { type: KeyPress, key: "Backspace" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Secon" }
+  - assert: { type: CursorByteOffset, offset: 5 }
+
+  - event: { type: KeyPress, key: "Backspace" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Seco" }
+  - assert: { type: CursorByteOffset, offset: 4 }
+
+  - event: { type: KeyPress, key: "Backspace" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Sec" }
+  - assert: { type: CursorByteOffset, offset: 3 }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: BlockCount, count: 2 }
+
+  # === Navigate to start of second block ===
+  - event: { type: KeyPress, key: "Home" }
+  - assert: { type: CursorByteOffset, offset: 0 }
+
+  # === Delete all 3 characters with Delete key ===
+  - event: { type: KeyPress, key: "Delete" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "ec" }
+
+  - event: { type: KeyPress, key: "Delete" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "c" }
+
+  - event: { type: KeyPress, key: "Delete" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "" }
+  - assert: { type: ModeIs, mode: "Edit" }
+
+  # === Verify final state ===
+  - assert: { type: BlockCount, count: 2 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Hello or" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "" }
+  - assert: { type: CursorBlockIndex, index: 1 }
+  - assert: { type: PageIs, page: "DeleteTest" }
+

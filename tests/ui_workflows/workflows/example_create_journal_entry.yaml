@@ -1,0 +1,51 @@
+# Example Workflow Test: Create Journal Entry
+#
+# This test demonstrates the YAML workflow test format.
+# It verifies that a user can create a journal entry and add text.
+#
+# Note: This is a simplified version that works with current engine limitations:
+# - BufferContains and CursorAt assertions not yet implemented
+# - QuickOpen not yet supported in replay engine
+
+name: "Create journal entry and add text"
+description: "User creates a journal entry, adds text, and creates new blocks"
+
+setup:
+  - action: CreateDocument
+  - action: CreateJournalEntry
+    date: "2026-01-20"
+
+steps:
+  # Verify we're in Edit mode after journal creation
+  - assert: { type: ModeIs, mode: "Edit" }
+
+  # Type "hello" in the first block
+  - event: { type: KeyPress, key: "h" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "o" }
+
+  # Verify still in Edit mode
+  - assert: { type: ModeIs, mode: "Edit" }
+
+  # Press Enter to create new block
+  - event: { type: KeyPress, key: "Enter" }
+
+  # Type "world" in the second block
+  - event: { type: KeyPress, key: "w" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "r" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "d" }
+
+  # Verify still in Edit mode
+  - assert: { type: ModeIs, mode: "Edit" }
+
+  # Press Escape to switch to Select mode
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+
+  # Press 'i' to return to Edit mode
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: ModeIs, mode: "Edit" }

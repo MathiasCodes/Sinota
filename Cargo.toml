@@ -1,0 +1,147 @@
+[package]
+name = "sinota"
+version = "0.188.1"
+edition = "2024"
+license = "MIT"
+rust-version = "1.92"
+
+[dependencies]
+# TUI framework
+ratatui = "0.29"
+crossterm = "0.28"
+ratatui-image = "8.0.1"
+
+# Text buffer (rope-based)
+ropey = "1.6"
+
+# Unicode handling
+unicode-segmentation = "1.12"
+unicode-width = "0.2"
+
+# Block ID generation
+uuid = { version = "1.11", features = ["v4", "serde"] }
+
+# Serialization (for BlockId/PageKey only, NOT for persistence)
+# Note: Persistence uses Markdown format (.md files), not JSON
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# Configuration file format (TOML)
+toml = "0.8"
+
+# Date/time for journal
+chrono = "0.4"
+
+# ASCII art text rendering for date headers
+figlet-rs = "0.1"
+
+# Clipboard support (cross-platform, with image-data for clipboard images)
+arboard = { version = "3.4", features = ["image-data"] }
+
+# Image encoding (PNG) for clipboard image paste
+image = "0.25"
+
+# URL detection in text (for HTTP link parsing)
+linkify = "0.10"
+
+# Syntax highlighting for code blocks
+syntect = "5.0"
+
+# File system watching (OS-native file change detection)
+notify = "6.1"
+
+# Gitignore pattern matching (for respect_gitignore feature, Initiative 143)
+ignore = "0.4"
+
+# Git integration (libgit2 bindings)
+git2 = { version = "0.21", features = ["https", "ssh"] }
+
+# Internationalization (i18n)
+rust-i18n = "3.0"
+regex = "1.12.3"
+trash = "5.2"
+quick-xml = "0.41"
+mermaid-text = "=0.57.0"
+
+# Windows shell API (ShellExecuteW) for opening URLs without cmd.exe
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+# Testing utilities
+pretty_assertions = "1.4"
+tempfile = "3.8"
+
+# YAML parsing for workflow tests
+serde_yaml = "0.9"
+
+# Benchmarking
+criterion = "0.5"
+portable-pty = "0.9.0"
+filedescriptor = "0.8.3"
+
+[[bench]]
+name = "core_editing"
+harness = false
+
+[[bench]]
+name = "wrap_nav"
+harness = false
+
+[[bench]]
+name = "journal_stream"
+harness = false
+
+[[bench]]
+name = "markdown_perf"
+harness = false
+
+[[bench]]
+name = "cache_invalidation"
+harness = false
+
+[[bench]]
+name = "undo_redo"
+harness = false
+
+[[bench]]
+name = "rendering_pipeline"
+harness = false
+
+[[bench]]
+name = "quick_open"
+harness = false
+
+[[bench]]
+name = "page_prefix_lookup"
+harness = false
+
+[[bench]]
+name = "autosave_pipeline"
+harness = false
+
+[features]
+# Performance instrumentation (zero overhead when disabled)
+perf = []
+# Test support for integration tests (enables mock clipboard backend)
+test-support = []
+# Runtime dispatch tests in the binary-only TUI harness
+tui-runtime-tests = []
+
+[profile.dev]
+# Fast compilation for development
+opt-level = 0
+
+[profile.release]
+# Optimize for performance
+opt-level = 3
+lto = true
+codegen-units = 1
+
+[profile.optimized-test]
+inherits = "test"
+opt-level = 3

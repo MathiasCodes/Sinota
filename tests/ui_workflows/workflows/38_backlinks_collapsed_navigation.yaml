@@ -1,0 +1,63 @@
+name: "Backlinks skip collapsed children"
+description: "Select/Edit navigation in backlinks skips hidden children of collapsed backlink roots"
+
+setup:
+  - action: CreateDocument
+  - action: CreatePage
+    page: "Target"
+  - action: OpenPage
+    page: "Target"
+  - action: InsertText
+    text: "Main"
+  - action: CreatePage
+    page: "SourceOne"
+  - action: OpenPage
+    page: "SourceOne"
+  - action: InsertText
+    text: "First [[Target]]"
+  - action: RunCommand
+    command: "SplitBlock"
+  - action: InsertText
+    text: "Hidden child"
+  - action: RunCommand
+    command: "EnterSelectionMode"
+  - action: RunCommand
+    command: "SelectNextBlock"
+  - action: RunCommand
+    command: "Indent"
+  - action: RunCommand
+    command: "SelectPrevBlock"
+  - action: RunCommand
+    command: "CollapseBlock"
+  - action: RunCommand
+    command: "EnterEditFromSelection"
+  - action: CreatePage
+    page: "SourceTwo"
+  - action: OpenPage
+    page: "SourceTwo"
+  - action: InsertText
+    text: "Second [[Target]]"
+
+steps:
+
+  # Open the target page and verify backlinks are visible while the hidden child is not rendered.
+  - action: OpenPage
+    page: "Target"
+  - assert: { type: PageIs, page: "Target" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: CursorBlockTextIs, text: "Main" }
+  - assert: { type: BufferContains, text: "Backlinks", position: [0, 2], case_sensitive: true }
+  - assert: { type: BufferContains, text: "SourceOne", position: [0, 4], case_sensitive: true }
+  - assert: { type: BufferContains, text: "First Target", position: [2, 5], case_sensitive: false }
+  - assert: { type: BufferContains, text: "SourceTwo", position: [0, 7], case_sensitive: true }
+  - assert: { type: BufferContains, text: "Second Target", position: [2, 8], case_sensitive: false }
+
+  # Navigate from the main block into backlinks, then move down again.
+  # Rendered backlink rows are selection-only. The hidden child must be skipped,
+  # so the active selection moves from SourceOne to SourceTwo.
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: PageIs, page: "Target" }
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: PageIs, page: "Target" }

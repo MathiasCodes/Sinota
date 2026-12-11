@@ -1,0 +1,93 @@
+# Example Workflow Test: Copy/Paste Between Blocks
+#
+# This test demonstrates clipboard operations in a workflow context.
+# It verifies that a user can copy text from one block and paste it into another.
+#
+# Note: This is a simplified version that works with current engine limitations:
+# - BufferContains and CursorAt assertions not yet implemented
+# - Focus on mode transitions and block count verification
+
+name: "Copy and paste text between blocks"
+description: "User creates two blocks, selects text in the first block, copies it, moves to the second block, and pastes"
+
+setup:
+  - action: CreateDocument
+  - action: CreatePage
+    page: "TestPage"
+  - action: OpenPage
+    page: "TestPage"
+
+steps:
+  # Verify we're in Edit mode and on the correct page
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "TestPage" }
+
+  # Type "Hello world" in the first block
+  - event: { type: KeyPress, key: "H" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "w" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "r" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "d" }
+
+  # Verify still in Edit mode
+  - assert: { type: ModeIs, mode: "Edit" }
+
+  # Create second block
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 2 }
+
+  # Type "Second block" in the second block
+  - event: { type: KeyPress, key: "S" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "c" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "n" }
+  - event: { type: KeyPress, key: "d" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "b" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "c" }
+  - event: { type: KeyPress, key: "k" }
+
+  # Verify still in Edit mode with 2 blocks
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: BlockCount, count: 2 }
+
+  # Move back to first block with ArrowUp
+  - event: { type: KeyPress, key: "ArrowUp" }
+
+  # Move cursor to start of "Hello" (position 0)
+  - event: { type: KeyPress, key: "Home" }
+
+  # Select "Hello" by holding Shift and pressing ArrowRight 5 times
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+  - event: { type: KeyPress, key: "ArrowRight", modifiers: ["Shift"] }
+
+  # Copy selection with Ctrl+Shift+C
+  - event: { type: KeyPress, key: "c", modifiers: ["Ctrl", "Shift"] }
+
+  # Verify still in Edit mode
+  - assert: { type: ModeIs, mode: "Edit" }
+
+  # Move to second block
+  - event: { type: KeyPress, key: "ArrowDown" }
+
+  # Move to end of second block
+  - event: { type: KeyPress, key: "End" }
+
+  # Paste with Ctrl+Shift+V
+  - event: { type: KeyPress, key: "v", modifiers: ["Ctrl", "Shift"] }
+
+  # Verify still in Edit mode with 2 blocks
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: BlockCount, count: 2 }

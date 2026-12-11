@@ -1,0 +1,124 @@
+# Workflow Test: Create Multiple Blocks
+#
+# This test verifies creating multiple blocks and navigating between them.
+# It covers Enter key for block creation and arrow key navigation.
+# Tests SplitBlock behavior: Enter splits block at cursor position.
+
+name: "Create and navigate multiple blocks"
+description: "User creates multiple blocks using Enter and navigates between them with arrow keys"
+
+setup:
+  - action: CreateDocument
+  - action: CreatePage
+    page: "MultiBlock"
+  - action: OpenPage
+    page: "MultiBlock"
+
+steps:
+  # Verify initial state
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "MultiBlock" }
+  - assert: { type: BlockCount, count: 1 }
+  - assert: { type: CursorBlockIndex, index: 0 }
+  - assert: { type: CursorByteOffset, offset: 0 }
+
+  # Type "First" in first block
+  - event: { type: KeyPress, key: "F" }
+  - event: { type: KeyPress, key: "i" }
+  - event: { type: KeyPress, key: "r" }
+  - event: { type: KeyPress, key: "s" }
+  - event: { type: KeyPress, key: "t" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "First" }
+  - assert: { type: CursorByteOffset, offset: 5 }
+
+  # Create second block with Enter (cursor at end)
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 2 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "First" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "" }
+  - assert: { type: CursorBlockIndex, index: 1 }
+  - assert: { type: CursorByteOffset, offset: 0 }
+  - assert: { type: ModeIs, mode: "Edit" }
+
+  # Type "Second" in second block
+  - event: { type: KeyPress, key: "S" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "c" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "n" }
+  - event: { type: KeyPress, key: "d" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Second" }
+  - assert: { type: CursorByteOffset, offset: 6 }
+
+  # Create third block with Enter (cursor at end)
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 3 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "First" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Second" }
+  - assert: { type: BlockTextIs, block_index: 2, text: "" }
+  - assert: { type: CursorBlockIndex, index: 2 }
+  - assert: { type: ModeIs, mode: "Edit" }
+
+  # Type "Third" in third block
+  - event: { type: KeyPress, key: "T" }
+  - event: { type: KeyPress, key: "h" }
+  - event: { type: KeyPress, key: "i" }
+  - event: { type: KeyPress, key: "r" }
+  - event: { type: KeyPress, key: "d" }
+  - assert: { type: BlockTextIs, block_index: 2, text: "Third" }
+  - assert: { type: CursorByteOffset, offset: 5 }
+
+  # Create fourth block with Enter (cursor at end)
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: BlockCount, count: 4 }
+  - assert: { type: BlockTextIs, block_index: 3, text: "" }
+  - assert: { type: CursorBlockIndex, index: 3 }
+  - assert: { type: ModeIs, mode: "Edit" }
+
+  # Type "Fourth" in fourth block
+  - event: { type: KeyPress, key: "F" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "u" }
+  - event: { type: KeyPress, key: "r" }
+  - event: { type: KeyPress, key: "t" }
+  - event: { type: KeyPress, key: "h" }
+  - assert: { type: BlockTextIs, block_index: 3, text: "Fourth" }
+  - assert: { type: CursorByteOffset, offset: 6 }
+
+  # Navigate up through blocks with ArrowUp
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: CursorBlockIndex, index: 2 }
+  - assert: { type: BlockTextIs, block_index: 2, text: "Third" }
+
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: CursorBlockIndex, index: 1 }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Second" }
+
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: CursorBlockIndex, index: 0 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "First" }
+
+  # Navigate down through blocks with ArrowDown
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: CursorBlockIndex, index: 1 }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Second" }
+
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: CursorBlockIndex, index: 2 }
+  - assert: { type: BlockTextIs, block_index: 2, text: "Third" }
+
+  - event: { type: KeyPress, key: "ArrowDown" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: CursorBlockIndex, index: 3 }
+  - assert: { type: BlockTextIs, block_index: 3, text: "Fourth" }
+
+  # Verify final state
+  - assert: { type: BlockCount, count: 4 }
+  - assert: { type: PageIs, page: "MultiBlock" }
+  - assert: { type: ModeIs, mode: "Edit" }
+

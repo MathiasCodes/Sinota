@@ -1,0 +1,141 @@
+# Workflow Test: Block Deletion in Select Mode
+#
+# This test verifies block deletion functionality in Select mode.
+# It covers selecting blocks, deleting with Delete,
+# and deleting subtrees with children.
+
+name: "Block deletion in Select mode"
+description: "User selects blocks and deletes them using Delete in Select mode"
+
+setup:
+  - action: CreateDocument
+  - action: CreatePage
+    page: "Test Page"
+  - action: OpenPage
+    page: "Test Page"
+
+steps:
+  # === Initial state ===
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: PageIs, page: "Test Page" }
+  - assert: { type: BlockCount, count: 1 }
+
+  # === Create multiple blocks ===
+  - event: { type: KeyPress, key: "B" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "c" }
+  - event: { type: KeyPress, key: "k" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "1" }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Block 1" }
+
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "B" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "c" }
+  - event: { type: KeyPress, key: "k" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "2" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Block 2" }
+
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "B" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "c" }
+  - event: { type: KeyPress, key: "k" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "3" }
+  - assert: { type: BlockTextIs, block_index: 2, text: "Block 3" }
+
+  - assert: { type: BlockCount, count: 3 }
+
+  # === Switch to Select mode ===
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 2 }
+
+  # === Delete Block 3 with Delete key ===
+  - event: { type: KeyPress, key: "Delete" }
+  - assert: { type: BlockCount, count: 2 }
+  - assert: { type: SelectedBlockIndex, index: 1 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Block 1" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Block 2" }
+
+  # === Delete Block 2 with Delete key ===
+  - event: { type: KeyPress, key: "Delete" }
+  - assert: { type: BlockCount, count: 1 }
+  - assert: { type: SelectedBlockIndex, index: 0 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "Block 1" }
+
+  # === Enter Edit mode and create nested blocks ===
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: CursorBlockIndex, index: 0 }
+
+  - event: { type: KeyPress, key: "End" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "C" }
+  - event: { type: KeyPress, key: "h" }
+  - event: { type: KeyPress, key: "i" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "d" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "1" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Child 1" }
+
+  # === Switch to Select mode ===
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 1 }
+
+  # === Indent to make it a child ===
+  - event: { type: KeyPress, key: "Tab" }
+  - assert: { type: BlockParentIs, block_index: 1, parent_index: 0 }
+  - assert: { type: BlockChildCount, block_index: 0, count: 1 }
+  # After indenting, BlockCount is 1 (only root blocks are counted)
+  - assert: { type: BlockCount, count: 1 }
+
+  # === Enter Edit mode to create another child ===
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: CursorBlockIndex, index: 1 }
+
+  # === Create another child ===
+  - event: { type: KeyPress, key: "End" }
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "C" }
+  - event: { type: KeyPress, key: "h" }
+  - event: { type: KeyPress, key: "i" }
+  - event: { type: KeyPress, key: "l" }
+  - event: { type: KeyPress, key: "d" }
+  - event: { type: KeyPress, key: " " }
+  - event: { type: KeyPress, key: "2" }
+  - assert: { type: BlockTextIs, block_index: 2, text: "Child 2" }
+  - assert: { type: BlockParentIs, block_index: 2, parent_index: 0 }
+  - assert: { type: BlockChildCount, block_index: 0, count: 2 }
+  # Still only 1 root block
+  - assert: { type: BlockCount, count: 1 }
+
+  # === Switch to Select mode ===
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+
+  # === Navigate to parent block ===
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: SelectedBlockIndex, index: 0 }
+
+  # === Delete parent block (should delete entire subtree) ===
+  - event: { type: KeyPress, key: "Delete" }
+  - assert: { type: BlockCount, count: 1 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "" }
+  - assert: { type: SelectedBlockIndex, index: 0 }
+
+  # === Verify final state ===
+  # After deleting all content, the page keeps one empty root block selected
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: PageIs, page: "Test Page" }
+  - assert: { type: BlockCount, count: 1 }

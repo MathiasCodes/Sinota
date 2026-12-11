@@ -1,0 +1,53 @@
+# Workflow Test: Backlinks Navigation in Journal Stream
+#
+# This test verifies that navigating to backlink blocks in JournalStream mode
+# does NOT switch to SinglePage mode or change the view.
+#
+# Expected behavior:
+# - Journal page "2026-01-16" has content "Today's entry"
+# - Page "Notes" has content "See [[2026-01-16]]"
+# - When viewing journal stream, backlinks section shows "Notes" block
+# - Arrow down from "Today's entry" should navigate to "Notes" backlink
+# - Should REMAIN in JournalStream mode (not switch to SinglePage)
+# - Should NOT switch to viewing "Notes" page
+
+name: "Backlinks navigation in journal stream"
+description: "User navigates to backlink blocks in journal stream without mode/page switching"
+
+setup:
+  - action: CreateDocument
+  - action: CreateJournalEntry
+    date: "2026-01-16"
+  - action: InsertText
+    text: "Today's entry"
+  - action: CreatePage
+    page: "Notes"
+  - action: OpenPage
+    page: "Notes"
+  - action: InsertText
+    text: "See [[2026-01-16]]"
+  - action: OpenJournalStream
+
+steps:
+  # === Initial state - in JournalStream mode ===
+  - assert: { type: ModeIs, mode: "Edit" }
+  # Note: PageIs assertion not supported in JournalStream mode
+
+  # === Switch to Select mode ===
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+
+  # === Navigate down with Arrow key ===
+  # This should move to the backlink block from "Notes" page
+  - event: { type: KeyPress, key: "Down" }
+
+  # === Verify we're still in Select mode ===
+  # BUG: Currently this might fail if the view switches to SinglePage mode
+  - assert: { type: ModeIs, mode: "Select" }
+
+  # === Navigate back up ===
+  - event: { type: KeyPress, key: "Up" }
+
+  # === Verify we're still in Select mode ===
+  - assert: { type: ModeIs, mode: "Select" }
+

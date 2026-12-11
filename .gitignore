@@ -1,0 +1,25 @@
+# Rust build artifacts
+/target/
+
+# Test utilities
+/key_test/target/
+/key_test/Cargo.lock
+
+# IDE files
+.idea/
+/.codex
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Test coverage
+*.profraw
+*.profdata
+
+# Accidentally created workspace directories (from literal $HOME in config)
+$HOME/
+.worktrees/

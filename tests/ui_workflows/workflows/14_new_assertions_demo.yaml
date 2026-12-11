@@ -1,0 +1,85 @@
+name: "Demonstration of new assertion types"
+description: "Shows all new assertion types: BlockTextIs, BlockTextContains, BlockParentIs, BlockChildCount, BlockDepth, CursorBlockIndex, CursorByteOffset, SelectedBlockIndex, HasCharSelection"
+
+setup:
+  - action: CreateDocument
+  - action: CreatePage
+    page: "Demo Page"
+  - action: OpenPage
+    page: "Demo Page"
+
+steps:
+  # Create first block with text "First"
+  - event: { type: KeyPress, key: "F" }
+  - event: { type: KeyPress, key: "i" }
+  - event: { type: KeyPress, key: "r" }
+  - event: { type: KeyPress, key: "s" }
+  - event: { type: KeyPress, key: "t" }
+  
+  # Verify block content and cursor position
+  - assert: { type: BlockTextIs, block_index: 0, text: "First" }
+  - assert: { type: BlockTextContains, block_index: 0, text: "irst" }
+  - assert: { type: CursorBlockIndex, index: 0 }
+  - assert: { type: CursorByteOffset, offset: 5 }
+  - assert: { type: HasCharSelection, expected: false }
+  
+  # Create second block
+  - event: { type: KeyPress, key: "Enter" }
+  - event: { type: KeyPress, key: "S" }
+  - event: { type: KeyPress, key: "e" }
+  - event: { type: KeyPress, key: "c" }
+  - event: { type: KeyPress, key: "o" }
+  - event: { type: KeyPress, key: "n" }
+  - event: { type: KeyPress, key: "d" }
+  
+  # Verify we have 2 root blocks
+  - assert: { type: BlockCount, count: 2 }
+  - assert: { type: BlockTextIs, block_index: 0, text: "First" }
+  - assert: { type: BlockTextIs, block_index: 1, text: "Second" }
+  - assert: { type: CursorBlockIndex, index: 1 }
+  - assert: { type: CursorByteOffset, offset: 6 }
+  
+  # Verify block hierarchy (both are root blocks)
+  - assert: { type: BlockParentIs, block_index: 0, parent_index: null }
+  - assert: { type: BlockParentIs, block_index: 1, parent_index: null }
+  - assert: { type: BlockDepth, block_index: 0, depth: 0 }
+  - assert: { type: BlockDepth, block_index: 1, depth: 0 }
+  - assert: { type: BlockChildCount, block_index: 0, count: 0 }
+  - assert: { type: BlockChildCount, block_index: 1, count: 0 }
+  
+  # Indent second block (make it child of first)
+  - event: { type: KeyPress, key: "Tab" }
+  
+  # Verify hierarchy changed
+  - assert: { type: BlockCount, count: 1 }  # Only 1 root block now
+  - assert: { type: BlockParentIs, block_index: 0, parent_index: null }
+  - assert: { type: BlockParentIs, block_index: 1, parent_index: 0 }
+  - assert: { type: BlockDepth, block_index: 0, depth: 0 }
+  - assert: { type: BlockDepth, block_index: 1, depth: 1 }
+  - assert: { type: BlockChildCount, block_index: 0, count: 1 }
+  - assert: { type: BlockChildCount, block_index: 1, count: 0 }
+  
+  # Switch to Select mode
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Select" }
+  - assert: { type: SelectedBlockIndex, index: 1 }
+  
+  # Navigate to first block
+  - event: { type: KeyPress, key: "ArrowUp" }
+  - assert: { type: SelectedBlockIndex, index: 0 }
+  
+  # Back to Edit mode
+  - event: { type: KeyPress, key: "Enter" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: CursorBlockIndex, index: 0 }
+  - assert: { type: CursorByteOffset, offset: 5 }
+  
+  # Create character selection
+  - event: { type: KeyPress, key: "Left", modifiers: ["Shift"] }
+  - assert: { type: HasCharSelection, expected: true }
+  
+  # Clear selection
+  - event: { type: KeyPress, key: "Escape" }
+  - assert: { type: ModeIs, mode: "Edit" }
+  - assert: { type: HasCharSelection, expected: false }
+
