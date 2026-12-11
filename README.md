@@ -33,6 +33,15 @@ stored only locally as plain Markdown files. I like working in the terminal,
 so I wrote Sinota to find out how far I can come with that. I use it for my
 personal and professional notes.
 
+## Developed with AI
+
+Sinota is developed with the help of AI coding agents (code and documentation).
+I decide how Sinota should behave; the agreed behaviour is recorded in the
+specifications in [`spec/`](spec/). AI agents implement and review changes against
+them, following [`AGENTS.md`](AGENTS.md).
+
+Development started in Dec 2025 in a private repository. I moved development to this public repository with Sinota version 0.189.0.
+
 ## Supported Platforms and Terminals
 
 - Linux x64 and Windows x64 are the supported platforms. Prebuilt binaries
