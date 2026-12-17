@@ -193,6 +193,7 @@ feature specifications for their detailed fields.
 - `max_loaded_days`: `30`
 - `auto_indent_after_heading_enter`: `true`
 - `task_status_auto_fold`: `true`
+- `smart_quotes`: `"off"` (`spec/190-typographic-quotes.md`)
 
 ### 3.3 Reload Defaults
 - `enabled`: `true`

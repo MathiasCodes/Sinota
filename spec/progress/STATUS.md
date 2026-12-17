@@ -1,24 +1,23 @@
 # Project Status
 
-Version: `0.189.0`
+Version: `0.190.0-initiative`
 
 ## Current
 
-Development has moved to the public `Sinota` repository (switch approved
-2026-12-11). The audited snapshot of Initiative 188 is its root commit
-`6e3cff8`; CI passed on it. Private vulnerability reporting is enabled.
-`Sinota-Dev` remains a frozen private archive. No initiative is open.
-`0.189.0` marks the public start, distinct from the private pre-release
-`0.188.1` (user request); the next initiative is 190.
+Initiative 190 (typographic quotes, `spec/tasks/INIT-190-typographic-quotes.md`)
+started 2026-12-17: specs and tasks 190A–190E are written; no task is
+implemented yet. Development runs in the public `Sinota` repository;
+`Sinota-Dev` remains a frozen private archive.
 
 ## Next
 
-No next step is decided.
+Assign 190A to `dev-coder`.
 
-Later: first public pre-release via the release workflow (user decision);
-check the 30-minute CI timeout; test the `check-docker.sh` cargo-deny install;
-neutralise "Logseq" in `src/core` comments; spec question on line breaks in
-table-cell links (`spec/70` §3.1).
+Later: follow-up initiative for single quotes and the apostrophe; first public
+pre-release via the release workflow (user decision); check the 30-minute CI
+timeout; test the `check-docker.sh` cargo-deny install; neutralise "Logseq" in
+`src/core` comments; spec question on line breaks in table-cell links
+(`spec/70` §3.1).
 No push, tag or release without an explicit request.
 
 ## Blockers

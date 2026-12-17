@@ -279,6 +279,7 @@ coalesce_window_ms = 1000
 quick_open_max_results = 20
 auto_indent_after_heading_enter = true
 task_status_auto_fold = true
+smart_quotes = "off"  # off, de, en
 
 [reload]
 enabled = true
@@ -903,6 +904,9 @@ The following feature flags live under `[editor]`:
   - If enabled, `Ctrl+T` task-status transitions apply fold actions:
     - `DOING -> DONE`: collapse (when children exist)
     - `DONE -> no status`: expand (when children exist)
+- `smart_quotes` (`"off"`, `"de"` or `"en"`, default `"off"`)
+  - Selects the style in which typing `"` in the block editor produces
+    typographic quotation marks; see `spec/190-typographic-quotes.md`.
 
 ---
 

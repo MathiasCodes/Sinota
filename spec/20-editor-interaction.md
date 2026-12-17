@@ -852,6 +852,9 @@ When the user types any of: `(`, `[`, `{`, `"`, or `` ` ``:
   - If the cursor is directly **before** an auto-paired closing character and the user types
     that same closing character, do **not** insert a new character.
   - Instead, move the cursor one position to the right (skip over the existing closer).
+- **Typographic quotes:** When `editor.smart_quotes` is not `off`, typing `"`
+  follows `spec/190-typographic-quotes.md` instead, including its Backspace and
+  undo rules; this section still applies in the contexts it excludes.
 
 Selection-wrap extension:
 - If an active character selection exists and the user types `*`, do **not** replace the selection.

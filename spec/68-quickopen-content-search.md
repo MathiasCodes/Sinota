@@ -187,6 +187,11 @@ Fixed size dialog (80% x 80%) with scrollable unified list:
 ### 4.1 Query Processing
 1. Trim whitespace from query
 2. Convert to lowercase for case-insensitive matching
+2a. Fold quotation marks: `"`, `„`, `“` and `”` match each other, and `'`,
+   `‚`, `‘` and `’` match each other. Folding applies equally to the query
+   and to page names, aliases and block text in §4.3 and §4.7. It does not
+   change the create-new offer (§4.6), tag matching (§4.4) or page tag value
+   matching (§4.5).
 3. **If query is empty:**
    - Show all persisted pinned pages first in a dedicated `Pinned` section
    - Show up to 10 entries from the persisted Quick Open recent-target history
@@ -329,7 +334,9 @@ Quick Open maintains a separate recent-target history for empty-query behavior.
 1. The main results list displays a compact single-line preview for each block match
 2. The detail panel shows extended content for the currently selected block result and should use the available panel height as well as possible
 3. The detail panel may wrap text naturally inside its own area
-4. Search term highlighted within the preview/detail text (if terminal supports it)
+4. Search term highlighted within the preview/detail text (if terminal supports it);
+   with quote folding (§4.1), the highlight covers the original characters,
+   whose UTF-8 length may differ from the query's
 
 ---
 

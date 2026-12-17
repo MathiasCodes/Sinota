@@ -1135,7 +1135,9 @@ Rules:
 - The opening `#` must be at the logical-line start or immediately after
   whitespace or opening punctuation (`(`, `[`, `{`, `"`, `„`, `“`). The closing
   `#` must be at the logical-line end or immediately before whitespace or
-  closing punctuation (`)`, `]`, `}`, `"`, `”`, `,`, `.`, `;`, `:`, `!`, `?`).
+  closing punctuation (`)`, `]`, `}`, `"`, `”`, `“`, `’`, `,`, `.`, `;`, `:`,
+  `!`, `?`). `“` closes German quotations (`„#wichtig#“`) and also opens
+  English ones; it is valid on both sides.
 - A non-whitespace character must immediately follow the opening `#` and
   immediately precede the closing `#`. Both valid markers are required; an
   unmatched marker remains literal, subject to the separate tag rules in §9.1.
