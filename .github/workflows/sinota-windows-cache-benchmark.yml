@@ -1,0 +1,123 @@
+name: Sinota Windows cache benchmark
+run-name: Windows cache benchmark / ${{ inputs.mode }} / ${{ inputs.series }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Run in order: control, cold, warm"
+        type: choice
+        options: [control, cold, warm]
+        required: true
+      series:
+        description: "Unique series ID; reuse it for all three runs"
+        type: string
+        required: true
+      source_sha:
+        description: "Full SHA of the trusted Sinota source to benchmark"
+        type: string
+        required: true
+        default: "99aaabde7e63068aeb6f0a5a5f30023be569c58e"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # rust-cache sets this itself; keep the no-cache control identical.
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  benchmark:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Validate inputs
+        env:
+          SERIES: ${{ inputs.series }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          if ($env:SERIES -cnotmatch '^[a-z0-9][a-z0-9-]{0,31}$') {
+            throw 'Series must be 1–32 lowercase ASCII letters, digits or hyphens; start with a letter or digit.'
+          }
+          if ($env:SOURCE_SHA -cnotmatch '^[a-f0-9]{40}$') {
+            throw 'Use a full, lowercase Git commit SHA.'
+          }
+
+      - name: Check out benchmark source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: "1.92.0"
+
+      - name: Record environment
+        env:
+          MODE: ${{ inputs.mode }}
+          SERIES: ${{ inputs.series }}
+        run: |
+          $commit = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $lock = (Get-FileHash Cargo.lock -Algorithm SHA256).Hash
+          $rust = rustc --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          @(
+            '### Windows cache benchmark'
+            ''
+            "- Mode: $env:MODE; series: $env:SERIES"
+            "- Runner image: $env:ImageOS / $env:ImageVersion"
+            "- Commit: $commit"
+            "- Cargo.lock SHA-256: $lock"
+            "- Rust: $rust"
+          ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Restore Rust dependency cache
+        if: inputs.mode != 'control'
+        id: rust_cache
+        uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a
+        with:
+          prefix-key: sinota-windows-benchmark
+          shared-key: ${{ format('{0}-{1}', inputs.series, inputs.source_sha) }}
+          env-vars: ImageOS ImageVersion
+          cache-bin: "false"
+          cache-workspace-crates: "false"
+          save-if: ${{ inputs.mode == 'cold' }}
+
+      - name: Check expected cache result
+        env:
+          MODE: ${{ inputs.mode }}
+          HIT: ${{ steps.rust_cache.outputs.cache-hit }}
+        run: |
+          if ($env:MODE -eq 'cold' -and $env:HIT -ne 'false') {
+            throw 'Cold run needs a miss. Start a new series if this cache already exists.'
+          }
+          if ($env:MODE -eq 'warm' -and $env:HIT -ne 'true') {
+            throw 'Warm run needs an exact hit. Check the cold run saved its cache and check branch, series, SHA and runner image.'
+          }
+          $result = if ($env:MODE -eq 'control') { 'disabled' } else { $env:HIT }
+          "- Exact cache hit: $result" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Run tests
+        run: |
+          $timer = [System.Diagnostics.Stopwatch]::StartNew()
+          cargo test --locked
+          $code = $LASTEXITCODE
+          $timer.Stop()
+          "- cargo test --locked: $($timer.Elapsed.ToString('c'))" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          exit $code
+
+      - name: Build release executable
+        run: |
+          $timer = [System.Diagnostics.Stopwatch]::StartNew()
+          cargo build --locked --release
+          $code = $LASTEXITCODE
+          $timer.Stop()
+          "- cargo build --locked --release: $($timer.Elapsed.ToString('c'))" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          exit $code
