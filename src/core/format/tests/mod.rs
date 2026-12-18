@@ -635,6 +635,25 @@ fn highlight_rejects_invalid_external_boundaries_and_whitespace() {
 }
 
 #[test]
+fn highlight_closes_before_typographic_closing_quotes() {
+    for (text, expected) in [
+        ("„#wichtig#“", "#wichtig#"),
+        ("“#important#”", "#important#"),
+        ("#a#’", "#a#"),
+        ("\"#a#\"", "#a#"),
+    ] {
+        let spans = parse_inline_markup(text, &LinkSchemeTable::default());
+        assert_eq!(spans.len(), 1, "{text}");
+        assert_eq!(spans[0].style, SpanStyle::Highlight, "{text}");
+        assert_eq!(
+            &text[spans[0].start_byte..spans[0].end_byte],
+            expected,
+            "{text}"
+        );
+    }
+}
+
+#[test]
 fn tag_not_parsed_inside_inline_code() {
     let spans = parse_inline_markup("`#Meeting`", &LinkSchemeTable::default());
     assert_eq!(spans.len(), 1);

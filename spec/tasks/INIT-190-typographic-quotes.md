@@ -25,8 +25,8 @@ Open finds text regardless of the form of its quotation marks.
 | 190A Setting and quote typing | normal | done | 5177c08 |
 | 190B Excluded syntax contexts | normal | done | 16d7567 |
 | 190C Undo returns straight quotes | risky | done | a7162c1 |
-| 190D Quote-insensitive Quick Open | normal | done | — |
-| 190E Highlight closing punctuation | normal | open | — |
+| 190D Quote-insensitive Quick Open | normal | done | 889f971 |
+| 190E Highlight closing punctuation | normal | done | — |
 
 Order: 190A → 190B → 190C (same input path). 190D and 190E are independent.
 

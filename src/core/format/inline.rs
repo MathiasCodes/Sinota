@@ -332,7 +332,7 @@ fn is_highlight_closing_boundary(ch: char) -> bool {
     ch.is_whitespace()
         || matches!(
             ch,
-            ')' | ']' | '}' | '\"' | '”' | ',' | '.' | ';' | ':' | '!' | '?'
+            ')' | ']' | '}' | '\"' | '”' | '“' | '’' | ',' | '.' | ';' | ':' | '!' | '?'
         )
 }
 
