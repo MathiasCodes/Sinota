@@ -1380,6 +1380,157 @@ fn test_selected_block_detail_uses_full_text() {
     assert_eq!(detail, "first line\nsecond line");
 }
 
+// Quote-insensitive matching (190D)
+
+fn page_tier(results: &[QuickOpenResult], name: &str) -> Option<u8> {
+    results.iter().find_map(|result| match result {
+        QuickOpenResult::Page {
+            display_name, tier, ..
+        } if display_name == name => Some(*tier),
+        _ => None,
+    })
+}
+
+#[test]
+fn test_quote_folding_page_name_is_exact_tier_zero() {
+    let doc = doc_with_pages(&["„Foo“"]);
+    assert_eq!(
+        page_tier(&filter_pages(&doc, "\"foo\"", 10), "„Foo“"),
+        Some(0)
+    );
+    assert_eq!(
+        page_tier(&filter_pages(&doc, "“foo”", 10), "„Foo“"),
+        Some(0)
+    );
+}
+
+#[test]
+fn test_quote_folding_page_name_prefix_and_substring_tiers() {
+    let doc = doc_with_pages(&["„Foo“ Bar", "Say ‘Foo’ now", "geht’s los"]);
+    let results = filter_pages(&doc, "\"foo", 10);
+    assert_eq!(page_tier(&results, "„Foo“ Bar"), Some(1));
+    assert_eq!(page_tier(&results, "Say ‘Foo’ now"), None);
+
+    let results = filter_pages(&doc, "'foo'", 10);
+    assert_eq!(page_tier(&results, "Say ‘Foo’ now"), Some(2));
+
+    let results = filter_pages(&doc, "geht's", 10);
+    assert_eq!(page_tier(&results, "geht’s los"), Some(1));
+    let results = filter_pages(&doc, "geht‚s", 10);
+    assert_eq!(page_tier(&results, "geht’s los"), Some(1));
+}
+
+#[test]
+fn test_quote_folding_does_not_mix_double_and_single_quotes() {
+    let doc = doc_with_pages(&["„Foo“"]);
+    assert_eq!(page_tier(&filter_pages(&doc, "'foo'", 10), "„Foo“"), None);
+}
+
+#[test]
+fn test_quote_folding_alias_tiers() {
+    let mut doc = Document::new();
+    let key = PageKey::from_name("Project Alpha");
+    doc.get_or_create_page("Project Alpha".to_string());
+    doc.add_property_block(&key, "alias:: „Alpha“, Legacy ‘Beta’");
+
+    assert_eq!(
+        page_tier(&filter_pages(&doc, "\"alpha\"", 10), "Project Alpha"),
+        Some(0)
+    );
+    assert_eq!(
+        page_tier(&filter_pages(&doc, "legacy 'be", 10), "Project Alpha"),
+        Some(1)
+    );
+    assert_eq!(
+        page_tier(&filter_pages(&doc, "'beta", 10), "Project Alpha"),
+        Some(2)
+    );
+}
+
+#[test]
+fn test_quote_folding_block_text_matches_and_keeps_word_tier() {
+    let mut doc = Document::new();
+    let page = doc.get_or_create_page("Host".to_string());
+    let page_key = page.key.clone();
+    let block = doc.create_block_with_text("er sagte „Hallo“ und ging");
+    doc.add_root_block_to_page(&page_key, block);
+    let block = doc.create_block_with_text("das geht’s gut");
+    doc.add_root_block_to_page(&page_key, block);
+
+    let results = filter_blocks(&doc, "\"hallo\"", 10);
+    assert_eq!(results.len(), 1);
+    assert!(matches!(
+        &results[0],
+        QuickOpenResult::Block { tier: 4, .. }
+    ));
+
+    let results = filter_blocks(&doc, "geht's", 10);
+    assert_eq!(results.len(), 1);
+
+    // A quote before the match counts as a word boundary, like `"`.
+    let results = filter_blocks(&doc, "hallo", 10);
+    assert!(matches!(
+        &results[0],
+        QuickOpenResult::Block { tier: 4, .. }
+    ));
+}
+
+#[test]
+fn test_quote_folding_highlight_range_covers_original_characters() {
+    use crate::core::page_query::find_folded_range;
+
+    let text = "äö „Foo“ ü geht’s";
+    let range = find_folded_range(text, "\"foo\"").expect("match");
+    assert_eq!(&text[range], "„Foo“");
+
+    let range = find_folded_range(text, "t's").expect("match");
+    assert_eq!(&text[range], "t’s");
+
+    // Multi-byte quotes before and after the match; query without quotes.
+    let range = find_folded_range(text, "foo").expect("match");
+    assert_eq!(&text[range], "Foo");
+
+    assert_eq!(find_folded_range(text, "'foo'"), None);
+    assert_eq!(find_folded_range(text, ""), None);
+}
+
+#[test]
+fn test_find_folded_range_with_prefolded_query() {
+    use crate::core::page_query::{find_folded_range_with, fold_for_search};
+
+    let query = fold_for_search("\"Foo\"");
+    assert_eq!(query, "\"foo\"");
+
+    // Non-matching block.
+    assert_eq!(find_folded_range_with("äö „bar“ ü", &query), None);
+
+    // Match after multi-byte quotes and letters whose lowercase differs.
+    let text = "ÄÖ ‚x‘ „Foo“ ü";
+    let range = find_folded_range_with(text, &query).expect("match");
+    assert_eq!(&text[range], "„Foo“");
+
+    assert_eq!(find_folded_range_with(text, ""), None);
+}
+
+#[test]
+fn test_quote_folding_block_list_preview_centres_on_match() {
+    let text = format!("{} „Ziel“ rest", "ä".repeat(60));
+    let preview = block_list_preview(&text, "\"ziel\"");
+    assert!(preview.contains("„Ziel“"));
+}
+
+#[test]
+fn test_quote_folding_keeps_create_offer_for_straight_quotes() {
+    let doc = doc_with_pages(&["„Foo“"]);
+    let mut state = QuickOpenState::new(20);
+    state.set_input("\"Foo\"".to_string(), &doc);
+
+    assert_eq!(page_tier(&state.results, "„Foo“"), Some(0));
+    assert!(state.results.iter().any(|result| {
+        matches!(result, QuickOpenResult::CreateNewPage { title } if title == "\"Foo\"")
+    }));
+}
+
 // Tests for QuickOpenState integration
 
 #[test]

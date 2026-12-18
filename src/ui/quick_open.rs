@@ -167,10 +167,8 @@ pub fn block_list_preview(text: &str, query: &str) -> String {
         return String::new();
     }
 
-    let query_lower = query.to_lowercase();
-    let compact_lower = compact.to_lowercase();
-    if let Some(match_pos) = compact_lower.find(&query_lower) {
-        generate_context_preview(&compact, match_pos, query_lower.len())
+    if let Some(range) = crate::core::page_query::find_folded_range(&compact, query) {
+        generate_context_preview(&compact, range.start, range.len())
     } else {
         generate_context_preview(&compact, 0, query.chars().count())
     }

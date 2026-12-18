@@ -252,8 +252,98 @@ pub fn resolve_page_query_with_index(
     query: &str,
     options: PageQueryOptions,
 ) -> PageQueryResolution {
+    resolve_page_query_impl(document, link_index, query, options, false)
+}
+
+/// Fold a single quotation mark to its canonical form: `"`, `„`, `“`, `”`
+/// become `"` and `'`, `‚`, `‘`, `’` become `'`.
+pub fn fold_quote_char(ch: char) -> char {
+    match ch {
+        '"' | '„' | '“' | '”' => '"',
+        '\'' | '‚' | '‘' | '’' => '\'',
+        other => other,
+    }
+}
+
+/// Fold all quotation marks of `text` (see [`fold_quote_char`]).
+pub fn fold_quotes(text: &str) -> String {
+    text.chars().map(fold_quote_char).collect()
+}
+
+/// Lowercase `text` and fold its quotation marks, for search matching only.
+pub fn fold_for_search(text: &str) -> String {
+    text.chars()
+        .flat_map(char::to_lowercase)
+        .map(fold_quote_char)
+        .collect()
+}
+
+/// Find `query` in `text` ignoring case and the form of quotation marks.
+///
+/// Returns the byte range of the match in the original `text`. The range
+/// covers whole original characters, so its length may differ from the
+/// query's.
+pub fn find_folded_range(text: &str, query: &str) -> Option<std::ops::Range<usize>> {
+    find_folded_range_with(text, &fold_for_search(query))
+}
+
+/// Like [`find_folded_range`], but takes a query already folded with
+/// [`fold_for_search`], so callers searching many texts fold it only once.
+///
+/// A text that does not match costs one folded copy; the mapping back to
+/// original byte positions is computed only for a match.
+pub fn find_folded_range_with(text: &str, folded_query: &str) -> Option<std::ops::Range<usize>> {
+    if folded_query.is_empty() {
+        return None;
+    }
+
+    let folded = fold_for_search(text);
+    let pos = folded.find(folded_query)?;
+    let end = pos + folded_query.len();
+
+    // Walk the original characters, tracking their folded byte offsets.
+    let mut folded_offset = 0;
+    let mut start = None;
+    for (orig_start, ch) in text.char_indices() {
+        let folded_start = folded_offset;
+        folded_offset += ch
+            .to_lowercase()
+            .map(fold_quote_char)
+            .map(char::len_utf8)
+            .sum::<usize>();
+        let orig_end = orig_start + ch.len_utf8();
+        if start.is_none() && folded_start <= pos && pos < folded_offset {
+            start = Some(orig_start);
+        }
+        if folded_offset >= end && folded_start < end {
+            return start.map(|s| s..orig_end);
+        }
+    }
+    None
+}
+
+/// Like [`resolve_page_query_with_index`], but quotation marks in the query
+/// and in page names and aliases match each other (see [`fold_quote_char`]).
+/// Tag targets keep their exact matching.
+pub fn resolve_page_query_quote_insensitive(
+    document: &Document,
+    link_index: Option<&LinkIndex>,
+    query: &str,
+    options: PageQueryOptions,
+) -> PageQueryResolution {
+    resolve_page_query_impl(document, link_index, query, options, true)
+}
+
+fn resolve_page_query_impl(
+    document: &Document,
+    link_index: Option<&LinkIndex>,
+    query: &str,
+    options: PageQueryOptions,
+    fold: bool,
+) -> PageQueryResolution {
     let canonical_query = PageKey::from_name(query);
     let query_key = canonical_query.as_str();
+    let folded_query_key = fold_quotes(query_key);
     if query_key.is_empty() {
         return PageQueryResolution {
             selected: None,
@@ -270,14 +360,31 @@ pub fn resolve_page_query_with_index(
         let mut name_hit = false;
         let mut alias_hit = false;
 
-        if let Some(name_tier) = classify_match(candidate.page_key.as_str(), query_key) {
+        let fold_candidate = fold && !candidate.page_key.as_str().starts_with("tag:");
+        let candidate_query = if fold_candidate {
+            folded_query_key.as_str()
+        } else {
+            query_key
+        };
+        let candidate_name = if fold_candidate {
+            fold_quotes(candidate.page_key.as_str())
+        } else {
+            candidate.page_key.as_str().to_string()
+        };
+
+        if let Some(name_tier) = classify_match(&candidate_name, candidate_query) {
             best_tier = Some(name_tier);
             name_hit = true;
         }
 
         if candidate.origin == PageCandidateOrigin::Existing {
             for alias in document.get_aliases_for_lookup(&candidate.page_key) {
-                if let Some(alias_tier) = classify_match(alias.as_str(), query_key) {
+                let alias_text = if fold_candidate {
+                    fold_quotes(alias.as_str())
+                } else {
+                    alias.as_str().to_string()
+                };
+                if let Some(alias_tier) = classify_match(&alias_text, candidate_query) {
                     alias_hit = true;
                     best_tier = match best_tier {
                         Some(existing) if (existing as u8) <= (alias_tier as u8) => Some(existing),

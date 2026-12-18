@@ -1,8 +1,8 @@
 use crate::core::document::{Document, PageKey, PageOrigin};
 use crate::core::index::LinkIndex;
 use crate::core::page_query::{
-    PageMatchTier, PageQueryOptions, resolve_page_query, resolve_page_query_with_index,
-    should_warn_on_ambiguity,
+    PageMatchTier, PageQueryOptions, find_folded_range_with, fold_for_search, fold_quote_char,
+    fold_quotes, resolve_page_query_quote_insensitive, should_warn_on_ambiguity,
 };
 
 use super::{QuickOpenResult, is_tag_page_key};
@@ -80,11 +80,7 @@ pub(super) fn filter_pages_into_internal(
         include_virtual_targets: link_index.is_some(),
         include_tag_targets: link_index.is_some(),
     };
-    let resolution = if let Some(index) = link_index {
-        resolve_page_query_with_index(document, Some(index), query, options)
-    } else {
-        resolve_page_query(document, query, options)
-    };
+    let resolution = resolve_page_query_quote_insensitive(document, link_index, query, options);
     let is_ambiguous = should_warn_on_ambiguity(&resolution);
 
     let bounded_results = max_results.max(1);
@@ -236,8 +232,8 @@ pub(super) fn filter_blocks_into(
     }
 
     let bounded_results = max_results.max(1);
-    let query_lower = query.to_lowercase();
     let mut ranked_results = Vec::new();
+    let folded_query = fold_for_search(query);
 
     for block in document.blocks() {
         let text = block.text_content();
@@ -254,13 +250,12 @@ pub(super) fn filter_blocks_into(
             continue;
         }
 
-        let text_lower = text.to_lowercase();
-        let match_pos = match text_lower.find(&query_lower) {
-            Some(pos) => pos,
+        let match_pos = match find_folded_range_with(&text, &folded_query) {
+            Some(range) => range.start,
             None => continue,
         };
 
-        let tier = if is_word_boundary_match(&text_lower, match_pos) {
+        let tier = if is_word_boundary_match(&text, match_pos) {
             4
         } else {
             5
@@ -323,8 +318,10 @@ fn append_tasks_virtual_result(
 
     let title_key = PageKey::from_name(tasks_page_title);
     let query_key = PageKey::from_name(query);
-    let title_norm = title_key.as_str();
-    let query_norm = query_key.as_str();
+    let title_folded = fold_quotes(title_key.as_str());
+    let query_folded = fold_quotes(query_key.as_str());
+    let title_norm = title_folded.as_str();
+    let query_norm = query_folded.as_str();
     if title_norm.is_empty() || query_norm.is_empty() || !title_norm.contains(query_norm) {
         return;
     }
@@ -480,13 +477,13 @@ fn append_page_tag_value_results(
     }
 }
 
-fn is_word_boundary_match(text_lower: &str, match_pos: usize) -> bool {
+fn is_word_boundary_match(text: &str, match_pos: usize) -> bool {
     if match_pos == 0 {
         return true;
     }
 
-    let before_match = &text_lower[..match_pos];
-    if let Some(prev_char) = before_match.chars().last() {
+    let before_match = &text[..match_pos];
+    if let Some(prev_char) = before_match.chars().last().map(fold_quote_char) {
         prev_char.is_whitespace() || prev_char.is_ascii_punctuation()
     } else {
         false
