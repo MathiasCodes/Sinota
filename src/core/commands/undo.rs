@@ -890,6 +890,7 @@ impl CommandExecutor {
                 self.single_page_cursor_context,
             );
             redo_transaction.touched_pages = transaction.touched_pages.clone();
+            redo_transaction.coalescing_barrier = transaction.coalescing_barrier;
             self.redo_stack.push(redo_transaction);
 
             // Restore editor mode (which contains cursor for Edit mode)
@@ -983,6 +984,7 @@ impl CommandExecutor {
                 self.single_page_cursor_context,
             );
             undo_transaction.touched_pages = transaction.touched_pages.clone();
+            undo_transaction.coalescing_barrier = transaction.coalescing_barrier;
             self.undo_stack.push(undo_transaction);
 
             // Restore editor mode (which contains cursor for Edit mode)

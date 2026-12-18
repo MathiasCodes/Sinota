@@ -139,7 +139,7 @@ impl CommandExecutor {
                 invalidations.add_block(block_id);
                 return CommandResult::success(invalidations);
             }
-            return self.execute_auto_pair_insert(opener, closer, text);
+            return self.execute_auto_pair_insert(opener, closer, text, false);
         }
 
         // CHAR-04: Check for active character selection
@@ -164,13 +164,19 @@ impl CommandExecutor {
             return CommandResult::success(invalidations);
         }
 
-        self.insert_text_at_cursor(&text, text.clone())
+        self.insert_text_at_cursor(&text, text.clone(), false)
     }
 
     /// Insert `inserted` at the cursor and record the transaction for the
     /// typed `recorded` text (which may differ, e.g. a typographic quote
-    /// inserted for a typed `"`).
-    fn insert_text_at_cursor(&mut self, inserted: &str, recorded: String) -> CommandResult {
+    /// inserted for a typed `"`). With `coalescing_barrier` the transaction
+    /// never coalesces with neighbouring inserts.
+    fn insert_text_at_cursor(
+        &mut self,
+        inserted: &str,
+        recorded: String,
+        coalescing_barrier: bool,
+    ) -> CommandResult {
         let cursor = match self.editor_mode.cursor() {
             Some(c) => c,
             None => return CommandResult::failure(),
@@ -211,10 +217,11 @@ impl CommandExecutor {
             inserted,
             generation_before_insert,
         );
-        self.record_transaction_with_delta(
+        self.record_transaction_with_delta_and_barrier(
             Command::InsertText { text: recorded },
             delta,
             before_mode,
+            coalescing_barrier,
         );
 
         // Invalidate the block
@@ -237,16 +244,28 @@ impl CommandExecutor {
         };
         let (block_id, byte_offset) = (cursor.block_id, cursor.byte_offset);
 
-        // §3.3: wrap a character selection and keep it.
+        // §3.3: wrap a character selection and keep it. §4: the straight
+        // wrap is the first undo step, the typographic replacement the second.
         if self.editor_mode.has_char_selection() {
             let before_mode = self.editor_mode.clone();
             let delta = self.capture_text_edit_delta(block_id, byte_offset);
 
-            if !self.wrap_active_selection_without_recording(opener, closer) {
+            if !self.wrap_active_selection_without_recording('"', '"') {
                 return CommandResult::failure();
             }
 
-            self.record_transaction_with_delta(Command::InsertText { text }, delta, before_mode);
+            self.record_transaction_with_delta_and_barrier(
+                Command::InsertText { text: text.clone() },
+                delta,
+                before_mode,
+                true,
+            );
+
+            let Some((start, end)) = self.active_selection_range().map(|(_, s, e)| (s, e)) else {
+                return CommandResult::failure();
+            };
+            // The straight quotes sit directly before and after the selection.
+            self.replace_straight_quotes(block_id, &[(start - 1, opener), (end, closer)], text);
 
             let mut invalidations = InvalidationSet::new();
             invalidations.add_block(block_id);
@@ -288,11 +307,86 @@ impl CommandExecutor {
 
         // §3.2 (2): opening position inserts opener and closer.
         if is_quote_opening_position(prev_char, opener) {
-            return self.execute_auto_pair_insert(opener, closer, text);
+            let result = self.execute_auto_pair_insert('"', '"', text.clone(), true);
+            if !result.success {
+                return result;
+            }
+            let Some(cursor_offset) = self.editor_mode.cursor().map(|c| c.byte_offset) else {
+                return CommandResult::failure();
+            };
+            // The straight pair surrounds the cursor.
+            self.replace_straight_quotes(
+                block_id,
+                &[(cursor_offset - 1, opener), (cursor_offset, closer)],
+                text,
+            );
+            return result;
         }
 
         // §3.2 (3): otherwise insert the closer only.
-        self.insert_text_at_cursor(&closer.to_string(), text)
+        let result = self.insert_text_at_cursor("\"", text.clone(), true);
+        if !result.success {
+            return result;
+        }
+        let Some(cursor_offset) = self.editor_mode.cursor().map(|c| c.byte_offset) else {
+            return CommandResult::failure();
+        };
+        self.replace_straight_quotes(block_id, &[(cursor_offset - 1, closer)], text);
+        result
+    }
+
+    /// Second undo step of a smart-quote replacement (`spec/190` §4): replace
+    /// the straight `"` at each byte offset (ascending) with the given
+    /// character. Cursor and selection keep their position relative to the
+    /// text. The transaction never coalesces with neighbouring inserts.
+    fn replace_straight_quotes(
+        &mut self,
+        block_id: crate::core::document::BlockId,
+        replacements: &[(usize, char)],
+        text: String,
+    ) {
+        let before_mode = self.editor_mode.clone();
+        let cursor_offset = self
+            .editor_mode
+            .cursor()
+            .map(|c| c.byte_offset)
+            .unwrap_or_default();
+        let delta = self.capture_text_edit_delta(block_id, cursor_offset);
+
+        if let Some(block) = self.document.get_block_mut(&block_id) {
+            for &(offset, replacement) in replacements.iter().rev() {
+                block.delete_text(offset, offset + 1);
+                block.insert_text(offset, &replacement.to_string());
+            }
+        }
+        self.wrap_cache.invalidate_block(block_id);
+
+        let shift = |position: usize| -> usize {
+            position
+                + replacements
+                    .iter()
+                    .filter(|(offset, _)| position > *offset)
+                    .map(|(_, replacement)| replacement.len_utf8() - 1)
+                    .sum::<usize>()
+        };
+        if let EditorMode::Edit {
+            cursor,
+            char_selection,
+        } = &mut self.editor_mode
+        {
+            cursor.byte_offset = shift(cursor.byte_offset);
+            cursor.clear_preferred_visual_x();
+            if let Some(selection) = char_selection {
+                selection.anchor_offset = shift(selection.anchor_offset);
+            }
+        }
+
+        self.record_transaction_with_delta_and_barrier(
+            Command::InsertText { text },
+            delta,
+            before_mode,
+            true,
+        );
     }
 
     fn active_selection_range(&self) -> Option<(crate::core::document::BlockId, usize, usize)> {
@@ -383,6 +477,7 @@ impl CommandExecutor {
         opener: char,
         closer: char,
         text: String,
+        coalescing_barrier: bool,
     ) -> CommandResult {
         let cursor = match self.editor_mode.cursor() {
             Some(c) => c,
@@ -419,7 +514,12 @@ impl CommandExecutor {
             self.arm_page_link_autocomplete_for_double_bracket(block_id, cursor_offset);
         }
 
-        self.record_transaction_with_delta(Command::InsertText { text }, delta, before_mode);
+        self.record_transaction_with_delta_and_barrier(
+            Command::InsertText { text },
+            delta,
+            before_mode,
+            coalescing_barrier,
+        );
 
         let mut invalidations = InvalidationSet::new();
         invalidations.add_block(block_id);

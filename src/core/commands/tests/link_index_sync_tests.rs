@@ -352,6 +352,54 @@ fn removing_non_empty_template_line_restores_descendant_backlinks() {
 }
 
 #[test]
+fn smart_quote_breaking_fence_around_template_line_unindexes_descendants() {
+    let mut document = Document::new();
+    let page = PageKey::from_name("source");
+    let target = PageKey::from_name("alice");
+    document.get_or_create_page("source".to_string());
+    document.get_or_create_page("alice".to_string());
+    // The template line sits inside a fence, so the block is no template.
+    let container = document.create_block_with_text("```\ntemplate:: foo\n```");
+    let source = document.create_block_with_text("[[Alice]]");
+    document.add_root_block_to_page(&page, container);
+    document.set_parent(&source, Some(container));
+
+    let link_index = Rc::new(RefCell::new(LinkIndex::new()));
+    link_index.borrow_mut().rebuild_from_document(&document);
+    assert_eq!(
+        link_index.borrow().get_page_backlinks(&target),
+        vec![source]
+    );
+    let mut executor = CommandExecutor::with_document_and_cursor(
+        document,
+        Cursor::new(container, 0),
+        Rc::clone(&link_index),
+        1000,
+    );
+    executor.set_smart_quotes(crate::core::config::SmartQuotes::De);
+    executor.view_mode = ViewMode::single_page(page);
+
+    // Typing `"` breaks the fence (two undo steps); the block becomes a
+    // template and its children leave the index.
+    assert!(
+        executor
+            .execute(Command::InsertText {
+                text: "\"".to_string()
+            })
+            .success
+    );
+    assert_eq!(
+        executor
+            .document
+            .get_block(&container)
+            .unwrap()
+            .text_content(),
+        "„“```\ntemplate:: foo\n```"
+    );
+    assert!(link_index.borrow().get_page_backlinks(&target).is_empty());
+}
+
+#[test]
 fn outdent_from_template_subtree_restores_descendant_backlinks() {
     let mut document = Document::new();
     let page = PageKey::from_name("source");

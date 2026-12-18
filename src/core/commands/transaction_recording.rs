@@ -1024,6 +1024,18 @@ impl CommandExecutor {
         delta: TransactionDelta,
         before_mode: EditorMode,
     ) {
+        self.record_transaction_with_delta_and_barrier(command, delta, before_mode, false);
+    }
+
+    /// Like `record_transaction_with_delta`; with `coalescing_barrier` the
+    /// transaction stays a separate undo step (`spec/190` §4).
+    pub(super) fn record_transaction_with_delta_and_barrier(
+        &mut self,
+        command: Command,
+        delta: TransactionDelta,
+        before_mode: EditorMode,
+        coalescing_barrier: bool,
+    ) {
         if Self::is_non_undoable_command(&command) {
             return;
         }
@@ -1037,6 +1049,7 @@ impl CommandExecutor {
             self.single_page_cursor_context,
         );
         transaction.touched_pages = touched_pages;
+        transaction.coalescing_barrier = coalescing_barrier;
 
         let should_coalesce = if let Some(last_transaction) = self.undo_stack.last() {
             last_transaction.can_coalesce_with(&transaction, self.coalesce_window_ms)

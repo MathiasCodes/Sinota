@@ -204,6 +204,11 @@ pub struct Transaction {
 
     /// Timestamp when transaction was created (for coalescing)
     pub timestamp: std::time::Instant,
+
+    /// When set, the transaction never coalesces with a neighbour, neither
+    /// as the earlier nor as the later one. Used for the two undo steps of a
+    /// typographic quote replacement (`spec/190-typographic-quotes.md` §4).
+    pub coalescing_barrier: bool,
 }
 
 impl Transaction {
@@ -223,6 +228,7 @@ impl Transaction {
             before_single_page_cursor_context,
             touched_pages: HashSet::new(),
             timestamp: std::time::Instant::now(),
+            coalescing_barrier: false,
         }
     }
 
@@ -231,7 +237,12 @@ impl Transaction {
     /// Coalescing rules (from spec):
     /// - Sequential InsertText MAY be coalesced (time window + same block)
     /// - Structural commands MUST NOT be coalesced
+    /// - A transaction with `coalescing_barrier` is never coalesced
     pub fn can_coalesce_with(&self, other: &Transaction, time_window_ms: u64) -> bool {
+        if self.coalescing_barrier || other.coalescing_barrier {
+            return false;
+        }
+
         // Check if both are InsertText commands
         let both_insert_text = matches!(self.command, Command::InsertText { .. })
             && matches!(other.command, Command::InsertText { .. });

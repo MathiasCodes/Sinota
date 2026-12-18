@@ -476,6 +476,11 @@ Coalescing rule:
 - Structural commands MUST NOT be coalesced:
   - SplitBlock, Merge (DeleteBackward at block start), Indent/Outdent
 
+Typographic quote exception (`spec/190-typographic-quotes.md` §4): an
+`InsertText` of `"` that is replaced by typographic quotation marks creates two
+transactions, the straight result and the replacement. Neither coalesces with
+any neighbouring transaction, including after undo and redo.
+
 Non-undoable lifecycle and navigation exceptions:
 - `ConfirmRenamePage`, `ConfirmDeletePage`, and `ConfirmMovePageToWorkspace` do not create undo/redo transactions.
 - They are executed as one-shot persistence/lifecycle operations.

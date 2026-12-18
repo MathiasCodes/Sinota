@@ -158,6 +158,7 @@ impl CommandExecutor {
         }
 
         let executed_command = command.clone();
+        let undo_len_before = self.undo_stack.len();
         let mut result = match command {
             // Navigation commands - these don't mutate the document
             Command::MoveLeft => self.execute_move_left(),
@@ -483,7 +484,11 @@ impl CommandExecutor {
         }
 
         if result.success && mutates_document {
-            self.sync_link_index_after_mutation(&executed_command, &result.invalidations);
+            self.sync_link_index_after_mutation(
+                &executed_command,
+                &result.invalidations,
+                undo_len_before,
+            );
         }
 
         if result.success {
@@ -533,6 +538,7 @@ impl CommandExecutor {
         &mut self,
         command: &Command,
         invalidations: &InvalidationSet,
+        undo_len_before: usize,
     ) {
         if matches!(
             command,
@@ -604,6 +610,19 @@ impl CommandExecutor {
                     block_id, old_text, ..
                 } => {
                     dirty_block_ids.insert(*block_id);
+                    // A command that pushed several transactions (a smart
+                    // quote replacement) compares against the text before
+                    // the command, held by the oldest transaction it pushed.
+                    let old_text = if self.undo_stack.len() > undo_len_before + 1
+                        && let Some(TransactionDelta::TextEdit {
+                            old_text: first_old_text,
+                            ..
+                        }) = self.undo_stack.get(undo_len_before).map(|t| &t.delta)
+                    {
+                        first_old_text
+                    } else {
+                        old_text
+                    };
                     let old_is_template =
                         crate::core::templates::template_name(&old_text.to_string()).is_some();
                     let new_is_template = self.document.get_block(block_id).is_some_and(|block| {

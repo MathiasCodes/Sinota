@@ -816,3 +816,322 @@ fn test_redo_is_pruned_after_delete_lifecycle_history_clear() {
     assert_eq!(executor.redo_stack_len(), 0);
     assert!(!executor.execute(Command::Redo).success);
 }
+
+// ===== Typographic quotes: undo and redo (spec 190C) =====
+
+mod smart_quote_undo {
+    use super::*;
+    use crate::core::commands::types::CharSelection;
+    use crate::core::config::SmartQuotes;
+
+    /// Executor with the block text from `marked` (`|` marks the cursor).
+    /// `selection_anchor` is a byte offset into the text without the marker.
+    fn executor_with(
+        style: SmartQuotes,
+        marked: &str,
+        selection_anchor: Option<usize>,
+    ) -> (CommandExecutor, BlockId) {
+        let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+        executor.set_smart_quotes(style);
+        let block_id = cursor_block_id(&executor);
+        let offset = marked.find('|').expect("cursor marker");
+        let text = marked.replacen('|', "", 1);
+        executor.document.get_block_mut(&block_id).unwrap().text = TextBuffer::from_str(&text);
+        set_cursor(&mut executor, block_id, offset);
+        if let (Some(anchor_offset), EditorMode::Edit { char_selection, .. }) =
+            (selection_anchor, &mut executor.editor_mode)
+        {
+            *char_selection = Some(CharSelection { anchor_offset });
+        }
+        (executor, block_id)
+    }
+
+    /// Block text with `|` at the cursor, plus the selection anchor offset.
+    fn state(executor: &CommandExecutor, block_id: BlockId) -> (String, Option<usize>) {
+        let text = executor
+            .document
+            .get_block(&block_id)
+            .unwrap()
+            .text_content()
+            .to_string();
+        let cursor = cursor_byte_offset(executor);
+        let anchor = match executor.editor_mode() {
+            EditorMode::Edit { char_selection, .. } => char_selection.map(|s| s.anchor_offset),
+            _ => None,
+        };
+        (format!("{}|{}", &text[..cursor], &text[cursor..]), anchor)
+    }
+
+    fn text_state(executor: &CommandExecutor, block_id: BlockId) -> String {
+        state(executor, block_id).0
+    }
+
+    fn type_text(executor: &mut CommandExecutor, text: &str) {
+        assert!(
+            executor
+                .execute(Command::InsertText {
+                    text: text.to_string()
+                })
+                .success
+        );
+    }
+
+    fn undo(executor: &mut CommandExecutor) {
+        assert!(executor.execute(Command::Undo).success);
+    }
+
+    fn redo(executor: &mut CommandExecutor) {
+        assert!(executor.execute(Command::Redo).success);
+    }
+
+    #[test]
+    fn pair_at_opening_position_undoes_to_straight_pair_then_nothing() {
+        let (mut executor, block_id) = executor_with(SmartQuotes::De, "Er sagte |", None);
+        type_text(&mut executor, "\"");
+        assert_eq!(text_state(&executor, block_id), "Er sagte „|“");
+        assert_eq!(executor.undo_stack_len(), 2);
+
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "Er sagte \"|\"");
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "Er sagte |");
+        assert!(!executor.can_undo());
+
+        redo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "Er sagte \"|\"");
+        redo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "Er sagte „|“");
+        assert!(!executor.can_redo());
+    }
+
+    #[test]
+    fn en_pair_undoes_to_straight_pair() {
+        let (mut executor, block_id) = executor_with(SmartQuotes::En, "(|)", None);
+        type_text(&mut executor, "\"");
+        assert_eq!(text_state(&executor, block_id), "(“|”)");
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "(\"|\")");
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "(|)");
+    }
+
+    #[test]
+    fn closer_alone_undoes_to_straight_quote_then_nothing() {
+        let (mut executor, block_id) = executor_with(SmartQuotes::De, "Er sagte „Hallo|", None);
+        type_text(&mut executor, "\"");
+        assert_eq!(text_state(&executor, block_id), "Er sagte „Hallo“|");
+
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "Er sagte „Hallo\"|");
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "Er sagte „Hallo|");
+
+        redo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "Er sagte „Hallo\"|");
+        redo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "Er sagte „Hallo“|");
+    }
+
+    #[test]
+    fn closer_alone_keeps_following_text_and_cursor_position() {
+        let (mut executor, block_id) = executor_with(SmartQuotes::De, "ä|ö", None);
+        type_text(&mut executor, "\"");
+        assert_eq!(text_state(&executor, block_id), "ä“|ö");
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "ä\"|ö");
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "ä|ö");
+    }
+
+    #[test]
+    fn wrapped_selection_undoes_to_straight_wrap_keeping_selection() {
+        // "b" selected, cursor at the end of the selection.
+        let (mut executor, block_id) = executor_with(SmartQuotes::De, "a b| c", Some(2));
+        type_text(&mut executor, "\"");
+        assert_eq!(
+            state(&executor, block_id),
+            ("a „b|“ c".to_string(), Some(2 + "„".len()))
+        );
+
+        undo(&mut executor);
+        assert_eq!(
+            state(&executor, block_id),
+            ("a \"b|\" c".to_string(), Some(3))
+        );
+        undo(&mut executor);
+        assert_eq!(state(&executor, block_id), ("a b| c".to_string(), Some(2)));
+
+        redo(&mut executor);
+        assert_eq!(
+            state(&executor, block_id),
+            ("a \"b|\" c".to_string(), Some(3))
+        );
+        redo(&mut executor);
+        assert_eq!(
+            state(&executor, block_id),
+            ("a „b|“ c".to_string(), Some(2 + "„".len()))
+        );
+    }
+
+    #[test]
+    fn wrapped_backward_selection_keeps_its_direction() {
+        // Cursor at the start of the selection, anchor at its end.
+        let (mut executor, block_id) = executor_with(SmartQuotes::En, "a |bc d", Some(4));
+        type_text(&mut executor, "\"");
+        assert_eq!(
+            state(&executor, block_id),
+            ("a “|bc” d".to_string(), Some(4 + "“".len()))
+        );
+        undo(&mut executor);
+        assert_eq!(
+            state(&executor, block_id),
+            ("a \"|bc\" d".to_string(), Some(5))
+        );
+        undo(&mut executor);
+        assert_eq!(state(&executor, block_id), ("a |bc d".to_string(), Some(4)));
+    }
+
+    #[test]
+    fn typing_after_quote_undoes_step_by_step() {
+        let (mut executor, block_id) = executor_with(SmartQuotes::De, "|", None);
+        type_text(&mut executor, "\"");
+        for ch in "Hallo".chars() {
+            type_text(&mut executor, &ch.to_string());
+        }
+        assert_eq!(text_state(&executor, block_id), "„Hallo|“");
+        assert_eq!(executor.undo_stack_len(), 3);
+
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "„|“");
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "\"|\"");
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "|");
+
+        redo(&mut executor);
+        redo(&mut executor);
+        redo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "„Hallo|“");
+    }
+
+    #[test]
+    fn text_before_and_after_quote_stays_separate_within_coalesce_window() {
+        let (mut executor, block_id) = executor_with(SmartQuotes::De, "|", None);
+        type_text(&mut executor, "H");
+        type_text(&mut executor, "i");
+        type_text(&mut executor, " ");
+        type_text(&mut executor, "\"");
+        type_text(&mut executor, "x");
+        type_text(&mut executor, "y");
+        assert_eq!(text_state(&executor, block_id), "Hi „xy|“");
+        assert_eq!(executor.undo_stack_len(), 4);
+
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "Hi „|“");
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "Hi \"|\"");
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "Hi |");
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "|");
+
+        for _ in 0..4 {
+            redo(&mut executor);
+        }
+        assert_eq!(text_state(&executor, block_id), "Hi „xy|“");
+    }
+
+    #[test]
+    fn typing_after_redone_replacement_does_not_merge_into_it() {
+        let (mut executor, block_id) = executor_with(SmartQuotes::De, "a |", None);
+        type_text(&mut executor, "\"");
+        undo(&mut executor);
+        undo(&mut executor);
+        redo(&mut executor);
+        redo(&mut executor);
+        type_text(&mut executor, "x");
+        assert_eq!(text_state(&executor, block_id), "a „x|“");
+
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "a „|“");
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "a \"|\"");
+    }
+
+    #[test]
+    fn skipping_over_closer_undoes_as_one_step() {
+        let (mut executor, block_id) = executor_with(SmartQuotes::De, "„a|“ b", None);
+        type_text(&mut executor, "\"");
+        assert_eq!(text_state(&executor, block_id), "„a“| b");
+        assert_eq!(executor.undo_stack_len(), 1);
+
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "„a|“ b");
+        redo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "„a“| b");
+    }
+
+    #[test]
+    fn skipping_over_straight_quote_undoes_as_one_step() {
+        let (mut executor, block_id) = executor_with(SmartQuotes::De, "\"a|\"", None);
+        type_text(&mut executor, "\"");
+        assert_eq!(text_state(&executor, block_id), "\"a\"|");
+        assert_eq!(executor.undo_stack_len(), 1);
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "\"a|\"");
+    }
+
+    #[test]
+    fn off_undoes_exactly_as_before() {
+        let (mut executor, block_id) = executor_with(SmartQuotes::Off, "a |", None);
+        type_text(&mut executor, "\"");
+        assert_eq!(text_state(&executor, block_id), "a \"|\"");
+        assert_eq!(executor.undo_stack_len(), 1);
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "a |");
+
+        // Typing coalesces with neighbouring inserts as for any other text.
+        let (mut executor, block_id) = executor_with(SmartQuotes::Off, "|", None);
+        type_text(&mut executor, "a");
+        type_text(&mut executor, "\"");
+        type_text(&mut executor, "b");
+        assert_eq!(executor.undo_stack_len(), 1);
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "|");
+    }
+
+    #[test]
+    fn excluded_context_undoes_exactly_as_before() {
+        let (mut executor, block_id) = executor_with(SmartQuotes::De, "`a|b`", None);
+        type_text(&mut executor, "\"");
+        assert_eq!(text_state(&executor, block_id), "`a\"|\"b`");
+        assert_eq!(executor.undo_stack_len(), 1);
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "`a|b`");
+        redo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "`a\"|\"b`");
+
+        // A selection wrapped in an excluded context stays one step.
+        let (mut executor, block_id) = executor_with(SmartQuotes::De, "`x y|`", Some(3));
+        type_text(&mut executor, "\"");
+        assert_eq!(executor.undo_stack_len(), 1);
+        undo(&mut executor);
+        assert_eq!(state(&executor, block_id), ("`x y|`".to_string(), Some(3)));
+    }
+
+    #[test]
+    fn other_blocks_are_not_affected() {
+        let (mut executor, block_id) = executor_with(SmartQuotes::De, "a |", None);
+        let other = executor.document.create_block_with_text("other „text“");
+        type_text(&mut executor, "\"");
+        undo(&mut executor);
+        undo(&mut executor);
+        redo(&mut executor);
+        redo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "a „|“");
+        assert_eq!(
+            executor.document.get_block(&other).unwrap().text_content(),
+            "other „text“"
+        );
+    }
+}
