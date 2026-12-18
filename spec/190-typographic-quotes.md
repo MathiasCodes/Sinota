@@ -1,6 +1,6 @@
 # Typographic Quotes
 
-Status: Initiative 190 in progress.
+Status: Delivered in version `0.190.0`.
 
 ## Depends on
 
@@ -102,8 +102,8 @@ closer, Backspace deletes both, as for `""` in §4.4.
 The replacement is an undo step of its own:
 
 1. The first undo after an input of §3.2 (2) or (3) or §3.3 replaces the
-   typographic characters with the straight result that §4.7 would have
-   produced with `"off"`: `„“` becomes `""`, a lone `“` becomes `"`, and
+   typographic characters it inserted with straight `"`, one for each:
+   `„“` becomes `""`, a lone `“` becomes `"`, and
    `„selection“` becomes `"selection"`. Cursor and selection keep their
    position relative to the text.
 2. The next undo removes the straight characters, as undo of that input does
