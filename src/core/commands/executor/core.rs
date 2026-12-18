@@ -8,7 +8,8 @@
 use crate::core::commands::structure::extract_markdown_table_selection_text;
 use crate::core::commands::table_editor::parse_table_segment;
 use crate::core::config::{
-    BacklinksSortOrder, DeleteStrategy, LinkSchemeTable, PersistenceConfig, TasksConfig,
+    BacklinksSortOrder, DeleteStrategy, LinkSchemeTable, PersistenceConfig, SmartQuotes,
+    TasksConfig,
 };
 use crate::core::cursor::Cursor;
 use crate::core::document::{BlockId, Document, Page, PageKey};
@@ -201,6 +202,8 @@ pub struct CommandExecutor {
     pub(in crate::core::commands) auto_indent_after_heading_enter: bool,
     /// Config flag: auto fold transitions in task status cycling.
     pub(in crate::core::commands) task_status_auto_fold: bool,
+    /// Config flag: typographic quotation marks for typed `"`.
+    pub(in crate::core::commands) smart_quotes: SmartQuotes,
 }
 
 impl CommandExecutor {
@@ -328,6 +331,7 @@ impl CommandExecutor {
             table_row_boundary_exit: None,
             auto_indent_after_heading_enter: true,
             task_status_auto_fold: true,
+            smart_quotes: SmartQuotes::Off,
         }
     }
 
@@ -571,6 +575,11 @@ impl CommandExecutor {
     /// Update task-status transition auto-fold behavior.
     pub fn set_task_status_auto_fold(&mut self, enabled: bool) {
         self.task_status_auto_fold = enabled;
+    }
+
+    /// Update the typographic quote style applied when typing `"`.
+    pub fn set_smart_quotes(&mut self, style: SmartQuotes) {
+        self.smart_quotes = style;
     }
 
     /// Enter the virtual Tasks Overview view.

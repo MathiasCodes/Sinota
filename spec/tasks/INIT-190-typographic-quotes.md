@@ -22,7 +22,7 @@ Open finds text regardless of the form of its quotation marks.
 
 | Task | Risk | Status | Commit |
 |---|---|---|---|
-| 190A Setting and quote typing | normal | open | — |
+| 190A Setting and quote typing | normal | done | — |
 | 190B Excluded syntax contexts | normal | open | — |
 | 190C Undo returns straight quotes | risky | open | — |
 | 190D Quote-insensitive Quick Open | normal | open | — |

@@ -157,6 +157,7 @@ pub(crate) fn initialize_startup_context(
     executor.set_max_loaded_days(config.editor.max_loaded_days);
     executor.set_auto_indent_after_heading_enter(config.editor.auto_indent_after_heading_enter);
     executor.set_task_status_auto_fold(config.editor.task_status_auto_fold);
+    executor.set_smart_quotes(config.editor.smart_quotes);
     executor.set_persistence_context(workspace_dir.clone(), config.persistence.clone());
     executor.set_tasks_config(config.tasks.clone());
     executor.set_link_schemes(config.visual.link_schemes.clone());

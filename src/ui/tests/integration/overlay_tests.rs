@@ -239,6 +239,21 @@ fn test_quick_open_create_new_page() {
 }
 
 #[test]
+fn test_quick_open_types_straight_quote_with_smart_quotes_enabled() {
+    use crate::core::config::SmartQuotes;
+
+    let (mut executor, _) = create_test_executor();
+    executor.set_smart_quotes(SmartQuotes::De);
+
+    let mut quick_open = QuickOpenState::new(20);
+    quick_open.open(&executor.document);
+    quick_open.insert_char('a', &executor.document);
+    quick_open.insert_char('"', &executor.document);
+
+    assert_eq!(quick_open.input(), "a\"");
+}
+
+#[test]
 fn test_quick_open_includes_journal_pages() {
     let (executor, _) = create_test_executor();
     let mut doc = executor.document;

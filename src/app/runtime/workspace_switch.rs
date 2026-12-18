@@ -170,6 +170,7 @@ pub(crate) fn process_pending_workspace_switch(
     new_executor.set_max_loaded_days(config.editor.max_loaded_days);
     new_executor.set_auto_indent_after_heading_enter(config.editor.auto_indent_after_heading_enter);
     new_executor.set_task_status_auto_fold(config.editor.task_status_auto_fold);
+    new_executor.set_smart_quotes(config.editor.smart_quotes);
     new_executor.set_persistence_context(new_workspace_dir.clone(), config.persistence.clone());
     new_executor.set_tasks_config(config.tasks.clone());
     new_executor.set_link_schemes(config.visual.link_schemes.clone());

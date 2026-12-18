@@ -342,6 +342,79 @@ fn test_insert_text_wraps_selection_for_auto_pair() {
 }
 
 #[test]
+fn test_insert_quote_wraps_selection_with_smart_quotes_and_keeps_selection() {
+    use crate::core::config::SmartQuotes;
+
+    for (style, expected_text, opener_len) in [
+        (SmartQuotes::De, "Hello „World“", '„'.len_utf8()),
+        (SmartQuotes::En, "Hello “World”", '“'.len_utf8()),
+    ] {
+        let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+        executor.set_smart_quotes(style);
+
+        let block_id = executor.cursor_block_id();
+        executor
+            .document
+            .get_block_mut(&block_id)
+            .unwrap()
+            .insert_text(0, "Hello World");
+
+        executor.editor_mode = EditorMode::Edit {
+            cursor: Cursor::new(block_id, 11),
+            char_selection: Some(CharSelection { anchor_offset: 6 }),
+        };
+
+        let result = executor.execute(Command::InsertText {
+            text: "\"".to_string(),
+        });
+        assert!(result.success);
+
+        let block = executor.document.get_block(&block_id).unwrap();
+        assert_eq!(block.text.to_string(), expected_text);
+
+        match &executor.editor_mode {
+            EditorMode::Edit {
+                cursor,
+                char_selection,
+            } => {
+                assert_eq!(cursor.byte_offset, 11 + opener_len);
+                let sel = char_selection.as_ref().expect("selection should remain");
+                assert_eq!(sel.anchor_offset, 6 + opener_len);
+            }
+            _ => panic!("Expected Edit mode"),
+        }
+    }
+}
+
+#[test]
+fn test_insert_quote_wraps_selection_with_straight_quotes_when_smart_quotes_off() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+
+    let block_id = executor.cursor_block_id();
+    executor
+        .document
+        .get_block_mut(&block_id)
+        .unwrap()
+        .insert_text(0, "Hello World");
+
+    executor.editor_mode = EditorMode::Edit {
+        cursor: Cursor::new(block_id, 11),
+        char_selection: Some(CharSelection { anchor_offset: 6 }),
+    };
+
+    assert!(
+        executor
+            .execute(Command::InsertText {
+                text: "\"".to_string(),
+            })
+            .success
+    );
+
+    let block = executor.document.get_block(&block_id).unwrap();
+    assert_eq!(block.text.to_string(), "Hello \"World\"");
+}
+
+#[test]
 fn test_delete_backward_deletes_selection() {
     let config = crate::core::config::AppConfig::default();
     let mut executor = CommandExecutor::new(

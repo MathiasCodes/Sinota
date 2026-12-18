@@ -1,5 +1,7 @@
 use super::*;
 use crate::core::commands::types::CharSelection;
+use crate::core::config::SmartQuotes;
+use crate::core::text::TextBuffer;
 
 // ===== InsertText and DeleteBackward Tests =====
 
@@ -224,6 +226,201 @@ fn test_delete_backward_removes_auto_paired_pair() {
 
     let block = executor.document.get_block(&block_id).unwrap();
     assert_eq!(block.text_content(), "");
+}
+
+// ===== Typographic quotes (spec 190A) =====
+
+/// Builds an executor with the block text from `marked` (`|` marks the
+/// cursor), applies `action` and returns the resulting text with `|` at the
+/// cursor.
+fn smart_quote_outcome(
+    style: SmartQuotes,
+    marked: &str,
+    action: impl FnOnce(&mut CommandExecutor),
+) -> String {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    executor.set_smart_quotes(style);
+    let block_id = cursor_block_id(&executor);
+    let offset = marked.find('|').expect("cursor marker");
+    let text = marked.replacen('|', "", 1);
+    executor.document.get_block_mut(&block_id).unwrap().text = TextBuffer::from_str(&text);
+    set_cursor(&mut executor, block_id, offset);
+
+    action(&mut executor);
+
+    let text = executor
+        .document
+        .get_block(&block_id)
+        .unwrap()
+        .text_content()
+        .to_string();
+    let cursor = cursor_byte_offset(&executor);
+    format!("{}|{}", &text[..cursor], &text[cursor..])
+}
+
+fn type_quote(executor: &mut CommandExecutor) {
+    assert!(
+        executor
+            .execute(Command::InsertText {
+                text: "\"".to_string()
+            })
+            .success
+    );
+}
+
+fn quote_after_typing(style: SmartQuotes, marked: &str) -> String {
+    smart_quote_outcome(style, marked, type_quote)
+}
+
+#[test]
+fn smart_quotes_de_follow_spec_examples() {
+    let cases = [
+        ("Er sagte |", "Er sagte „|“"),
+        ("Er sagte „Hallo|“", "Er sagte „Hallo“|"),
+        ("Er sagte „Hallo|", "Er sagte „Hallo“|"),
+        ("(|)", "(„|“)"),
+        ("\"Hallo|\"", "\"Hallo\"|"),
+    ];
+    for (before, after) in cases {
+        assert_eq!(quote_after_typing(SmartQuotes::De, before), after);
+    }
+}
+
+#[test]
+fn smart_quotes_en_follow_spec_examples() {
+    let cases = [
+        ("Er sagte |", "Er sagte “|”"),
+        ("Er sagte “Hallo|”", "Er sagte “Hallo”|"),
+        ("Er sagte “Hallo|", "Er sagte “Hallo”|"),
+        ("(|)", "(“|”)"),
+        ("\"Hallo|\"", "\"Hallo\"|"),
+    ];
+    for (before, after) in cases {
+        assert_eq!(quote_after_typing(SmartQuotes::En, before), after);
+    }
+}
+
+#[test]
+fn smart_quotes_pair_at_every_opening_position() {
+    let cases = [
+        ("|", "„|“"),
+        ("|text", "„|“text"),
+        ("a\n|b", "a\n„|“b"),
+        ("a |", "a „|“"),
+        ("a\t|", "a\t„|“"),
+        ("(|", "(„|“"),
+        ("[|", "[„|“"),
+        ("{|", "{„|“"),
+        ("„|", "„„|“"),
+    ];
+    for (before, after) in cases {
+        assert_eq!(quote_after_typing(SmartQuotes::De, before), after);
+    }
+}
+
+#[test]
+fn smart_quotes_closer_alone_after_non_opening_character() {
+    let cases = [
+        ("Hallo|", "Hallo“|"),
+        ("a)|", "a)“|"),
+        ("„Hallo“|", "„Hallo““|"),
+    ];
+    for (before, after) in cases {
+        assert_eq!(quote_after_typing(SmartQuotes::De, before), after);
+    }
+    assert_eq!(quote_after_typing(SmartQuotes::En, "Hallo|"), "Hallo”|");
+}
+
+#[test]
+fn smart_quotes_skip_over_closer_before_other_text() {
+    assert_eq!(quote_after_typing(SmartQuotes::De, "„a|“ b"), "„a“| b");
+    assert_eq!(quote_after_typing(SmartQuotes::En, "“a|” b"), "“a”| b");
+}
+
+#[test]
+fn smart_quotes_other_style_closer_does_not_skip() {
+    // `“` is the German closer but the English opener.
+    assert_eq!(quote_after_typing(SmartQuotes::En, "a|“"), "a”|“");
+}
+
+#[test]
+fn smart_quotes_typed_quote_records_typed_text_and_skip_is_not_replacement() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    executor.set_smart_quotes(SmartQuotes::De);
+    let block_id = cursor_block_id(&executor);
+
+    type_quote(&mut executor);
+    assert_eq!(
+        executor.last_undo_command(),
+        Some(&Command::InsertText {
+            text: "\"".to_string()
+        })
+    );
+    assert_eq!(
+        executor
+            .document
+            .get_block(&block_id)
+            .unwrap()
+            .text_content(),
+        "„“"
+    );
+
+    type_quote(&mut executor);
+    assert_eq!(
+        executor
+            .document
+            .get_block(&block_id)
+            .unwrap()
+            .text_content(),
+        "„“"
+    );
+    assert_eq!(cursor_byte_offset(&executor), "„“".len());
+}
+
+#[test]
+fn smart_quotes_backspace_deletes_adjacent_pair() {
+    let backspace = |executor: &mut CommandExecutor| {
+        assert!(executor.execute(Command::DeleteBackward).success);
+    };
+    assert_eq!(
+        smart_quote_outcome(SmartQuotes::De, "a „|“ b", backspace),
+        "a | b"
+    );
+    assert_eq!(
+        smart_quote_outcome(SmartQuotes::En, "a “|” b", backspace),
+        "a | b"
+    );
+    // Straight pair still deletes as a pair.
+    assert_eq!(
+        smart_quote_outcome(SmartQuotes::De, "a \"|\" b", backspace),
+        "a | b"
+    );
+    // Only the active style's pair counts.
+    assert_eq!(
+        smart_quote_outcome(SmartQuotes::En, "a „|“ b", backspace),
+        "a |“ b"
+    );
+    // Not adjacent: deletes one character.
+    assert_eq!(
+        smart_quote_outcome(SmartQuotes::De, "„x|“", backspace),
+        "„|“"
+    );
+}
+
+#[test]
+fn smart_quotes_off_keeps_straight_quote_behaviour() {
+    let backspace = |executor: &mut CommandExecutor| {
+        assert!(executor.execute(Command::DeleteBackward).success);
+    };
+    // Backspace between `„` and `“` deletes one character only.
+    assert_eq!(
+        smart_quote_outcome(SmartQuotes::Off, "a „|“ b", backspace),
+        "a |“ b"
+    );
+    // `"` before `“` inserts a pair instead of skipping.
+    assert_eq!(quote_after_typing(SmartQuotes::Off, "a |“"), "a \"|\"“");
+    assert_eq!(quote_after_typing(SmartQuotes::Off, "a |"), "a \"|\"");
+    assert_eq!(quote_after_typing(SmartQuotes::Off, "\"a|\""), "\"a\"|");
 }
 
 #[test]

@@ -33,6 +33,12 @@ impl CommandExecutor {
             self.editor_mode.clear_char_selection();
         }
 
+        if text == "\""
+            && let Some((opener, closer)) = self.smart_quotes.pair()
+        {
+            return self.execute_smart_quote_insert(opener, closer, text);
+        }
+
         if self.editor_mode.has_char_selection()
             && let Some((opener, closer)) = selection_wrap
         {
@@ -155,6 +161,13 @@ impl CommandExecutor {
             return CommandResult::success(invalidations);
         }
 
+        self.insert_text_at_cursor(&text, text.clone())
+    }
+
+    /// Insert `inserted` at the cursor and record the transaction for the
+    /// typed `recorded` text (which may differ, e.g. a typographic quote
+    /// inserted for a typed `"`).
+    fn insert_text_at_cursor(&mut self, inserted: &str, recorded: String) -> CommandResult {
         let cursor = match self.editor_mode.cursor() {
             Some(c) => c,
             None => return CommandResult::failure(),
@@ -174,34 +187,109 @@ impl CommandExecutor {
 
             // For property blocks, the cursor byte_offset is already in the value text,
             // not in the display text. No adjustment needed.
-            block.insert_text(byte_offset, &text);
+            block.insert_text(byte_offset, inserted);
             self.wrap_cache.invalidate_block(block_id);
         }
 
         // Advance cursor by the length of inserted text
         let cursor_offset = {
             let cursor = self.editor_mode.cursor_mut().unwrap();
-            cursor.byte_offset += text.len();
+            cursor.byte_offset += inserted.len();
             cursor.clear_preferred_visual_x();
             cursor.byte_offset
         };
         self.arm_property_autocomplete_at_line_end(block_id, cursor_offset);
-        if text == "#" {
+        if inserted == "#" {
             self.arm_tag_autocomplete_for_hash(block_id, cursor_offset);
         }
         self.arm_content_block_key_autocomplete(
             block_id,
             cursor_offset,
-            &text,
+            inserted,
             generation_before_insert,
         );
-        self.record_transaction_with_delta(Command::InsertText { text }, delta, before_mode);
+        self.record_transaction_with_delta(
+            Command::InsertText { text: recorded },
+            delta,
+            before_mode,
+        );
 
         // Invalidate the block
         let mut invalidations = InvalidationSet::new();
         invalidations.add_block(block_id);
 
         CommandResult::success(invalidations)
+    }
+
+    /// Typing `"` with `editor.smart_quotes` active (`spec/190` §3).
+    fn execute_smart_quote_insert(
+        &mut self,
+        opener: char,
+        closer: char,
+        text: String,
+    ) -> CommandResult {
+        let cursor = match self.editor_mode.cursor() {
+            Some(c) => c,
+            None => return CommandResult::failure(),
+        };
+        let (block_id, byte_offset) = (cursor.block_id, cursor.byte_offset);
+
+        // §3.3: wrap a character selection and keep it.
+        if self.editor_mode.has_char_selection() {
+            let before_mode = self.editor_mode.clone();
+            let delta = self.capture_text_edit_delta(block_id, byte_offset);
+
+            if !self.wrap_active_selection_without_recording(opener, closer) {
+                return CommandResult::failure();
+            }
+
+            self.record_transaction_with_delta(Command::InsertText { text }, delta, before_mode);
+
+            let mut invalidations = InvalidationSet::new();
+            invalidations.add_block(block_id);
+            return CommandResult::success(invalidations);
+        }
+
+        let (next_char, prev_char) = {
+            let block = match self.document.get_block(&block_id) {
+                Some(b) => b,
+                None => return CommandResult::failure(),
+            };
+            let content = block.text_content();
+            let byte_offset = byte_offset.min(content.len());
+            if !content.is_char_boundary(byte_offset) {
+                return CommandResult::failure();
+            }
+            (
+                content[byte_offset..].chars().next(),
+                content[..byte_offset].chars().next_back(),
+            )
+        };
+
+        // §3.2 (1): skip over the closer or a straight quote.
+        if let Some(next) = next_char
+            && (next == closer || next == '"')
+        {
+            let before_mode = self.editor_mode.clone();
+            let delta = self.capture_text_edit_delta(block_id, byte_offset);
+
+            let cursor = self.editor_mode.cursor_mut().unwrap();
+            cursor.byte_offset = byte_offset + next.len_utf8();
+            cursor.clear_preferred_visual_x();
+            self.record_transaction_with_delta(Command::InsertText { text }, delta, before_mode);
+
+            let mut invalidations = InvalidationSet::new();
+            invalidations.add_block(block_id);
+            return CommandResult::success(invalidations);
+        }
+
+        // §3.2 (2): opening position inserts opener and closer.
+        if is_quote_opening_position(prev_char, opener) {
+            return self.execute_auto_pair_insert(opener, closer, text);
+        }
+
+        // §3.2 (3): otherwise insert the closer only.
+        self.insert_text_at_cursor(&closer.to_string(), text)
     }
 
     fn active_selection_range(&self) -> Option<(crate::core::document::BlockId, usize, usize)> {
@@ -889,11 +977,12 @@ impl CommandExecutor {
             }
         };
 
+        let smart_quotes = self.smart_quotes.pair();
         let auto_pair_delete = self.document.get_block(&block_id).and_then(|block| {
             let next_offset = block.text.grapheme_step_right(byte_offset)?;
             let text = block.text_content();
             let opener = text.get(prev_offset..byte_offset)?.chars().next()?;
-            let closer = auto_pair_matching_closer(opener)?;
+            let closer = auto_pair_matching_closer(opener, smart_quotes)?;
             let next_char = text.get(byte_offset..next_offset)?.chars().next()?;
             if next_char == closer {
                 Some(next_offset)
@@ -1435,7 +1524,24 @@ fn auto_pair_closer_char(text: &str) -> Option<char> {
     }
 }
 
-fn auto_pair_matching_closer(opener: char) -> Option<char> {
+/// `spec/190-typographic-quotes.md` §3.1: whether the character before the
+/// cursor (`None` at a block or logical line start) makes it an opening
+/// position.
+fn is_quote_opening_position(prev_char: Option<char>, opener: char) -> bool {
+    match prev_char {
+        None => true,
+        Some(c) => c.is_whitespace() || matches!(c, '(' | '[' | '{') || c == opener,
+    }
+}
+
+/// Matching closer for Backspace pair deletion. `smart_quotes` is the active
+/// style's `(opener, closer)`, if any (`spec/190-typographic-quotes.md` §3.4).
+fn auto_pair_matching_closer(opener: char, smart_quotes: Option<(char, char)>) -> Option<char> {
+    if let Some((smart_opener, smart_closer)) = smart_quotes
+        && opener == smart_opener
+    {
+        return Some(smart_closer);
+    }
     match opener {
         '(' => Some(')'),
         '[' => Some(']'),

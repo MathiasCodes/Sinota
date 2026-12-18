@@ -357,6 +357,32 @@ pub struct EditorConfig {
     pub auto_indent_after_heading_enter: bool,
     /// Auto-collapse/expand on task status transitions (`DOING->DONE`, `DONE->none`)
     pub task_status_auto_fold: bool,
+    /// Typographic quotation marks produced when typing `"` (`off`, `de`, `en`)
+    pub smart_quotes: SmartQuotes,
+}
+
+/// Style of typographic quotation marks (`spec/190-typographic-quotes.md` §2).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SmartQuotes {
+    /// Typing `"` inserts the straight character (auto-pairing only).
+    #[default]
+    Off,
+    /// German style: `„` opens, `“` closes.
+    De,
+    /// English style: `“` opens, `”` closes.
+    En,
+}
+
+impl SmartQuotes {
+    /// Opening and closing characters of the style, or `None` for `Off`.
+    pub fn pair(self) -> Option<(char, char)> {
+        match self {
+            Self::Off => None,
+            Self::De => Some(('\u{201E}', '\u{201C}')),
+            Self::En => Some(('\u{201C}', '\u{201D}')),
+        }
+    }
 }
 
 impl Default for EditorConfig {
@@ -370,6 +396,7 @@ impl Default for EditorConfig {
             max_loaded_days: 30,
             auto_indent_after_heading_enter: true,
             task_status_auto_fold: true,
+            smart_quotes: SmartQuotes::Off,
         }
     }
 }

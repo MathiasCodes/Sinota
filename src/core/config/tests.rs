@@ -31,6 +31,7 @@ fn test_default_config() {
     assert_eq!(config.editor.quick_open_max_results, 20);
     assert!(config.editor.auto_indent_after_heading_enter);
     assert!(config.editor.task_status_auto_fold);
+    assert_eq!(config.editor.smart_quotes, SmartQuotes::Off);
     assert!(config.visual.table.enabled);
     assert_eq!(config.visual.overlays.border_style, BorderStyle::Rounded);
     assert_eq!(config.visual.overlays.border_color, None);
@@ -1696,6 +1697,42 @@ journal_directory = "logs"
     );
     assert!(config.tasks.enabled);
     assert_eq!(config.tasks.page_title, "Tasks");
+}
+
+#[test]
+fn test_smart_quotes_accepts_supported_values() {
+    for (value, expected) in [
+        ("off", SmartQuotes::Off),
+        ("de", SmartQuotes::De),
+        ("en", SmartQuotes::En),
+    ] {
+        let toml_content = format!("[editor]\nsmart_quotes = \"{value}\"\n");
+        let config: AppConfig = toml::from_str(&toml_content).unwrap();
+        assert_eq!(config.editor.smart_quotes, expected);
+    }
+
+    let config: AppConfig = toml::from_str("[editor]\n").unwrap();
+    assert_eq!(config.editor.smart_quotes, SmartQuotes::Off);
+}
+
+#[test]
+fn test_smart_quotes_pairs_match_styles() {
+    assert_eq!(SmartQuotes::Off.pair(), None);
+    assert_eq!(SmartQuotes::De.pair(), Some(('„', '“')));
+    assert_eq!(SmartQuotes::En.pair(), Some(('“', '”')));
+}
+
+#[test]
+fn test_smart_quotes_unsupported_value_is_parse_error() {
+    let toml_content = "[editor]\nsmart_quotes = \"fr\"\n";
+    assert!(toml::from_str::<AppConfig>(toml_content).is_err());
+
+    let mut temp_file = NamedTempFile::new().unwrap();
+    temp_file.write_all(toml_content.as_bytes()).unwrap();
+    temp_file.flush().unwrap();
+
+    let config = AppConfig::load_from_path(temp_file.path());
+    assert_eq!(config.editor.smart_quotes, SmartQuotes::Off);
 }
 
 #[test]

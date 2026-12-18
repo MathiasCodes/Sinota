@@ -5,13 +5,13 @@ Version: `0.190.0-initiative`
 ## Current
 
 Initiative 190 (typographic quotes, `spec/tasks/INIT-190-typographic-quotes.md`)
-started 2026-12-17: specs and tasks 190A–190E are written; no task is
-implemented yet. Development runs in the public `Sinota` repository;
+started 2026-12-17 on branch `feature/init-190-typographic-quotes`: 190A is
+done; 190B–190E are open. Development runs in the public `Sinota` repository;
 `Sinota-Dev` remains a frozen private archive.
 
 ## Next
 
-Assign 190A to `dev-coder`.
+Assign 190B to `dev-coder`.
 
 Later: follow-up initiative for single quotes and the apostrophe; first public
 pre-release via the release workflow (user decision); check the 30-minute CI

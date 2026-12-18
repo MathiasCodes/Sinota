@@ -34,6 +34,39 @@ fn paste_from_clipboard_inserts_text() {
 
     clear_test_backend();
 }
+
+#[test]
+fn paste_from_clipboard_keeps_straight_quotes_with_smart_quotes() {
+    for style in [
+        crate::core::config::SmartQuotes::De,
+        crate::core::config::SmartQuotes::En,
+    ] {
+        let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+        executor.set_smart_quotes(style);
+        let block_id = cursor_block_id(&executor);
+        executor.document.get_block_mut(&block_id).unwrap().text = TextBuffer::from_str("a ");
+        set_cursor(&mut executor, block_id, 2);
+
+        let state = Rc::new(RefCell::new(ClipboardState {
+            text: Some("He said \"hi\" and \"\"".to_string()),
+            ..Default::default()
+        }));
+        set_test_backend(Box::new(TestClipboard { state }));
+
+        assert!(executor.execute(Command::PasteFromClipboard).success);
+        assert_eq!(
+            executor
+                .document
+                .get_block(&block_id)
+                .unwrap()
+                .text_content(),
+            "a He said \"hi\" and \"\""
+        );
+
+        clear_test_backend();
+    }
+}
+
 fn paste_from_clipboard_extracts_links_from_html() {
     let config = crate::core::config::AppConfig::default();
     let mut executor = CommandExecutor::new(
