@@ -1,4 +1,6 @@
 use super::*;
+
+#[test]
 fn paste_from_clipboard_inserts_text() {
     let config = crate::core::config::AppConfig::default();
     let mut executor = CommandExecutor::new(
@@ -67,6 +69,7 @@ fn paste_from_clipboard_keeps_straight_quotes_with_smart_quotes() {
     }
 }
 
+#[test]
 fn paste_from_clipboard_extracts_links_from_html() {
     let config = crate::core::config::AppConfig::default();
     let mut executor = CommandExecutor::new(
