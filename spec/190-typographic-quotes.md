@@ -125,7 +125,7 @@ is:
 | Inline code | Between the opening and closing backtick of an inline code span (`spec/60` §4.2), including between two adjacent backticks |
 | Code block | On a logical line after an opening fence line (```` ``` ````) of the same block, up to and including the closing fence line, or to the block end if it is unclosed (`spec/60` §3.4); this includes Mermaid blocks |
 | Macros and queries | In a block whose text starts with `{{`, or after `{{` and before the next `}}` on the same logical line, or after an unclosed `{{` on that line (`spec/60` §3.6, §4.4.2a) |
-| Property line | On a logical line that, after optional leading whitespace, starts with a non-empty run of non-whitespace characters followed by `::` (`spec/95` §3.1, §5.3) |
+| Property line | On a logical line whose trimmed content is a property line as defined in `spec/95` §3.1: a key of characters that are neither whitespace nor `:`, then `::`, then a space or the line end (`std::vec::Vec is …` is not one) |
 | Page link | After `[[` and before the next `]]` on the same logical line, or after an unclosed `[[` on that line |
 | Markdown link destination | After the `](` of a Markdown link or image and before its closing `)`, including an optional title (`spec/60` §4.4.3, §4.4.4) |
 

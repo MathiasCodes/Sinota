@@ -33,8 +33,11 @@ impl CommandExecutor {
             self.editor_mode.clear_char_selection();
         }
 
+        // Excluded contexts (`spec/190` §5) fall through to the straight
+        // `"` behaviour of `spec/20-editor-interaction.md` §4.7 below.
         if text == "\""
             && let Some((opener, closer)) = self.smart_quotes.pair()
+            && !self.cursor_in_quote_excluded_context()
         {
             return self.execute_smart_quote_insert(opener, closer, text);
         }

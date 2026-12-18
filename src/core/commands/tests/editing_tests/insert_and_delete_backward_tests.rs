@@ -423,6 +423,262 @@ fn smart_quotes_off_keeps_straight_quote_behaviour() {
     assert_eq!(quote_after_typing(SmartQuotes::Off, "\"a|\""), "\"a\"|");
 }
 
+// ===== Typographic quotes: excluded contexts (spec 190B) =====
+
+/// In an excluded context, `"` yields the straight `spec/20` §4.7 result for
+/// every style, including `"off"`.
+fn assert_quote_stays_straight(marked: &str, expected: &str) {
+    for style in [SmartQuotes::Off, SmartQuotes::De, SmartQuotes::En] {
+        assert_eq!(
+            quote_after_typing(style, marked),
+            expected,
+            "style {style:?}, before {marked:?}"
+        );
+    }
+}
+
+fn assert_quote_stays_straight_all(cases: &[(&str, &str)]) {
+    for (marked, expected) in cases {
+        assert_quote_stays_straight(marked, expected);
+    }
+}
+
+#[test]
+fn smart_quotes_stay_straight_in_inline_code() {
+    assert_quote_stays_straight_all(&[
+        ("`a|b`", "`a\"|\"b`"),
+        // Between two adjacent backticks, as after typing a backtick pair.
+        ("`|`", "`\"|\"`"),
+        // Skip over a straight quote, as in §4.7.
+        ("`a|\"`", "`a\"|`"),
+        ("text `code |` text", "text `code \"|\"` text"),
+    ]);
+}
+
+#[test]
+fn smart_quotes_replace_again_around_inline_code() {
+    let cases = [
+        ("`a`|", "`a`“|"),
+        ("x |`a`", "x „|“`a`"),
+        ("`a` |", "`a` „|“"),
+        // An unclosed backtick opens no span.
+        ("`a|", "`a“|"),
+    ];
+    for (before, after) in cases {
+        assert_eq!(quote_after_typing(SmartQuotes::De, before), after);
+    }
+}
+
+#[test]
+fn smart_quotes_stay_straight_in_code_blocks() {
+    assert_quote_stays_straight_all(&[
+        ("```\nx|\n```", "```\nx\"|\"\n```"),
+        ("```rust\n|\n```", "```rust\n\"|\"\n```"),
+        ("Text\n```\nx|\n```\nafter", "Text\n```\nx\"|\"\n```\nafter"),
+        // Up to and including the closing fence line.
+        ("```\nx\n```|", "```\nx\n```\"|\""),
+        ("```\nx\n|```", "```\nx\n\"|\"```"),
+        // Unclosed fence runs to the block end.
+        ("```\nx|", "```\nx\"|\""),
+        ("```rust\n|", "```rust\n\"|\""),
+        ("```\nx\ny\n|\nz", "```\nx\ny\n\"|\"\nz"),
+        // Mermaid blocks are fenced blocks.
+        ("```mermaid\nA --> B|", "```mermaid\nA --> B\"|\""),
+        ("  ```\n  x|", "  ```\n  x\"|\""),
+        // A second snippet in the same block.
+        (
+            "```\na\n```\ntext\n```\nb|",
+            "```\na\n```\ntext\n```\nb\"|\"",
+        ),
+    ]);
+}
+
+#[test]
+fn smart_quotes_replace_again_around_code_blocks() {
+    let cases = [
+        // The opening fence line itself is not excluded.
+        ("```rust|", "```rust“|"),
+        ("Text |\n```\nx\n```", "Text „|“\n```\nx\n```"),
+        ("```\nx\n```\n|", "```\nx\n```\n„|“"),
+        ("```\nx\n```\nafter |", "```\nx\n```\nafter „|“"),
+    ];
+    for (before, after) in cases {
+        assert_eq!(quote_after_typing(SmartQuotes::De, before), after);
+    }
+}
+
+#[test]
+fn smart_quotes_stay_straight_in_macros_and_queries() {
+    assert_quote_stays_straight_all(&[
+        // A block whose text starts with `{{` is excluded as a whole.
+        ("{{video |}}", "{{video \"|\"}}"),
+        (
+            "{{query\nFROM pages\nWHERE a HAS |\n}}",
+            "{{query\nFROM pages\nWHERE a HAS \"|\"\n}}",
+        ),
+        ("{{query\nWHERE a = |", "{{query\nWHERE a = \"|\""),
+        ("{{a}} b |", "{{a}} b \"|\""),
+        ("|{{a}}", "\"|\"{{a}}"),
+        // Inside `{{ }}` or after an unclosed `{{` on the logical line.
+        ("a {{b |}} c", "a {{b \"|\"}} c"),
+        ("a {{|}}", "a {{\"|\"}}"),
+        ("a {{b|}}", "a {{b\"|\"}}"),
+        ("a {{b |", "a {{b \"|\""),
+        ("x\na {{b |\ny", "x\na {{b \"|\"\ny"),
+    ]);
+}
+
+#[test]
+fn smart_quotes_replace_again_around_macros() {
+    let cases = [
+        ("a {{b}} |", "a {{b}} „|“"),
+        ("a {{b}}|", "a {{b}}“|"),
+        // Before `{{`.
+        ("a |{{b}}", "a „|“{{b}}"),
+        // An unclosed `{{` does not reach the next logical line.
+        ("a {{b\nc |", "a {{b\nc „|“"),
+    ];
+    for (before, after) in cases {
+        assert_eq!(quote_after_typing(SmartQuotes::De, before), after);
+    }
+}
+
+#[test]
+fn smart_quotes_stay_straight_on_property_lines() {
+    assert_quote_stays_straight_all(&[
+        ("key:: |", "key:: \"|\""),
+        ("key::|", "key::\"|\""),
+        ("text\nkey:: v|", "text\nkey:: v\"|\""),
+        ("text\n  key:: v|\nmore", "text\n  key:: v\"|\"\nmore"),
+        ("ke|y:: v", "ke\"|\"y:: v"),
+        ("a\nid:: |\nb", "a\nid:: \"|\"\nb"),
+    ]);
+}
+
+#[test]
+fn smart_quotes_replace_again_outside_property_lines() {
+    let cases = [
+        ("key:: v\n|", "key:: v\n„|“"),
+        ("key:: v\nafter |", "key:: v\nafter „|“"),
+        // The key is a run of non-whitespace characters.
+        ("a key:: |", "a key:: „|“"),
+        ("key :: |", "key :: „|“"),
+        ("::x |", "::x „|“"),
+        // `::` must be followed by a space or the line end (`spec/95` §3.1).
+        ("std::vec::Vec is |", "std::vec::Vec is „|“"),
+        ("key::|x", "key::“|x"),
+    ];
+    for (before, after) in cases {
+        assert_eq!(quote_after_typing(SmartQuotes::De, before), after);
+    }
+}
+
+#[test]
+fn smart_quotes_stay_straight_in_page_links() {
+    assert_quote_stays_straight_all(&[
+        ("[[a|]]", "[[a\"|\"]]"),
+        ("[[|]]", "[[\"|\"]]"),
+        ("see [[Page |]] now", "see [[Page \"|\"]] now"),
+        // Unclosed `[[` on the logical line.
+        ("[[a|", "[[a\"|\""),
+        ("x\nsee [[a |\ny", "x\nsee [[a \"|\"\ny"),
+    ]);
+}
+
+#[test]
+fn smart_quotes_replace_again_around_page_links() {
+    let cases = [
+        ("[[a]] |", "[[a]] „|“"),
+        ("[[a]]|", "[[a]]“|"),
+        ("see |[[a]]", "see „|“[[a]]"),
+        // An unclosed `[[` does not reach the next logical line.
+        ("see [[a\nb |", "see [[a\nb „|“"),
+    ];
+    for (before, after) in cases {
+        assert_eq!(quote_after_typing(SmartQuotes::De, before), after);
+    }
+}
+
+#[test]
+fn smart_quotes_stay_straight_in_markdown_link_destinations() {
+    assert_quote_stays_straight_all(&[
+        ("[a](http://x|)", "[a](http://x\"|\")"),
+        ("[a](|)", "[a](\"|\")"),
+        // Optional title: opening and closing quote stay straight.
+        ("[a](http://x |)", "[a](http://x \"|\")"),
+        ("[a](http://x \"t|\")", "[a](http://x \"t\"|)"),
+        // Angle-bracket destination.
+        ("[a](<http://x y|>)", "[a](<http://x y\"|\">)"),
+        // Image.
+        ("![alt](p.png|)", "![alt](p.png\"|\")"),
+        // Page link and block reference destinations.
+        ("[a]([[P|]])", "[a]([[P\"|\"]])"),
+        ("[a](((id|)))", "[a](((id\"|\")))"),
+        // Nested brackets in the label and parentheses in the destination.
+        ("[a [b] c](http://x/(1)|)", "[a [b] c](http://x/(1)\"|\")"),
+        ("see [a](x|) and [b](y)", "see [a](x\"|\") and [b](y)"),
+    ]);
+}
+
+#[test]
+fn smart_quotes_replace_again_around_markdown_links() {
+    let cases = [
+        // The label `[…]` is not excluded.
+        ("[a|](x)", "[a“|](x)"),
+        ("[|a](x)", "[„|“a](x)"),
+        ("[a |](x)", "[a „|“](x)"),
+        ("[a](x)|", "[a](x)“|"),
+        ("[a](x) |", "[a](x) „|“"),
+        ("![alt](p.png) |", "![alt](p.png) „|“"),
+        // `](` without an opening `[` or without a closing `)` is no link.
+        ("a](x |)", "a](x „|“)"),
+        ("[a](x |", "[a](x „|“"),
+        ("[a](<x y |)", "[a](<x y „|“)"),
+    ];
+    for (before, after) in cases {
+        assert_eq!(quote_after_typing(SmartQuotes::De, before), after);
+    }
+}
+
+#[test]
+fn smart_quotes_apply_in_headings_quote_blocks_and_tasks() {
+    let cases = [
+        ("# Title |", "# Title „|“"),
+        ("## Title „a|“", "## Title „a“|"),
+        ("> quote |", "> quote „|“"),
+        ("> quote\n> more |", "> quote\n> more „|“"),
+        ("TODO write |", "TODO write „|“"),
+        ("DONE write|", "DONE write“|"),
+    ];
+    for (before, after) in cases {
+        assert_eq!(quote_after_typing(SmartQuotes::De, before), after);
+    }
+}
+
+#[test]
+fn smart_quotes_wrap_selection_straight_in_excluded_context() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    executor.set_smart_quotes(SmartQuotes::De);
+    let block_id = cursor_block_id(&executor);
+    executor.document.get_block_mut(&block_id).unwrap().text = TextBuffer::from_str("`abc`");
+    set_cursor(&mut executor, block_id, 4);
+    if let EditorMode::Edit { char_selection, .. } = &mut executor.editor_mode {
+        *char_selection = Some(CharSelection { anchor_offset: 1 });
+    }
+
+    type_quote(&mut executor);
+
+    assert_eq!(
+        executor
+            .document
+            .get_block(&block_id)
+            .unwrap()
+            .text_content(),
+        "`\"abc\"`"
+    );
+    assert_eq!(cursor_byte_offset(&executor), 5);
+}
+
 #[test]
 fn test_insert_page_link_reuses_existing_closing_brackets() {
     let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);

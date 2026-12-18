@@ -1,6 +1,6 @@
 # Initiative 190 — Typographic Quotes
 
-Version: `0.190.0-initiative` · Started: 2026-12-17 · Start commit: c16520a
+Version: `0.190.0-initiative` · Started: 2026-12-17 · Start commit: dd4d28a
 
 ## Goal
 
@@ -22,8 +22,8 @@ Open finds text regardless of the form of its quotation marks.
 
 | Task | Risk | Status | Commit |
 |---|---|---|---|
-| 190A Setting and quote typing | normal | done | — |
-| 190B Excluded syntax contexts | normal | open | — |
+| 190A Setting and quote typing | normal | done | 5177c08 |
+| 190B Excluded syntax contexts | normal | done | — |
 | 190C Undo returns straight quotes | risky | open | — |
 | 190D Quote-insensitive Quick Open | normal | open | — |
 | 190E Highlight closing punctuation | normal | open | — |

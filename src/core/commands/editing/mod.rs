@@ -1,3 +1,4 @@
+mod quote_context;
 pub(super) mod task_properties;
 mod task_status;
 pub(super) mod task_tracking;
