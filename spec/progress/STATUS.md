@@ -5,13 +5,12 @@ Version: `0.190.0`
 ## Current
 
 Initiative 190 (typographic quotes, `spec/190-typographic-quotes.md`) is
-complete on branch `feature/init-190-typographic-quotes`; not yet merged into
-`main`. Development runs in the public `Sinota` repository; `Sinota-Dev`
-remains a frozen private archive.
+complete and merged into `main`. Development runs in the public `Sinota`
+repository; `Sinota-Dev` remains a frozen private archive.
 
 ## Next
 
-Merge `feature/init-190-typographic-quotes` into `main` (user decision).
+No initiative in progress; choose the next one with the user.
 
 Later: follow-up initiative for single quotes and the apostrophe (`‚‘`/`‘’`,
 `’`, auto-pairing for `'`); decide smart quotes in table editor cells; quote
