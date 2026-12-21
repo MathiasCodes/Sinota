@@ -82,6 +82,7 @@ reload.
 - `--log-level <level>` — Set log level (error|warn|info|debug|trace), default: `warn`
 - `--no-reload` — Disable automatic file reload
 - `--help`, `-h` — Show help message and exit
+- `--version`, `-V` — Print `sinota <version>` and exit
 
 **Examples:**
 ```bash
@@ -92,14 +93,16 @@ sinota --log-level info --no-reload
 **Behavior:**
 - Unknown arguments: Print error message to stderr and exit with code 1
 - `--help`: Print help message to stdout and exit with code 0
+- `--version`: Print `sinota <version>` (the package version) to stdout and
+  exit with code 0; the release workflow checks this line against the tag
 - Log level is case-insensitive
 - Missing value for `--log-level`: Print error and exit with code 1
 - Interactive mode requires stdout to be a terminal. If stdout is redirected
   or piped (for example `sinota > file`), Sinota prints a short English error
   to stderr and exits with code 1, before reading configuration, touching the
   workspace or log, printing startup progress, or changing the terminal state
-  (no raw mode, alternate screen or escape sequences are written). `--help`
-  and `--key-debug` are unaffected. Without this check the TUI would draw into
+  (no raw mode, alternate screen or escape sequences are written). `--help`,
+  `--version` and `--key-debug` are unaffected. Without this check the TUI would draw into
   the redirect target while still reading keys, and `Ctrl+C` is not an
   interrupt in raw mode.
 

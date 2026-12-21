@@ -2,11 +2,11 @@
 
 ## 1. Goals And Non-Goals
 
-Define predictable pre-release version transitions, keep package/version displays synchronized, and provide manually started versioned releases. This does not specify automatic release publication on pushes, changelog format, or general branching/tagging.
+Define predictable version transitions, keep package/version displays synchronized, and provide versioned releases started by a version tag. This does not specify automatic release publication on branch pushes, changelog format, or general branching.
 
 ## 2. Version Model
 
-Sinota remains pre-release until explicitly declaring `1.0.0`; major remains `0`. Delivered initiative `N` uses `0.N.0`. An active numbered initiative uses `0.N.0-initiative`; Git commits identify intermediate states. `Cargo.toml` is the application-version source.
+Versions have the form `MAJOR.N.PATCH`. `N` is always the number of the delivered initiative: delivered initiative `N` uses `MAJOR.N.0`, and an active numbered initiative uses `MAJOR.N.0-initiative`; Git commits identify intermediate states. `N` is not reset when MAJOR increases (for example `1.205.3` is followed by `2.206.0`). This deliberately deviates from Semantic Versioning, which resets MINOR on a MAJOR increase; ordering stays correct because `N` only grows. MAJOR remains `0` until explicitly declaring `1.0.0`. `Cargo.toml` is the application-version source.
 
 ## 3. Kinds of Work
 
@@ -42,13 +42,13 @@ Documentation, planning, process, and test-only changes do not change the versio
 
 ### 3.4 Major Version
 
-Nothing bumps MAJOR during pre-release. Moving to `1.0.0` requires an explicit release decision.
+MAJOR changes only by explicit decision, never as a side effect of other work. Moving to `1.0.0` requires an explicit release decision. After `1.0.0`, an increase signals incompatible changes to configuration, keymaps or data formats.
 
 ## 4. Version Transition Points
 
-1. Numbered initiative start: `0.N.0-initiative`.
+1. Numbered initiative start: `MAJOR.N.0-initiative`.
 2. Initiative task commits: unchanged.
-3. Initiative completion: `0.N.0`.
+3. Initiative completion: `MAJOR.N.0`.
 4. Simple bugfix: PATCH bump.
 
 An unnumbered long-running initiative defers point 1 until its integration
@@ -62,40 +62,39 @@ Synchronize `Cargo.lock` with `Cargo.toml` whenever a version change requires it
 
 ## 6. Public Release
 
-- A separate, manually started GitHub Actions workflow (`release.yml`) in the
-  public `Sinota` repository publishes prebuilt Windows x64 and Linux x64
-  binaries as one GitHub Release. It uses no secrets, private paths or tokens
-  other than the run's own `GITHUB_TOKEN`.
-- The workflow runs only from the default branch. The release version comes
-  from the selected commit's `Cargo.toml`, without changing the package
+- Releases of the public `Sinota` repository are built by the shared release
+  workflow of `MathiasCodes/release-tools` (`rust-release.yml`), called from
+  `release.yml`. It publishes prebuilt Windows x64 and Linux x64 binaries as
+  one GitHub release and uses no secrets, private paths or tokens other than
+  the run's own `GITHUB_TOKEN`.
+- A release starts when a maintainer pushes the tag `v<version>`. The tagged
+  commit must be on the default branch, the tag must match the `Cargo.toml`
   version, and `Cargo.lock` must carry the same `sinota` version. Only a
-  completed `0.N.P` version is eligible; an active `-initiative` version is
-  not.
-- The release uses tag `v<version>` at exactly the commit built. An existing
-  tag or release with that version causes the run to fail before building;
-  it must not overwrite or update a previous release or tag. Both are checked
-  through the GitHub API with the workflow token (not anonymous `git
-  ls-remote`, which fails in private repositories); only an explicit HTTP 404
-  counts as absent.
-- Release publication reserves that tag exclusively at the built commit; a
-  concurrent tag creation or an inconclusive GitHub lookup fails closed. If
-  publication fails after tag creation, leave the tag for manual diagnosis
-  rather than deleting or replacing it automatically.
-- Each platform is built from the same commit with the locked release profile
-  on its native runner, and `cargo test --locked` passes on each platform
-  before that platform's package is built. The Windows package is `sinota-windows-x64-<version>.zip`
-  containing `sinota.exe` at its root; the Linux package is
-  `sinota-linux-x64-<version>.tar.gz` containing `sinota` at its root. Each
-  package is verified before publication. A failed build, test run or package
-  verification must not create a tag or release; publication requires both
-  platform builds to succeed.
-- After all builds succeed, the workflow publishes both packages immediately
-  as one GitHub **pre-release**, not a draft. The publication job alone has
-  write permission. No separate confirmation is required once the workflow
-  has been started.
-- README explains how to download and run a GitHub Release without
+  completed version (without suffix) is tagged; an active `-initiative`
+  version is never tagged.
+- A release that already exists for the tag, including a draft, causes the
+  run to fail; a previous release is never overwritten or updated. Immutable
+  releases are enabled for the repository.
+- Each platform is built from the tagged commit with the locked release
+  profile on its native runner (Windows: `windows-latest` with MSVC; Linux:
+  `ubuntu-24.04`), and `cargo test --locked` passes on each platform before
+  that platform's package is built. `sinota --version` must print
+  `sinota <version>`. The Windows executable must not import
+  `VCRUNTIME140.dll`; `build.rs` links the VC++ runtime statically.
+- The Windows package is `sinota-<version>-x86_64-pc-windows-msvc.zip`, the
+  Linux package `sinota-<version>-x86_64-unknown-linux-gnu.tar.gz`. Each
+  contains the executable, `README.md` and `LICENSE` at its root. The release
+  also carries `SHA256SUMS` for both packages.
+- The workflow first creates a draft release with all packages and publishes
+  it only after every platform has succeeded. Releases are regular GitHub
+  releases, not pre-releases, also while MAJOR is `0`. A failed run leaves at
+  most a draft and the tag; the maintainer deletes both, fixes the cause and
+  tags again.
+- README explains how to download and run a GitHub release without
   installing Rust, and states the Linux binary's runtime requirements.
-- Every action used by a workflow in `.github/workflows/` (release and CI)
-  is pinned to a full 40-character commit SHA, followed by a comment naming
-  the tag or branch it was taken from. Tags and branches are never used as
-  the reference; updating an action means replacing the SHA and comment.
+- Every action and reusable workflow used by a workflow in
+  `.github/workflows/` (release and CI, including the release-tools
+  workflows) is pinned to a full 40-character commit SHA, followed by a
+  comment naming the tag or branch it was taken from. Tags and branches are
+  never used as the reference; updating means replacing the SHA and comment.
+  CI and release use the same release-tools commit.

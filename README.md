@@ -55,15 +55,16 @@ Development started in Dec 2025 in a private repository. I moved development to 
 
 ## Installation
 
-### Prebuilt binaries (GitHub pre-releases)
+### Prebuilt binaries (GitHub releases)
 
 1. Open the repository's **Releases** page and pick a version.
 2. Download the package for your platform:
-   - Windows x64: `sinota-windows-x64-<version>.zip`
-   - Linux x64: `sinota-linux-x64-<version>.tar.gz`
-3. Extract it. The archive contains only the `sinota` executable
-   (`sinota.exe` on Windows).
-4. Run it from a terminal.
+   - Windows x64: `sinota-<version>-x86_64-pc-windows-msvc.zip`
+   - Linux x64: `sinota-<version>-x86_64-unknown-linux-gnu.tar.gz`
+3. Optionally verify it against `SHA256SUMS` from the same release.
+4. Extract it. The archive contains the `sinota` executable (`sinota.exe` on
+   Windows), `README.md` and `LICENSE`.
+5. Run it from a terminal.
 
 Windows (Windows Terminal, in the extracted folder):
 
@@ -74,12 +75,25 @@ Windows (Windows Terminal, in the extracted folder):
 Linux:
 
 ```bash
-tar -xzf sinota-linux-x64-<version>.tar.gz
+tar -xzf sinota-<version>-x86_64-unknown-linux-gnu.tar.gz
 ./sinota
 ```
 
-The binaries are not signed and there is no installer. Windows may warn about
-an unrecognised application.
+Alternatively, `install-tool` from
+[release-tools](https://github.com/MathiasCodes/release-tools) downloads,
+verifies and installs the latest release to `~/.local/bin` and updates it
+later:
+
+```bash
+./install-tool.sh MathiasCodes/Sinota
+```
+
+The binaries are not signed. Windows may warn about an unrecognised
+application.
+
+Version numbers are `MAJOR.N.PATCH`, where `N` is the number of the
+development initiative. Unlike strict Semantic Versioning, `N` is not reset
+when MAJOR increases.
 
 The Linux binary is built on the GitHub `ubuntu-24.04` runner. It needs a
 system OpenSSL 3 (`libssl.so.3`) and glibc 2.39 or newer (source: Ubuntu 24.04

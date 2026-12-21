@@ -37,8 +37,8 @@ force-push that replaces the public history. Publication requires the user's exp
    newer workspace format.
 4. An audited snapshot for the public repository in which the complete
    development flow works, with Linux/Windows CI and accurate documentation.
-5. A manually started public release workflow that publishes prebuilt
-   Windows x64 and Linux x64 binaries as a GitHub pre-release.
+5. A public release workflow that publishes prebuilt Windows x64 and Linux
+   x64 binaries as a GitHub release (`92-versioning-and-releases.md` §6).
 
 ## 3. Native Markdown Format v1
 
@@ -151,8 +151,8 @@ and never replaces the public `.git/`.
 Audit the **snapshot**, plus the existing public-repository history, for
 credentials, personal content (names, e-mail addresses, absolute paths,
 private notes in specs), licence and dependency issues. Add public CI, a
-manually started public release workflow for prebuilt binaries (GitHub
-pre-release), and accurate README/SETUP/SECURITY/CONTRIBUTING documents.
+public release workflow for prebuilt binaries (`92-versioning-and-releases.md`
+§6), and accurate README/SETUP/SECURITY/CONTRIBUTING documents.
 Preparing the workflow must not publish a release.
 
 Public commits record the author identity from the Git configuration; the

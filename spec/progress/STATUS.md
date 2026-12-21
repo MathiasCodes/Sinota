@@ -15,7 +15,8 @@ No initiative in progress; choose the next one with the user.
 Later: follow-up initiative for single quotes and the apostrophe (`‚‘`/`‘’`,
 `’`, auto-pairing for `'`); decide smart quotes in table editor cells; quote
 folding in page-link and tag autocomplete and the property browser; first
-public pre-release via the release workflow (user decision); check the
+public release via the shared release-tools workflow (tag push, user
+decision); check the
 30-minute CI timeout; test the `check-docker.sh` cargo-deny install; neutralise
 "Logseq" in `src/core` comments; spec question on line breaks in table-cell
 links (`spec/70` §3.1); Quick Open block word boundaries recognise only ASCII

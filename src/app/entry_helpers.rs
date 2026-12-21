@@ -224,6 +224,13 @@ pub(crate) fn print_help() {
     println!("                           Default: warn");
     println!("  --key-debug              Print raw and normalized key events for this terminal");
     println!("  --help, -h               Show this help message");
+    println!("  --version, -V            Show the version");
+}
+
+/// The `--version` output, `sinota <version>`, which the release workflow
+/// checks against the tag.
+fn version_line() -> String {
+    format!("sinota {}", env!("CARGO_PKG_VERSION"))
 }
 
 pub(crate) fn parse_cli_args() -> CliParseResult {
@@ -269,6 +276,10 @@ fn parse_cli_args_from(args: &[String]) -> CliParseResult {
             }
             "--help" | "-h" => {
                 print_help();
+                return CliParseResult::Exit(0);
+            }
+            "--version" | "-V" => {
+                println!("{}", version_line());
                 return CliParseResult::Exit(0);
             }
             _ => {
@@ -321,6 +332,23 @@ mod cli_tests {
                 disable_reload: true,
                 log_level: LogLevel::Trace,
             })
+        );
+    }
+
+    #[test]
+    fn parse_cli_args_exits_successfully_for_version() {
+        for flag in ["--version", "-V"] {
+            let parsed = parse_cli_args_from(&args(&["sinota", flag]));
+
+            assert_eq!(parsed, CliParseResult::Exit(0));
+        }
+    }
+
+    #[test]
+    fn version_line_names_binary_and_package_version() {
+        assert_eq!(
+            version_line(),
+            format!("sinota {}", env!("CARGO_PKG_VERSION"))
         );
     }
 }

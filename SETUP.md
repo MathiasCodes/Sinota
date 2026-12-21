@@ -34,23 +34,40 @@ Run the repository checks before proposing a change:
 ./check-docker.sh   # the same checks in a Rust container
 ```
 
-`./check.sh --help` lists all options. CI (`.github/workflows/ci.yml`) runs the
-checks on Linux and builds and tests on Windows.
+`./check.sh --help` lists all options. CI (`.github/workflows/ci.yml`) calls
+the shared workflow of
+[release-tools](https://github.com/MathiasCodes/release-tools): it runs the
+checks on Linux and builds and tests on Windows and Linux.
 
 ## Versions
 
-- The application version in `Cargo.toml` is `0.N.P` and is independent of the
-  workspace data format version (`format_version = 1` in
-  `.sinota/workspace.toml`).
-- A completed release has a plain `0.N.P` version; an initiative in progress
-  carries a `-initiative` suffix. See `spec/92-versioning-and-releases.md`.
+- The application version in `Cargo.toml` is `MAJOR.N.PATCH` with the
+  initiative number `N`, and is independent of the workspace data format
+  version (`format_version = 1` in `.sinota/workspace.toml`).
+- A completed release has a plain version such as `0.190.0`; an initiative in
+  progress carries a `-initiative` suffix. See
+  `spec/92-versioning-and-releases.md`.
 
 ## Releases
 
-A maintainer starts the **Release** workflow (**Actions** tab) on the default
-branch. It builds Windows x64 and Linux x64 packages and publishes them as a
-GitHub pre-release tagged `v<version>`. It accepts only a completed `0.N.P`
-version and refuses an existing tag or release.
+Releases are built by the shared release workflow of
+[release-tools](https://github.com/MathiasCodes/release-tools). With a
+completed version committed on `main` (`Cargo.toml` and `Cargo.lock`), tag
+and push:
+
+```bash
+git tag -a v0.190.0 -m "Release 0.190.0"
+git push origin v0.190.0
+```
+
+The workflow checks the tag against the package version, builds and tests
+Windows x64 and Linux x64 from the tagged commit, and publishes both packages
+with `SHA256SUMS` as a GitHub release. If a run fails, delete the draft
+release (if any) and the tag (`git push --delete origin v0.190.0`,
+`git tag -d v0.190.0`), fix the cause and tag again.
+
+`ci.yml` and `release.yml` pin release-tools to a commit SHA. To take over a
+new release-tools version, replace the SHA and its comment in both files.
 
 ## Repository Layout
 
