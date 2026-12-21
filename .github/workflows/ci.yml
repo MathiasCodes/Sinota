@@ -17,7 +17,7 @@ concurrency:
 jobs:
   ci:
     name: CI
-    uses: MathiasCodes/release-tools/.github/workflows/rust-ci.yml@3ec56dfb87606f0e323360279206281262a3513b # v1
+    uses: MathiasCodes/release-tools/.github/workflows/rust-ci.yml@06b37dd69e189726e26fb06db3e143e2eaaa20e3 # v1.1.0
     with:
       toolchain: 1.92.0
       cargo-deny: true
