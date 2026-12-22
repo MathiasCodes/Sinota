@@ -5,16 +5,16 @@ Version: `0.193.0`
 ## Current
 
 No initiative is running; Initiative 193 (callout blocks,
-`spec/60-content-formatting.md` §3.4B) is merged into local `main` as
-`0.193.0`, not yet pushed. `0.190.0` is the first official release (tag
-`v0.190.0`); `0.190.1` to `0.193.0` are not yet released.
+`spec/60-content-formatting.md` §3.4B) is merged into `main` as `0.193.0`.
+`0.190.0` was the first official release; the latest release tag is
+`v0.193.0`.
 Development runs in the public `Sinota` repository; `Sinota-Dev` remains a
 frozen private archive. The numbered-lists concept lies unmerged on
 `feature/numbered-lists`.
 
 ## Next
 
-Push `main` when the user asks.
+Next initiative as decided with the user.
 
 Later: Undo of a cockpit fold or `Ctrl+T` also restores block text
 changed meanwhile by non-undoable commands such as page rename; Redo of a text
