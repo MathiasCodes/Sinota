@@ -8174,3 +8174,89 @@ fn cycle_task_status_physical_sequence_is_rejected_without_a_target() {
         "Write docs"
     );
 }
+
+#[test]
+fn click_reconciles_reference_pane_only_when_it_expands_an_ancestor() {
+    let page = PageKey::from_name("default");
+
+    // A click that expands nothing leaves both panes' caches alone.
+    let (mut executor, mut runtime_state, config) = test_runtime_state_and_executor();
+    let block = prime_dual_pane_document_mutation_runtime(&mut executor, &mut runtime_state);
+    executor.document.clear_all_dirty_flags();
+    runtime_state
+        .reference_pane_render
+        .viewport
+        .set_focus(block);
+    runtime_state
+        .reference_pane_render
+        .viewport
+        .cache_neighborhood(&page, vec![block]);
+    assert!(
+        runtime_state
+            .reference_pane_render
+            .viewport
+            .has_cached_neighborhood()
+    );
+    dispatch_pck10(
+        Command::ClickToPosition {
+            block_id: block,
+            char_offset: 2,
+        },
+        &mut executor,
+        &mut runtime_state,
+        &config,
+    );
+    assert!(!executor.document.get_page(&page).unwrap().dirty);
+    assert!(
+        runtime_state
+            .reference_pane_render
+            .viewport
+            .has_cached_neighborhood()
+    );
+    assert_eq!(
+        runtime_state
+            .reference_pane_render
+            .page_search
+            .match_count(),
+        1
+    );
+
+    // A click below a collapsed ancestor expands it and refreshes both panes.
+    let (mut executor, mut runtime_state, config) = test_runtime_state_and_executor();
+    let parent = prime_dual_pane_document_mutation_runtime(&mut executor, &mut runtime_state);
+    let child = executor.document.create_block();
+    assert!(executor.document.set_parent(&child, Some(parent)));
+    executor.document.get_block_mut(&parent).unwrap().collapsed = true;
+    executor.document.clear_all_dirty_flags();
+    runtime_state
+        .reference_pane_render
+        .viewport
+        .set_focus(parent);
+    runtime_state
+        .reference_pane_render
+        .viewport
+        .cache_neighborhood(&page, vec![parent]);
+    assert!(
+        runtime_state
+            .reference_pane_render
+            .viewport
+            .has_cached_neighborhood()
+    );
+    dispatch_pck10(
+        Command::ClickToPosition {
+            block_id: child,
+            char_offset: 0,
+        },
+        &mut executor,
+        &mut runtime_state,
+        &config,
+    );
+    assert!(!executor.document.get_block(&parent).unwrap().collapsed);
+    assert!(executor.document.get_page(&page).unwrap().dirty);
+    assert!(
+        !runtime_state
+            .reference_pane_render
+            .viewport
+            .has_cached_neighborhood()
+    );
+}

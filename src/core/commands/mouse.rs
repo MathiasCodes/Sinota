@@ -37,9 +37,9 @@ impl CommandExecutor {
         // state and both panes remain coherent.
         // The task cockpit shows tasks and their subtrees below collapsed
         // ancestors as they are; selecting one never expands anything.
-        if !matches!(self.view_mode, ViewMode::TasksOverview { .. })
-            && self.expand_collapsed_ancestors_for_block(block_id)
-        {
+        let expanded = !matches!(self.view_mode, ViewMode::TasksOverview { .. })
+            && self.expand_collapsed_ancestors_for_block(block_id);
+        if expanded {
             invalidations.add_viewport();
         }
 
@@ -62,10 +62,11 @@ impl CommandExecutor {
                     char_selection: None,
                 };
 
-                CommandResult::success(invalidations)
+                // A click only mutates shared state when it expanded a
+                // collapsed ancestor (which already marked its page dirty).
+                CommandResult::success(invalidations).with_shared_document_mutation(expanded)
             }
             EditorMode::Select { selected_block, .. } => {
-                let in_cockpit = matches!(self.view_mode, ViewMode::TasksOverview { .. });
                 // Select the clicked block
                 if let Some(old_selected) = selected_block
                     && *old_selected != block_id
@@ -80,14 +81,9 @@ impl CommandExecutor {
                     table_row_selection: None,
                 };
 
-                let result = CommandResult::success(invalidations);
-                // In the cockpit a click only moves the selection: it expands
-                // nothing, so it neither dirties pages nor bumps generations.
-                if in_cockpit {
-                    result.with_shared_document_mutation(false)
-                } else {
-                    result
-                }
+                // A click only moves the selection unless it expanded a
+                // collapsed ancestor; the cockpit never expands.
+                CommandResult::success(invalidations).with_shared_document_mutation(expanded)
             }
             EditorMode::Visual { .. } => {
                 // Visual mode not yet implemented

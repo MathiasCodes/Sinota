@@ -141,3 +141,93 @@ fn test_click_to_position_invalid_block() {
     // Cursor should not have moved
     assert_eq!(cursor_block_id(&executor), block_id);
 }
+
+// ===== ClickToPosition dirty-state tests =====
+
+fn click_fixture() -> (CommandExecutor, BlockId, BlockId, BlockId, BlockId) {
+    // Returns executor, root `a`, collapsed parent `p`, its child `c`, and a
+    // block `other` on a second page (stands in for a backlink-row target).
+    let mut document = Document::new();
+    let page_key = PageKey::from_name("test");
+    let other_key = PageKey::from_name("other");
+    document.get_or_create_page("test".to_string());
+    document.get_or_create_page("other".to_string());
+    let a = document.create_block();
+    let p = document.create_block();
+    let c = document.create_block();
+    let other = document.create_block();
+    document.add_root_block_to_page(&page_key, a);
+    document.add_root_block_to_page(&page_key, p);
+    assert!(document.set_parent(&c, Some(p)));
+    document.add_root_block_to_page(&other_key, other);
+    document.get_block_mut(&p).unwrap().collapsed = true;
+    document.clear_all_dirty_flags();
+    let executor = CommandExecutor::with_document_and_cursor(
+        document,
+        Cursor::new(a, 0),
+        Rc::new(RefCell::new(LinkIndex::new())),
+        1000,
+    );
+    (executor, a, p, c, other)
+}
+
+fn assert_click_leaves_clean(executor: &mut CommandExecutor, block_id: BlockId) {
+    let generation = executor.document.workspace_generation();
+    let undo = executor.undo_stack_len();
+    let result = executor.execute(Command::ClickToPosition {
+        block_id,
+        char_offset: 0,
+    });
+    assert!(result.success);
+    assert_eq!(executor.document.dirty_page_count(), 0);
+    assert_eq!(executor.document.workspace_generation(), generation);
+    assert_eq!(executor.undo_stack_len(), undo);
+    assert_eq!(result.shared_document_mutation, Some(false));
+}
+
+#[test]
+fn click_without_expansion_keeps_pages_clean_in_edit_and_select_mode() {
+    let (mut executor, a, p, _c, other) = click_fixture();
+    assert_click_leaves_clean(&mut executor, p);
+    // Backlink-row style target on another page.
+    assert_click_leaves_clean(&mut executor, other);
+    assert_click_leaves_clean(&mut executor, a);
+
+    executor.execute(Command::EnterSelectionMode);
+    assert_click_leaves_clean(&mut executor, p);
+    assert_click_leaves_clean(&mut executor, other);
+    assert_click_leaves_clean(&mut executor, a);
+}
+
+#[test]
+fn click_without_expansion_keeps_pages_clean_in_journal_stream() {
+    use crate::core::view_mode::{DateRange, ViewMode};
+
+    let (mut executor, a, _p, _c, other) = click_fixture();
+    let date = chrono::NaiveDate::from_ymd_opt(2025, 12, 20).unwrap();
+    executor.view_mode = ViewMode::JournalStream {
+        anchor_date: date,
+        loaded_range: DateRange::new(date, date),
+    };
+    assert_click_leaves_clean(&mut executor, other);
+    executor.execute(Command::EnterSelectionMode);
+    assert_click_leaves_clean(&mut executor, a);
+}
+
+#[test]
+fn click_below_collapsed_ancestor_expands_and_dirties_in_edit_and_select_mode() {
+    for select in [false, true] {
+        let (mut executor, _a, p, c, _other) = click_fixture();
+        if select {
+            executor.execute(Command::EnterSelectionMode);
+        }
+        let result = executor.execute(Command::ClickToPosition {
+            block_id: c,
+            char_offset: 0,
+        });
+        assert!(result.success);
+        assert_eq!(result.shared_document_mutation, Some(true));
+        assert!(!executor.document.get_block(&p).unwrap().collapsed);
+        assert_eq!(executor.document.dirty_page_count(), 1);
+    }
+}
