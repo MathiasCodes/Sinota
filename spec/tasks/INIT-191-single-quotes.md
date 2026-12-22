@@ -28,7 +28,7 @@ Highlights close before single quotation marks as they do before double ones.
 | Task | Risk | Status | Commit |
 |---|---|---|---|
 | 191A Straight `'` auto-pairing | normal | done | 8970198 |
-| 191B Typographic single quotes | risky | done | — |
+| 191B Typographic single quotes | risky | done | b3b8ea4 |
 | 191C Highlight single-quote boundaries | normal | done | 6424324 |
 
 Status values: `open`, `in progress`, `review`, `done`.
@@ -51,7 +51,17 @@ Order: 191A → 191B (same input path). 191C is independent.
 
 ## Open Questions
 
-- None blocking. The user may revisit the decisions above at the manual test.
+- Final review (2026-12-22): straight `'` also pairs after whitespace in code
+  (`T: 'static`, `'outer: loop`, Lisp `'(…)`) and in `"off"` prose (`'90s`).
+  Accept, or exclude code contexts from `'` pairing? (user decision)
+- Final review: `'` as a highlight boundary makes `Use '#' and '#'` render a
+  highlight over `#' and '#`, as `"` already does. Accept?
+
+## Final Review
+
+2026-12-22, diff `81659e7..HEAD`: pass, no blocker/high/medium findings. Low
+findings fixed (`config.example.toml` wording, `quote_context.rs` comment) or
+left for the close step (spec 190 status line).
 
 ## Manual Test
 
@@ -65,3 +75,5 @@ Order: 191A → 191B (same input path). 191C is independent.
 - `smart_quotes = "off"`: `don't` stays one `'`; ` 'x` pairs; Backspace in
   `'|'` deletes both.
 - `‚#wichtig#‘` and `'#wichtig#'` render as highlights.
+- In a code block type `T: 'static` and `'outer: loop`: check whether the
+  extra auto-paired `'` is acceptable (open question above).

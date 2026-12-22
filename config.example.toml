@@ -545,8 +545,9 @@
 #task_status_auto_fold = true
 
 # Typographic quotation marks when typing a straight double (") or single (')
-# quote; a single quote after a word becomes the apostrophe ’.
-# - "off": a straight quote is inserted (auto-paired; ' only before a word).
+# quote; a single quote after a word becomes the apostrophe ’ (in "de" the
+# closing ‘ while a single quotation is open).
+# - "off": a straight quote is inserted (auto-paired; ' only at a word start).
 # - "de": German style, „double“ and ‚single‘.
 # - "en": English style, “double” and ‘single’.
 # Loaded text and text pasted by Sinota (Alt+V) are never converted; terminal

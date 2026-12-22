@@ -1,4 +1,4 @@
-//! Contexts in which typing `"` keeps the straight character even with
+//! Contexts in which typing `"` or `'` keeps the straight character even with
 //! `editor.smart_quotes` active (`spec/190-typographic-quotes.md` §5).
 //!
 //! The definitions follow §5 for the text before the cursor while the user is
