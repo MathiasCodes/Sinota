@@ -1,10 +1,16 @@
 name: CI
 
-# Runs the project checks on every push and pull request through the shared
-# workflow of MathiasCodes/release-tools. The workflow is read-only: no
+# Runs the project checks on every branch push and pull request through the
+# shared workflow of MathiasCodes/release-tools. The workflow is read-only: no
 # secrets, no pull_request_target, no publishing.
+#
+# Tag pushes are excluded: a release tag points at a commit on the default
+# branch that CI has already checked, and release.yml tests it again.
+# A branches filter alone stops tag pushes; tags-ignore alone would also stop
+# branch pushes.
 on:
   push:
+    branches: ['**']
   pull_request:
 
 permissions:
