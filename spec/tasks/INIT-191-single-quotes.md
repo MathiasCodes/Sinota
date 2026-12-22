@@ -49,11 +49,12 @@ Order: 191A → 191B (same input path). 191C is independent.
   apostrophe at an opening position (`’90s`) opens a quotation; in `"de"` an
   apostrophe directly before an auto-paired single closer skips the closer.
 
+- 2026-12-22 (user): straight `'` keeps pairing after whitespace in code
+  contexts too (`T: 'static`, `'outer: loop`, Lisp `'(…)`) and in `"off"`
+  prose (`'90s`); no exclusion for code.
+
 ## Open Questions
 
-- Final review (2026-12-22): straight `'` also pairs after whitespace in code
-  (`T: 'static`, `'outer: loop`, Lisp `'(…)`) and in `"off"` prose (`'90s`).
-  Accept, or exclude code contexts from `'` pairing? (user decision)
 - Final review: `'` as a highlight boundary makes `Use '#' and '#'` render a
   highlight over `#' and '#`, as `"` already does. Accept?
 
@@ -75,5 +76,3 @@ left for the close step (spec 190 status line).
 - `smart_quotes = "off"`: `don't` stays one `'`; ` 'x` pairs; Backspace in
   `'|'` deletes both.
 - `‚#wichtig#‘` and `'#wichtig#'` render as highlights.
-- In a code block type `T: 'static` and `'outer: loop`: check whether the
-  extra auto-paired `'` is acceptable (open question above).

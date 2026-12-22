@@ -13,8 +13,8 @@ frozen private archive.
 
 ## Next
 
-Close initiative 191: final review passed; manual test by the user and two
-open questions (see the initiative file), then release version `0.191.0`.
+Close initiative 191: final review passed; manual test by the user and one
+open question (see the initiative file), then release version `0.191.0`.
 
 Later: `cargo deny` fails on RUSTSEC-2026-0706 (git2 0.21, unsound
 `DiffBinaryFile::data()`, not used by Sinota; independent of 191); decide smart quotes in table editor cells; quote folding in page-link
