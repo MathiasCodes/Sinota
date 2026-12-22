@@ -174,6 +174,7 @@ pub(crate) fn process_pending_workspace_switch(
     new_executor.set_persistence_context(new_workspace_dir.clone(), config.persistence.clone());
     new_executor.set_tasks_config(config.tasks.clone());
     new_executor.set_link_schemes(config.visual.link_schemes.clone());
+    new_executor.set_callouts_config(config.visual.callouts.clone());
 
     crate::app::bootstrap::initialize_startup_mode(&mut new_executor, &new_workspace_dir, config);
     if let Some(conflict_state) = &git_startup_state.conflict_state {

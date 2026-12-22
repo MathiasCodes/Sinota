@@ -133,6 +133,8 @@ fn row_char_offset(visual_col: u16, row: &VisualRow, config: &VisualConfig) -> u
             .saturating_sub(text_x)
             .min(columns.task_width.saturating_sub(columns.prefix_width()));
     }
+    // Framed callout rows hold no code: they skip the code-block column
+    // adjustments and subtract their own border and padding instead.
     visual_column_to_char_offset(
         visual_col,
         row.depth,
@@ -142,11 +144,12 @@ fn row_char_offset(visual_col: u16, row: &VisualRow, config: &VisualConfig) -> u
         } else {
             config.standard_bullet.as_str()
         },
-        row.code_block_role,
+        row.code_style_role(),
         row.code_line_number,
         row.code_total_lines,
         config,
     )
+    .saturating_sub(super::code_block::callout_frame_content_offset(row))
 }
 
 pub(super) fn screen_to_page_visual_row_index(

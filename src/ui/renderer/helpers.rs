@@ -775,6 +775,26 @@ pub(super) fn render_code_block_header(
     )
 }
 
+pub(super) fn render_callout_header(
+    buf: &mut Buffer,
+    x: u16,
+    y: u16,
+    remaining_width: usize,
+    label: Option<&str>,
+    border_chars: (char, char, char, char, char, char),
+    border_style: Style,
+) {
+    code_block::render_callout_header(
+        buf,
+        x,
+        y,
+        remaining_width,
+        label,
+        border_chars,
+        border_style,
+    )
+}
+
 pub(super) fn render_code_block_footer(
     buf: &mut Buffer,
     x: u16,
@@ -863,6 +883,10 @@ pub(super) fn apply_callout_bar(
     let QuoteRowKind::Callout(kind) = row.quote_kind else {
         return base_style;
     };
+    // A framed callout keeps its bullet on the header row and shows no bar.
+    if row.callout_frame_kind().is_some() {
+        return base_style;
+    }
     let style = base_style.fg(config.callouts.get(kind).color);
     if is_first_row && row.collapsed {
         return style;

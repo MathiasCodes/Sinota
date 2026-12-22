@@ -161,6 +161,7 @@ pub(crate) fn initialize_startup_context(
     executor.set_persistence_context(workspace_dir.clone(), config.persistence.clone());
     executor.set_tasks_config(config.tasks.clone());
     executor.set_link_schemes(config.visual.link_schemes.clone());
+    executor.set_callouts_config(config.visual.callouts.clone());
     surface_startup_config_warnings(
         &mut executor,
         locale_warning

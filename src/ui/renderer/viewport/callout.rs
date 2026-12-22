@@ -8,6 +8,7 @@
 use super::ViewportRenderer;
 use super::line_meta::LineMeta;
 use crate::core::cache::RenderTextVariant;
+use crate::core::config::CALLOUT_FRAME_INSET;
 use crate::core::format::{CalloutInfo, CalloutKind, DisplayMapping, ParsedBlock, detect_callout};
 use crate::ui::callout_label::callout_label;
 use crate::ui::renderer::code_block::analyze_code_snippets;
@@ -23,6 +24,32 @@ impl<'a> ViewportRenderer<'a> {
             return None;
         }
         detect_callout(text)
+    }
+
+    /// Whether callouts of `kind` render inside a frame (§3.4B.3).
+    pub(super) fn callout_is_framed(&self, kind: CalloutKind) -> bool {
+        self.config.callouts.is_framed(kind)
+    }
+
+    /// Columns the frame of a framed callout takes from the wrap width of a
+    /// block with stored `text`; `0` for other blocks.
+    pub(super) fn callout_frame_inset(&self, text: &str) -> usize {
+        match self.callout_of(text) {
+            Some(info) if self.callout_is_framed(info.kind) => CALLOUT_FRAME_INSET,
+            _ => 0,
+        }
+    }
+
+    /// Header label of a framed callout: symbol, one space and label. An
+    /// empty symbol omits the symbol and its space.
+    pub(super) fn callout_header_label(&self, kind: CalloutKind) -> String {
+        let label = callout_label(&self.config.callouts, kind, &self.callout_locale());
+        let symbol = &self.config.callouts.get(kind).symbol;
+        if symbol.is_empty() {
+            label
+        } else {
+            format!("{symbol} {label}")
+        }
     }
 
     /// Locale of the default callout labels.
@@ -47,10 +74,17 @@ impl<'a> ViewportRenderer<'a> {
     }
 
     /// Replace the marker of a non-focused callout in `mapping` by the
-    /// inserted display text, and drop inline images (rendered as text).
+    /// inserted display text, and drop inline images (rendered as text). A
+    /// framed callout carries symbol and label in its header row, so the
+    /// marker is only hidden.
     pub(super) fn apply_callout_display(&self, mapping: &mut DisplayMapping, info: CalloutInfo) {
         mapping.display_images.clear();
-        mapping.replace_raw_prefix(info.content_start, &self.callout_display_prefix(info.kind));
+        let prefix = if self.callout_is_framed(info.kind) {
+            String::new()
+        } else {
+            self.callout_display_prefix(info.kind)
+        };
+        mapping.replace_raw_prefix(info.content_start, &prefix);
     }
 
     /// Style span over the inserted symbol and label that lie in the display

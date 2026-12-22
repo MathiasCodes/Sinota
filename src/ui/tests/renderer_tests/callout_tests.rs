@@ -10,15 +10,15 @@ use crate::core::view_mode::StreamBlock;
 const WARNING: Color = Color::Rgb(230, 180, 60);
 const NOTE: Color = Color::Rgb(100, 150, 255);
 
-struct Caches {
-    wrap: WrapCache,
-    format: FormatCache,
-    highlight: SyntaxHighlightCache,
-    viewport: Viewport,
+pub(super) struct Caches {
+    pub(super) wrap: WrapCache,
+    pub(super) format: FormatCache,
+    pub(super) highlight: SyntaxHighlightCache,
+    pub(super) viewport: Viewport,
 }
 
 impl Caches {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             wrap: WrapCache::new(),
             format: FormatCache::new(),
@@ -28,13 +28,13 @@ impl Caches {
     }
 }
 
-const SELECT: EditorMode = EditorMode::Select {
+pub(super) const SELECT: EditorMode = EditorMode::Select {
     selected_block: None,
     multi_block_selection: None,
     table_row_selection: None,
 };
 
-fn edit(block: BlockId, offset: usize) -> EditorMode {
+pub(super) fn edit(block: BlockId, offset: usize) -> EditorMode {
     EditorMode::Edit {
         cursor: Cursor::new(block, offset),
         char_selection: None,
@@ -48,7 +48,7 @@ fn config() -> VisualConfig {
 }
 
 /// A page with one root block per text; returns the block ids.
-fn page_with(texts: &[&str]) -> (Document, PageKey, Vec<BlockId>) {
+pub(super) fn page_with(texts: &[&str]) -> (Document, PageKey, Vec<BlockId>) {
     let mut doc = Document::new();
     let page_key = PageKey::from_name("Callouts");
     doc.get_or_create_page("Callouts".to_string());
@@ -63,7 +63,7 @@ fn page_with(texts: &[&str]) -> (Document, PageKey, Vec<BlockId>) {
     (doc, page_key, ids)
 }
 
-fn render(
+pub(super) fn render(
     doc: &Document,
     page_key: &PageKey,
     mode: &EditorMode,
@@ -90,7 +90,7 @@ fn render(
     (rows, cursor)
 }
 
-fn block_rows(rows: &[PageVisualRow], block: BlockId) -> Vec<(usize, VisualRow)> {
+pub(super) fn block_rows(rows: &[PageVisualRow], block: BlockId) -> Vec<(usize, VisualRow)> {
     rows.iter()
         .enumerate()
         .filter_map(|(index, row)| match row {
@@ -110,7 +110,7 @@ fn paint(rows: &[PageVisualRow], config: &VisualConfig, width: u16) -> Buffer {
 }
 
 /// Painted line; the continuation cell of a wide symbol is skipped.
-fn line(buffer: &Buffer, y: usize) -> String {
+pub(super) fn line(buffer: &Buffer, y: usize) -> String {
     let mut text = String::new();
     let mut x = 0;
     while x < buffer.area.width {

@@ -25,7 +25,7 @@ per kind.
 |---|---|---|---|
 | 193A Callout detection and configuration | normal | done | see Git log |
 | 193B Callout bar rendering | risky | done | see Git log |
-| 193C Callout frame rendering | risky | open | — |
+| 193C Callout frame rendering | risky | done | see Git log |
 
 Status values: `open`, `in progress`, `review`, `done`.
 

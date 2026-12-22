@@ -2158,6 +2158,17 @@ page_title = "Inbox"
 }
 
 #[test]
+fn test_callout_frame_inset_applies_to_framed_callouts_only() {
+    let mut callouts = AppConfig::default().visual.callouts;
+    assert_eq!(callouts.frame_inset("WARNING: Text"), 0);
+    callouts.warning.border_style = BorderStyle::Rounded;
+    assert_eq!(callouts.frame_inset("WARNING: Text"), CALLOUT_FRAME_INSET);
+    assert_eq!(callouts.frame_inset("NOTE: Text"), 0);
+    assert_eq!(callouts.frame_inset("Warning: Text"), 0);
+    assert_eq!(callouts.frame_inset("plain"), 0);
+}
+
+#[test]
 fn test_callout_defaults() {
     let callouts = AppConfig::default().visual.callouts;
     let expected = [

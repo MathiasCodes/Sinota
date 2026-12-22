@@ -154,6 +154,26 @@ impl VisualRow {
             .and_then(|columns| columns.child_of)
             .unwrap_or(self.block_id)
     }
+
+    /// Kind of the framed callout this row belongs to (header, content or
+    /// footer row), `None` for every other row. A callout never carries real
+    /// code-block rows, so its code-block role marks the frame rows.
+    pub fn callout_frame_kind(&self) -> Option<crate::core::format::CalloutKind> {
+        match (self.quote_kind, self.code_block_role) {
+            (QuoteRowKind::Callout(kind), Some(_)) => Some(kind),
+            _ => None,
+        }
+    }
+
+    /// Code-block role for code-block styling: `None` for callout frame rows,
+    /// which share the role only to place header, content and footer rows.
+    pub fn code_style_role(&self) -> Option<crate::ui::renderer::CodeBlockRole> {
+        if self.callout_frame_kind().is_some() {
+            None
+        } else {
+            self.code_block_role
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

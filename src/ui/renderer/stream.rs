@@ -5,9 +5,10 @@ use super::helpers::{
     apply_quote_prefix_padding, calculate_cursor_x_position, calculate_indent_and_bullet,
     calculate_row_base_style, fill_code_block_inner_background, get_border_chars, get_border_style,
     paint_parent_focus_connector, quote_base_style, quote_row_text_and_spans,
-    render_code_block_footer, render_code_block_header, render_cursor_at, render_language_label,
-    render_line_numbers, scroll_to_cursor_generic, should_confine_code_block_background,
-    write_diagram_text, write_row_text, write_segment, write_text_with_spans,
+    render_callout_header, render_code_block_footer, render_code_block_header, render_cursor_at,
+    render_language_label, render_line_numbers, scroll_to_cursor_generic,
+    should_confine_code_block_background, write_diagram_text, write_row_text, write_segment,
+    write_text_with_spans,
 };
 use super::types::{DateHeaderRow, StreamVisualRow, VisualRowKind};
 use crate::core::config::{BorderStyle, VisualConfig};
@@ -187,7 +188,7 @@ impl<'a> Widget for StreamViewportWidget<'a> {
                 StreamVisualRow::Content(visual_row) => {
                     let mut row_base_style = calculate_row_base_style(
                         visual_row.selected,
-                        visual_row.code_block_role,
+                        visual_row.code_style_role(),
                         self.config,
                     );
                     if !visual_row.selected {
@@ -236,7 +237,7 @@ impl<'a> Widget for StreamViewportWidget<'a> {
                             prefix_width += apply_quote_prefix_padding(&mut prefix, visual_row);
                             let mut x = area.x;
                             let outer_row_style = if should_confine_code_block_background(
-                                visual_row.code_block_role,
+                                visual_row.code_style_role(),
                                 self.config,
                             ) {
                                 Style::default()
@@ -375,7 +376,7 @@ impl<'a> Widget for StreamViewportWidget<'a> {
                             let is_first_row_of_block = last_block != Some(visual_row.block_id);
                             last_block = Some(visual_row.block_id);
                             let outer_row_style = if should_confine_code_block_background(
-                                visual_row.code_block_role,
+                                visual_row.code_style_role(),
                                 self.config,
                             ) {
                                 Style::default()
@@ -448,6 +449,21 @@ impl<'a> Widget for StreamViewportWidget<'a> {
                                 continue;
                             }
 
+                            // Frame of the row: the callout's own style for a framed
+                            // callout, the code-block style otherwise.
+                            let callout_frame = visual_row.callout_frame_kind();
+                            let (border_enabled, border_chars, border_style) = match callout_frame {
+                                Some(kind) => {
+                                    let callout = self.config.callouts.get(kind);
+                                    (
+                                        true,
+                                        get_border_chars(callout.border_style),
+                                        Style::default().fg(callout.color),
+                                    )
+                                }
+                                None => (border_enabled, border_chars, border_style),
+                            };
+
                             // Skip placeholder header/footer rows when border is disabled
                             if matches!(
                                 visual_row.code_block_role,
@@ -461,6 +477,18 @@ impl<'a> Widget for StreamViewportWidget<'a> {
                             if matches!(visual_row.code_block_role, Some(CodeBlockRole::Header))
                                 && border_enabled
                             {
+                                if callout_frame.is_some() {
+                                    render_callout_header(
+                                        buf,
+                                        content_x,
+                                        y,
+                                        remaining,
+                                        visual_row.code_block_language.as_deref(),
+                                        border_chars,
+                                        border_style,
+                                    );
+                                    continue;
+                                }
                                 let label = if self.config.code_block.show_language_label {
                                     visual_row.code_block_language.as_deref()
                                 } else {
@@ -511,7 +539,7 @@ impl<'a> Widget for StreamViewportWidget<'a> {
                                 }
                                 if available_width >= 2 {
                                     if should_confine_code_block_background(
-                                        visual_row.code_block_role,
+                                        visual_row.code_style_role(),
                                         self.config,
                                     ) {
                                         fill_code_block_inner_background(
@@ -541,7 +569,7 @@ impl<'a> Widget for StreamViewportWidget<'a> {
                             if matches!(visual_row.code_block_role, Some(CodeBlockRole::Content))
                                 && !border_enabled
                                 && should_confine_code_block_background(
-                                    visual_row.code_block_role,
+                                    visual_row.code_style_role(),
                                     self.config,
                                 )
                             {

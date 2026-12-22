@@ -11,7 +11,7 @@
 //! Path-specific behaviour is passed in explicitly through [`BlockRowPath`].
 
 use crate::core::document::{Block, BlockId};
-use crate::core::format::{CalloutInfo, ParsedBlock, ResolvedBlockRef};
+use crate::core::format::{CalloutInfo, CalloutKind, ParsedBlock, ResolvedBlockRef};
 use crate::render::wrap::{RenderMode, WrappedBlock, WrappedRow};
 use crate::ui::renderer::CodeBlockRole;
 use crate::ui::renderer::table::TableRowRole;
@@ -288,6 +288,11 @@ impl<'a> ViewportRenderer<'a> {
         let display_to_raw = src.layout.display_to_raw;
         let active_table_frame = src.layout.active_table_frame;
         let mut meta_idx = 0usize;
+        let framed_callout = src
+            .layout
+            .callout
+            .map(|info| info.kind)
+            .filter(|kind| self.callout_is_framed(*kind));
 
         for (line_index, row) in wrapped.rows.iter().enumerate() {
             let row_raw_offset = raw_offset(row, display_to_raw);
@@ -316,6 +321,15 @@ impl<'a> ViewportRenderer<'a> {
             path.footer_gap.pending = false;
 
             path.footer_gap.owner = None;
+
+            // A framed callout opens with a synthetic header row in both
+            // focus modes (§3.4B.3).
+            if line_index == 0
+                && let Some(kind) = framed_callout
+            {
+                let selected = self.is_visual_row_selected(block_id, None, None);
+                rows.push(self.callout_frame_row(src, kind, CodeBlockRole::Header, selected));
+            }
 
             // Adjacent row offsets detect the first/last visual row of a
             // logical source line that wraps into several rendered rows.
@@ -427,6 +441,9 @@ impl<'a> ViewportRenderer<'a> {
                         },
                         meta.total,
                     ),
+                    _ if framed_callout.is_some() => {
+                        (Some(CodeBlockRole::Content), None, None, None)
+                    }
                     _ => (None, None, None, None),
                 };
 
@@ -452,8 +469,15 @@ impl<'a> ViewportRenderer<'a> {
                         self.config.table.border_style,
                     );
                 }
+                // A framed callout's header is its first row; its content rows
+                // are continuation rows for the parent-focus connector.
+                let connector_line = if framed_callout.is_some() {
+                    line_index + 1
+                } else {
+                    line_index
+                };
                 let parent_focus_connector =
-                    self.parent_focus_connector_for_row(block_id, line_index);
+                    self.parent_focus_connector_for_row(block_id, connector_line);
                 rows.push(VisualRow {
                     block_id,
                     line_index,
@@ -487,6 +511,14 @@ impl<'a> ViewportRenderer<'a> {
                 &row_inline_images,
                 &image_parent_focus_connector,
             ));
+
+            // The footer row closes a framed callout.
+            if line_index + 1 == wrapped.rows.len()
+                && let Some(kind) = framed_callout
+            {
+                let selected = self.is_visual_row_selected(block_id, None, None);
+                rows.push(self.callout_frame_row(src, kind, CodeBlockRole::Footer, selected));
+            }
 
             // Footer row at the end of a code snippet.
             if is_display_mode
@@ -543,6 +575,46 @@ impl<'a> ViewportRenderer<'a> {
             collapsed: src.collapsed,
             parent_focus_connector: self.parent_focus_connector_for_row(src.block_id, usize::MAX),
             quote_kind: QuoteRowKind::None,
+            task_table: None,
+        }
+    }
+
+    /// Header or footer row of a framed callout. The header carries symbol
+    /// and label of the callout in `code_block_language`.
+    fn callout_frame_row(
+        &mut self,
+        src: &BlockRowSource<'_>,
+        kind: CalloutKind,
+        role: CodeBlockRole,
+        selected: bool,
+    ) -> VisualRow {
+        let label = (role == CodeBlockRole::Header).then(|| self.callout_header_label(kind));
+        VisualRow {
+            block_id: src.block_id,
+            line_index: usize::MAX,
+            text: Cow::Borrowed(EMPTY_ROW_TEXT),
+            depth: src.depth,
+            spans: Vec::new(),
+            code_block_role: Some(role),
+            code_block_language: label,
+            code_line_number: None,
+            code_total_lines: None,
+            table_row_role: None,
+            inline_images: Vec::new(),
+            kind: VisualRowKind::Content,
+            selected,
+            collapsed: src.collapsed,
+            // The header is the block's first row (line 0); the footer is a
+            // continuation row.
+            parent_focus_connector: self.parent_focus_connector_for_row(
+                src.block_id,
+                if role == CodeBlockRole::Header {
+                    0
+                } else {
+                    usize::MAX
+                },
+            ),
+            quote_kind: QuoteRowKind::Callout(kind),
             task_table: None,
         }
     }

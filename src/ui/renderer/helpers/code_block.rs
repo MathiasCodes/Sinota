@@ -4,7 +4,7 @@ use crate::ui::renderer::types::{
     ParentFocusConnector, ParentFocusConnectorKind, VisualRow, VisualRowKind,
 };
 use ratatui::buffer::Buffer;
-use ratatui::style::{Color, Style};
+use ratatui::style::{Color, Modifier, Style};
 use unicode_width::UnicodeWidthStr;
 
 use super::write_segment;
@@ -120,6 +120,57 @@ pub(super) fn render_code_block_header(
     true
 }
 
+/// Header row of a framed callout: the top border with symbol and label.
+/// The label is dropped when it does not fit, like a code-block language label.
+pub(super) fn render_callout_header(
+    buf: &mut Buffer,
+    x: u16,
+    y: u16,
+    remaining_width: usize,
+    label: Option<&str>,
+    border_chars: (char, char, char, char, char, char),
+    border_style: Style,
+) {
+    let (top_left, top_right, _, _, horizontal, _) = border_chars;
+    let mut usable = remaining_width.saturating_sub(2);
+    let mut head = String::new();
+    head.push(top_left);
+    let mut label_part = String::new();
+    if let Some(label) = label.filter(|label| !label.is_empty()) {
+        let label_width = super::terminal_safe_display_width(label);
+        if usable >= label_width + 3 {
+            head.push(horizontal);
+            head.push(' ');
+            label_part = label.to_string();
+            usable -= label_width + 3;
+        }
+    }
+    let mut tail = String::new();
+    if !label_part.is_empty() {
+        tail.push(' ');
+    }
+    if usable > 0 {
+        tail.push_str(&horizontal.to_string().repeat(usable));
+    }
+    tail.push(top_right);
+
+    let mut next_x = write_segment(buf, x, y, remaining_width, &head, border_style);
+    let mut width_left = remaining_width.saturating_sub(UnicodeWidthStr::width(head.as_str()));
+    if !label_part.is_empty() {
+        let label_width = super::terminal_safe_display_width(&label_part);
+        next_x = write_segment(
+            buf,
+            next_x,
+            y,
+            width_left,
+            &label_part,
+            border_style.add_modifier(Modifier::BOLD),
+        );
+        width_left = width_left.saturating_sub(label_width);
+    }
+    write_segment(buf, next_x, y, width_left, &tail, border_style);
+}
+
 pub(super) fn render_code_block_footer(
     buf: &mut Buffer,
     x: u16,
@@ -181,6 +232,18 @@ pub(super) fn render_language_label(
     (new_x, new_available_width)
 }
 
+/// Columns before the text of a framed callout content row: left border and
+/// one space of inner padding. Header and footer rows hold no text.
+pub(super) fn callout_frame_content_offset(row: &VisualRow) -> usize {
+    if row.callout_frame_kind().is_some()
+        && matches!(row.code_block_role, Some(CodeBlockRole::Content))
+    {
+        2
+    } else {
+        0
+    }
+}
+
 pub(super) fn calculate_cursor_x_position(
     cursor_col: usize,
     row: &VisualRow,
@@ -201,7 +264,7 @@ pub(super) fn calculate_cursor_x_position(
     };
     let prefix_width = UnicodeWidthStr::width(bullet_prefix);
 
-    Some(indent_width + prefix_width + cursor_col)
+    Some(indent_width + prefix_width + callout_frame_content_offset(row) + cursor_col)
 }
 
 pub(super) fn apply_parent_focus_connector(

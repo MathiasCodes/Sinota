@@ -191,6 +191,30 @@ impl WrappedBlock {
         })
     }
 
+    /// Wrap `text` narrower by `inset` columns while keeping `wrap_width` as
+    /// the cache width. Framed callouts reserve their frame columns this way,
+    /// so renderer, commands and click mapping find the same cache entry.
+    pub fn from_text_inset(
+        block_id: BlockId,
+        revision: u64,
+        wrap_width: usize,
+        inset: usize,
+        render_mode: RenderMode,
+        text: &str,
+        display_mapping: Option<DisplayMapping>,
+    ) -> RenderResult<Self> {
+        let mut wrapped = Self::from_text(
+            block_id,
+            revision,
+            wrap_width.saturating_sub(inset).max(1),
+            render_mode,
+            text,
+            display_mapping,
+        )?;
+        wrapped.wrap_width = wrap_width;
+        Ok(wrapped)
+    }
+
     /// Convert byte offset to (visual_line, x) position
     /// Input offset is raw offset; display mode converts via DisplayMapping.
     pub fn byte_offset_to_visual_pos(&self, raw_offset: usize) -> RenderResult<(usize, usize)> {

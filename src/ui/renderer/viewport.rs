@@ -668,10 +668,12 @@ impl<'a> ViewportRenderer<'a> {
         let wrapped = if render_mode == RenderMode::FocusedRaw {
             #[cfg(feature = "perf")]
             let _wrap_timer = RenderWrapTimer::new();
-            WrappedBlock::from_text(
+            // A focused framed callout keeps its frame and wraps narrower.
+            WrappedBlock::from_text_inset(
                 block_id,
                 revision,
                 self.wrap_width,
+                self.callout_frame_inset(&text),
                 render_mode,
                 &text,
                 None,
@@ -744,13 +746,17 @@ impl<'a> ViewportRenderer<'a> {
                 self.calculate_code_block_decoration_width(&resolved_text)
             };
             let adjusted_wrap_width = self.wrap_width.saturating_sub(decoration_width);
+            // A framed callout reserves its frame columns; it keeps the
+            // unadjusted cache width so clicks find the entry.
+            let frame_inset = self.callout_frame_inset(&text);
 
             #[cfg(feature = "perf")]
             let _wrap_timer = RenderWrapTimer::new();
-            WrappedBlock::from_text(
+            WrappedBlock::from_text_inset(
                 block_id,
                 revision,
                 adjusted_wrap_width,
+                frame_inset,
                 render_mode,
                 &display_text,
                 Some(mapping),

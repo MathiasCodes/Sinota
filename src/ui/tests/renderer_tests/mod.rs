@@ -31,6 +31,7 @@ use std::collections::HashSet;
 use unicode_width::UnicodeWidthStr;
 
 mod block_reference_and_selection_tests;
+mod callout_frame_tests;
 mod callout_tests;
 mod row_builder_characterisation;
 mod search_tests;

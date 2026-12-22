@@ -8,8 +8,8 @@
 use crate::core::commands::structure::extract_markdown_table_selection_text;
 use crate::core::commands::table_editor::parse_table_segment;
 use crate::core::config::{
-    BacklinksSortOrder, DeleteStrategy, LinkSchemeTable, PersistenceConfig, SmartQuotes,
-    TasksConfig,
+    BacklinksSortOrder, CalloutsConfig, DeleteStrategy, LinkSchemeTable, PersistenceConfig,
+    SmartQuotes, TasksConfig,
 };
 use crate::core::cursor::Cursor;
 use crate::core::document::{BlockId, Document, Page, PageKey};
@@ -190,6 +190,8 @@ pub struct CommandExecutor {
     pub(crate) tasks_overview_metadata_collection_count: std::cell::Cell<usize>,
     /// Effective link schemes used to detect external links (fixed per run).
     pub(in crate::core::commands) link_schemes: Rc<LinkSchemeTable>,
+    /// Callout configuration; framed callouts wrap narrower (fixed per run).
+    pub(in crate::core::commands) callouts: CalloutsConfig,
     /// Latest viewport height in rows for Select-mode page jumps.
     pub(in crate::core::commands) selection_jump_viewport_rows: usize,
     /// One-step guard that prevents immediate re-entry into table-row navigation
@@ -327,6 +329,7 @@ impl CommandExecutor {
             #[cfg(test)]
             tasks_overview_metadata_collection_count: std::cell::Cell::new(0),
             link_schemes: Rc::new(LinkSchemeTable::default()),
+            callouts: CalloutsConfig::default(),
             selection_jump_viewport_rows: 0,
             table_row_boundary_exit: None,
             auto_indent_after_heading_enter: true,
@@ -544,6 +547,15 @@ impl CommandExecutor {
         self.link_index
             .borrow_mut()
             .rebuild_from_document_with_schemes(&self.document, &self.link_schemes);
+    }
+
+    /// Set the callout configuration (`VisualConfig::callouts`). Framed
+    /// callouts reserve their frame columns when commands wrap a block.
+    pub fn set_callouts_config(&mut self, callouts: CalloutsConfig) {
+        if self.callouts != callouts {
+            self.callouts = callouts;
+            self.wrap_cache.clear();
+        }
     }
 
     /// Effective link schemes used to detect external links (shared, so

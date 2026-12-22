@@ -1631,7 +1631,25 @@ pub struct CalloutsConfig {
     pub caution: CalloutConfig,
 }
 
+/// Columns a callout frame takes from the text width: left border, one space,
+/// one space and right border (`spec/60-content-formatting.md` §3.4B.3).
+pub const CALLOUT_FRAME_INSET: usize = 4;
+
 impl CalloutsConfig {
+    /// Whether callouts of `kind` render inside a frame instead of a bar.
+    pub fn is_framed(&self, kind: crate::core::format::CalloutKind) -> bool {
+        self.get(kind).border_style != BorderStyle::None
+    }
+
+    /// Columns the frame takes from the text width of a block with stored
+    /// `text`: [`CALLOUT_FRAME_INSET`] for a framed callout, otherwise `0`.
+    pub fn frame_inset(&self, text: &str) -> usize {
+        match crate::core::format::detect_callout(text) {
+            Some(info) if self.is_framed(info.kind) => CALLOUT_FRAME_INSET,
+            _ => 0,
+        }
+    }
+
     /// Configuration of the given kind.
     pub fn get(&self, kind: crate::core::format::CalloutKind) -> &CalloutConfig {
         use crate::core::format::CalloutKind;

@@ -639,6 +639,40 @@ fn test_move_down_within_block_uses_visual_lines() {
 }
 
 #[test]
+fn test_move_down_in_framed_callout_wraps_with_the_frame_inset() {
+    use crate::core::config::{BorderStyle, CalloutsConfig};
+
+    let mut document = Document::new();
+    document.get_or_create_page("page".to_string());
+    let page_key = PageKey::from_name("page");
+    let block_id = document.create_block_with_text("NOTE: aaa bbb cc");
+    document.add_root_block_to_page(&page_key, block_id);
+
+    let mut executor = CommandExecutor::with_document_and_cursor(
+        document,
+        Cursor::new(block_id, 2),
+        Rc::new(RefCell::new(LinkIndex::new())),
+        1000,
+    );
+    executor.set_wrap_width(14);
+
+    // Unframed: the first row holds "NOTE: aaa bbb", the second "cc".
+    let wrapped = executor.wrap_block_for(block_id).unwrap();
+    assert_eq!(wrapped.rows.len(), 2);
+    assert_eq!(wrapped.rows[1].start_byte, 14);
+
+    // Framed: four columns go to the frame, so the second row is "bbb cc".
+    let mut callouts = CalloutsConfig::default();
+    callouts.note.border_style = BorderStyle::Single;
+    executor.set_callouts_config(callouts);
+    let wrapped = executor.wrap_block_for(block_id).unwrap();
+    assert_eq!(wrapped.rows[1].start_byte, 10);
+
+    assert!(executor.execute(Command::MoveDown).success);
+    assert_eq!(cursor_byte_offset(&executor), 12);
+}
+
+#[test]
 fn test_move_down_cross_block_uses_preferred_x() {
     let mut document = Document::new();
     document.get_or_create_page("page".to_string());
