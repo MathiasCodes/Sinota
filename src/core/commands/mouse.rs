@@ -65,6 +65,7 @@ impl CommandExecutor {
                 CommandResult::success(invalidations)
             }
             EditorMode::Select { selected_block, .. } => {
+                let in_cockpit = matches!(self.view_mode, ViewMode::TasksOverview { .. });
                 // Select the clicked block
                 if let Some(old_selected) = selected_block
                     && *old_selected != block_id
@@ -79,7 +80,14 @@ impl CommandExecutor {
                     table_row_selection: None,
                 };
 
-                CommandResult::success(invalidations)
+                let result = CommandResult::success(invalidations);
+                // In the cockpit a click only moves the selection: it expands
+                // nothing, so it neither dirties pages nor bumps generations.
+                if in_cockpit {
+                    result.with_shared_document_mutation(false)
+                } else {
+                    result
+                }
             }
             EditorMode::Visual { .. } => {
                 // Visual mode not yet implemented

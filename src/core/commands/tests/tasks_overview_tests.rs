@@ -2762,3 +2762,25 @@ fn ordinary_page_collapse_undo_redo_in_cockpit_keeps_history_neutral() {
     }
     assert!(executor.document.get_block(&outer).unwrap().collapsed);
 }
+
+#[test]
+fn cockpit_click_does_not_dirty_pages_or_bump_the_generation() {
+    let (mut executor, outer, nested, _last, _children) = executor_with_subtree_tasks();
+    assert!(executor.execute(Command::OpenTasksOverview).success);
+    executor.document.clear_all_dirty_flags();
+    let generation = executor.document.workspace_generation();
+    // A click on a task row, and one on a child row (which selects its task).
+    for block_id in [nested, outer] {
+        assert!(
+            executor
+                .execute(Command::ClickToPosition {
+                    block_id,
+                    char_offset: 0,
+                })
+                .success
+        );
+        assert_eq!(executor.selected_block(), Some(block_id));
+        assert_eq!(executor.document.dirty_page_count(), 0);
+        assert_eq!(executor.document.workspace_generation(), generation);
+    }
+}

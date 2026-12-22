@@ -106,6 +106,9 @@ pub struct ViewportRenderer<'a> {
     /// block-keyed cache lookup includes it, so cockpit-only text never mixes
     /// with ordinary rendering. Always `Source` outside cockpit task rows.
     text_variant: RenderTextVariant,
+    /// Set while rendering a cockpit child block: its first row is kept even
+    /// when it holds only an image embed shown as text.
+    keep_first_row: bool,
     now: chrono::DateTime<chrono::Utc>,
     #[cfg(test)]
     test_locale: Option<&'static str>,
@@ -219,6 +222,7 @@ impl<'a> ViewportRenderer<'a> {
             depth_offset: 0,
             mermaid_cache: None,
             text_variant: RenderTextVariant::Source,
+            keep_first_row: false,
             now: chrono::Utc::now(),
             #[cfg(test)]
             test_locale: None,

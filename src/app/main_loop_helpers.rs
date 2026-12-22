@@ -848,7 +848,8 @@ impl CommandListCapabilities {
             if !block.children.is_empty() {
                 capabilities.add("collapsible_block");
             }
-            if block.is_collapsed() {
+            // Expand acts only on blocks with children (spec 20 §4.9).
+            if block.is_collapsed() && !block.children.is_empty() {
                 capabilities.add("collapsed_block");
             }
         }

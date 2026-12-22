@@ -1407,3 +1407,26 @@ fn cockpit_collapse_undo_redo_update_rendered_bullet_and_subtree() {
     assert!(executor.execute(Command::ExpandBlock).success);
     assert_eq!(state(&executor), ("* Parent task".to_string(), 2));
 }
+
+#[test]
+fn image_only_child_keeps_its_bullet_row_above_its_descendants() {
+    let mut doc = Document::new();
+    let page = PageKey::from_name("Work");
+    doc.get_or_create_page("Work".to_string());
+    let task = doc.create_block_with_text("TODO Parent");
+    let image = doc.create_block_with_text("![](x.png)");
+    let below = doc.create_block_with_text("Below image");
+    doc.add_root_block_to_page(&page, task);
+    doc.set_parent(&image, Some(task));
+    doc.set_parent(&below, Some(image));
+    let config = config();
+    let cockpit = build(&doc, &config, TasksOverviewGrouping::Date, None, WIDTH);
+    let buffer = paint(&cockpit.rows, &config, None, WIDTH as u16, WIDTH as u16);
+    let image_rows = child_row_indices(&cockpit.rows, image);
+    assert_eq!(image_rows.len(), 1, "{:?}", cockpit.rows);
+    let column = |y: usize| cells(&buffer, y, cockpit.task_x(), cockpit.task_width);
+    assert_eq!(column(image_rows[0]).trim_end(), "  *");
+    let below_rows = child_row_indices(&cockpit.rows, below);
+    assert_eq!(below_rows[0], image_rows[0] + 1);
+    assert_eq!(column(below_rows[0]).trim_end(), "    * Below image");
+}

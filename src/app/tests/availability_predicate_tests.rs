@@ -889,3 +889,53 @@ fn availability_predicate_collapse_commands_follow_selected_cockpit_task() {
     assert!(!available(&executor, "collapse_block"));
     assert!(!available(&executor, "expand_block"));
 }
+
+#[test]
+fn expand_is_offered_only_for_collapsed_blocks_with_children() {
+    let expand_available = |executor: &CommandExecutor| {
+        let capabilities = live_command_capabilities(
+            executor,
+            &None,
+            false,
+            &crate::ui::page_search::PageSearchState::default(),
+        );
+        registry_requirement_available("collapsed_block", &capabilities)
+    };
+    let mut executor = executor();
+    let page = PageKey::from_name("default");
+    let leaf = executor
+        .document
+        .create_block_with_text("TODO leaf\ncollapsed:: true");
+    let parent = executor.document.create_block_with_text("TODO parent");
+    let child = executor.document.create_block_with_text("child");
+    executor.document.add_root_block_to_page(&page, leaf);
+    executor.document.add_root_block_to_page(&page, parent);
+    executor.document.set_parent(&child, Some(parent));
+    executor.document.get_block_mut(&leaf).unwrap().collapsed = true;
+    let select = |block| EditorMode::Select {
+        selected_block: Some(block),
+        multi_block_selection: None,
+        table_row_selection: None,
+    };
+
+    // Ordinary page.
+    executor.view_mode = ViewMode::single_page(page);
+    executor.set_editor_mode(select(leaf));
+    assert!(!expand_available(&executor));
+    executor.document.get_block_mut(&parent).unwrap().collapsed = true;
+    executor.set_editor_mode(select(parent));
+    assert!(expand_available(&executor));
+
+    // Cockpit: a collapsed leaf task has nothing to expand.
+    executor.document.get_block_mut(&parent).unwrap().collapsed = false;
+    assert!(
+        executor
+            .execute(crate::core::commands::Command::OpenTasksOverview)
+            .success
+    );
+    executor.set_editor_mode(select(leaf));
+    assert!(!expand_available(&executor));
+    executor.document.get_block_mut(&parent).unwrap().collapsed = true;
+    executor.set_editor_mode(select(parent));
+    assert!(expand_available(&executor));
+}

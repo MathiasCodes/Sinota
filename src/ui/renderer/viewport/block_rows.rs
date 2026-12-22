@@ -407,7 +407,8 @@ impl<'a> ViewportRenderer<'a> {
             // shows images as text only and reserves no blank image rows (spec
             // 180 §3.1), but keeps a task's first row even when its Task text is
             // empty, so the task keeps its table cells.
-            let keeps_cockpit_first_row = line_index == 0 && self.text_variant.is_task_cockpit();
+            let keeps_cockpit_first_row =
+                line_index == 0 && (self.text_variant.is_task_cockpit() || self.keep_first_row);
             let suppress_empty_content_row = is_display_mode
                 && row_text.is_empty()
                 && !row_inline_images.is_empty()

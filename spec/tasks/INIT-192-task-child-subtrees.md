@@ -58,6 +58,12 @@ Order: 192A → 192B (192B needs the visible subtree and bullet).
 - 2026-12-22 (Product Owner, 192B review): the inverse of an ordinary-page
   collapse transaction stays cursor-only, whatever view is active at Undo.
 
+- 2026-12-22 (Product Owner, final review): passed. Fixed: a cockpit click
+  no longer marks pages dirty; an image-only child keeps its bullet row;
+  Expand is offered only for collapsed blocks with children (all views).
+  Accepted: child rows show no derived duration line (spec 180 §3.5).
+  Deferred to STATUS: ordinary-page click dirtiness; fold Undo restoring text.
+
 ## Open Questions
 
 - None blocking.
