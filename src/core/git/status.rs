@@ -409,8 +409,10 @@ fn count_uncommitted(repo: &Repository, content_root_path: &Path) -> Result<usiz
     let mut opts = StatusOptions::new();
     opts.include_untracked(true);
     opts.include_ignored(false);
+    // libgit2 2.0 refreshes the index by default; status polling stays read-only.
+    opts.update_index(false);
     if let Some(pathspec) = content_root_pathspec(repo, content_root_path)? {
-        opts.pathspec(pathspec);
+        opts.pathspec(pathspec)?;
     }
 
     let statuses = repo.statuses(Some(&mut opts))?;
@@ -924,6 +926,40 @@ mod tests {
             } else {
                 panic!("Expected Dirty status");
             }
+        }
+
+        #[test]
+        fn test_compute_status_does_not_write_index() {
+            let (_temp_dir, repo) = create_test_repo();
+            create_initial_commit(&repo);
+
+            // Stage a file, then make its index stat data stale.
+            let file_path = repo.workdir().unwrap().join("stale.md");
+            fs::write(&file_path, "stale\n").unwrap();
+            let set_mtime = |secs: u64| {
+                let mtime = std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs);
+                fs::File::options()
+                    .write(true)
+                    .open(&file_path)
+                    .unwrap()
+                    .set_modified(mtime)
+                    .unwrap();
+            };
+            set_mtime(1_000_000_000);
+            let mut index = repo.index().unwrap();
+            index.add_path(std::path::Path::new("stale.md")).unwrap();
+            index.write().unwrap();
+            set_mtime(1_100_000_000);
+
+            compute_status(&repo).unwrap();
+
+            let index = git2::Index::open(&repo.path().join("index")).unwrap();
+            let entry = index.get_path(std::path::Path::new("stale.md"), 0).unwrap();
+            assert_eq!(
+                entry.mtime.seconds(),
+                1_000_000_000,
+                "Status polling must not refresh the index"
+            );
         }
 
         #[test]

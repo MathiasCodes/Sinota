@@ -1,19 +1,21 @@
 # Project Status
 
-Version: `0.191.0`
+Version: `0.191.1`
 
 ## Current
 
 Initiative 191 (single quotes and apostrophe, `spec/190-typographic-quotes.md`)
-is complete as `0.191.0` and merged into `main`. `0.190.0` is the first official release (tag `v0.190.0`);
-`0.190.1` and `0.191.0` are not yet released. Development runs in the public
-`Sinota` repository; `Sinota-Dev` remains a frozen private archive.
+is complete as `0.191.0` and merged into `main`. Bugfix `0.191.1` upgrades
+git2 to 0.22 (libgit2 2.0) for RUSTSEC-2026-0706. `0.190.0` is the first
+official release (tag `v0.190.0`); `0.190.1`, `0.191.0` and `0.191.1` are not
+yet released. Development runs in the public `Sinota` repository;
+`Sinota-Dev` remains a frozen private archive.
 
 ## Next
 
 No initiative in progress; choose the next one with the user. Before the next
-release: `cargo deny` fails on RUSTSEC-2026-0706 (git2 0.21, unsound
-`DiffBinaryFile::data()`, not used by Sinota).
+release, test Git sync manually (status, commit, pull with auto-stash, push)
+on top of libgit2 2.0.
 
 Later: decide smart quotes in table editor cells; quote folding in page-link
 and tag autocomplete and the property browser; check the 30-minute CI

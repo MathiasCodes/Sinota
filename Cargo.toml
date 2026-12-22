@@ -1,6 +1,6 @@
 [package]
 name = "sinota"
-version = "0.191.0"
+version = "0.191.1"
 edition = "2024"
 license = "MIT"
 rust-version = "1.92"
@@ -54,7 +54,7 @@ notify = "6.1"
 ignore = "0.4"
 
 # Git integration (libgit2 bindings)
-git2 = { version = "0.21", features = ["https", "ssh"] }
+git2 = { version = "0.22", features = ["https", "ssh"] }
 
 # Internationalization (i18n)
 rust-i18n = "3.0"
