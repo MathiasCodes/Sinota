@@ -1,20 +1,19 @@
 # Project Status
 
-Version: `0.191.1`
+Version: `0.192.0-initiative`
 
 ## Current
 
-Initiative 191 (single quotes and apostrophe, `spec/190-typographic-quotes.md`)
-is complete as `0.191.0` and merged into `main`. Bugfix `0.191.1` upgrades
-git2 to 0.22 (libgit2 2.0) for RUSTSEC-2026-0706; the user's manual Git sync
-test passed. `0.190.0` is the first
-official release (tag `v0.190.0`); `0.190.1`, `0.191.0` and `0.191.1` are not
-yet released. Development runs in the public `Sinota` repository;
-`Sinota-Dev` remains a frozen private archive.
+Initiative 192 (child subtrees and collapse in the task cockpit,
+`spec/tasks/INIT-192-task-child-subtrees.md`) started 2026-12-22 on branch
+`feature/init-192-task-child-subtrees`; 192A and 192B are open. `0.190.0` is
+the first official release (tag `v0.190.0`); `0.190.1`, `0.191.0` and
+`0.191.1` are not yet released. Development runs in the public `Sinota`
+repository; `Sinota-Dev` remains a frozen private archive.
 
 ## Next
 
-No initiative in progress; choose the next one with the user.
+Assign 192A to `dev-coder`, then 192B (risky, review).
 
 Later: decide smart quotes in table editor cells; quote folding in page-link
 and tag autocomplete and the property browser; check the 30-minute CI

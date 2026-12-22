@@ -892,7 +892,9 @@ Selection-wrap extension:
   - `ExpandBlock` expands the selected block **only if it has children**.
   - Both commands are idempotent (no-op if already in target state).
   - Leaf blocks are no-ops.
-- **TasksOverview exception:** `Left`/`Right` stay no-op in `TasksOverview`.
+- **TasksOverview:** The commands apply to the selected task's source block
+  with the same semantics and `collapsed::` persistence; child blocks shown
+  below a task are not selectable there (`spec/180-task-cockpit.md` §3.5).
 - **Edit mode:** Collapse commands switch to Select mode (same as `Esc`), keep the same block selected, then apply collapse/expand semantics.
 - **Persistence:** Collapsing writes `collapsed:: true` on the block. Expanding removes the `collapsed::` property.
 - **Selection semantics:** Collapsing hides children but they remain part of the selected subtree.
@@ -982,6 +984,8 @@ grouping and the session-scoped completed toggle.
 - `Ctrl+T` changes the selected real source task; source-backed cockpit
   commands can edit its due and priority via keyboard dialogs, following
   `spec/180-task-cockpit.md` §§4–5.
+- Each task row shows the task's child subtree; `Left`/`Right` collapse and
+  expand the selected task's source block (`spec/180-task-cockpit.md` §3.5).
 - Optional tracking commands act on the same real source task in this view,
   and on the active source block in normal pages and journals; see
   `spec/184-task-time-tracking.md` §2 and §5.

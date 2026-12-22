@@ -2,13 +2,13 @@
 
 Status: Canonical product specification for delivered behaviour.
 Date: 2026-10-30
-Basis: Approved task cockpit decisions, 25–26 October 2026; table row layout and No date ordering, 30 October 2026 (§3.1, §3.4).
+Basis: Approved task cockpit decisions, 25–26 October 2026; table row layout and No date ordering, 30 October 2026 (§3.1, §3.4); child subtrees and collapse, 22 December 2026 (§3.5).
 The optional Time column and status changes referenced below are future target
 behaviour under `spec/184-task-time-tracking.md`, not part of the delivered cockpit.
 
 ## Dependencies and scope
 
-Read with `spec/10-core-architecture.md`, `20-editor-interaction.md`, `30-text-buffer.md`, `40-rendering-pipeline.md`, `50-command-model.md`, `60-content-formatting.md`, `61-indexing-links-backlinks.md`, `67-navigation-history.md`, `75-backlinks-ui.md`, `80-journal-model.md`, `95-persistence.md`, `96-file-reload.md`, `97-workspace-management.md`, `147-mountable-markdown-directories.md`, `165-split-view-reference-pane.md`, `179-block-templates.md`, and `.agents/docs/architecture-rules.md` as applicable to each task.
+Read with `spec/10-core-architecture.md`, `16-configuration-structure.md`, `20-editor-interaction.md`, `30-text-buffer.md`, `40-rendering-pipeline.md`, `50-command-model.md`, `60-content-formatting.md`, `61-indexing-links-backlinks.md`, `67-navigation-history.md`, `75-backlinks-ui.md`, `80-journal-model.md`, `95-persistence.md`, `96-file-reload.md`, `97-workspace-management.md`, `147-mountable-markdown-directories.md`, `165-split-view-reference-pane.md`, `179-block-templates.md`, and `.agents/docs/architecture-rules.md` as applicable to each task.
 
 Extend the **existing** virtual `TasksOverview` target into a keyboard-first task cockpit; do not introduce a separate task system or persistent task database. Tasks stay ordinary source blocks in Markdown. Derived rows must not become writable document blocks or create page files. Keep the existing `[tasks]` enable/disable and virtual-page title behaviour (`spec/15-configuration.md`).
 
@@ -75,7 +75,7 @@ On opening the cockpit, show the following groups in order:
 
 Empty groups may be omitted. Each task row shows priority, status, task text, due date and source page/journal context, with optional time, in the table layout of §3.4. Group headers remain at the left margin; task rows start one visual indentation level inside their group. The indentation is presentation-only: task rows must not inherit source indentation or change stored Markdown, source identity, selection or navigation. Headers, the column header and spacing rows remain non-selectable. Apply the same layout to date, source-page and Completed groups.
 
-Markdown image embeds in cockpit task rows are text-only placeholders (their
+Markdown image embeds in cockpit task rows and their child rows (§3.5) are text-only placeholders (their
 alt text); the cockpit does not reserve blank image rows or emit image-protocol
 draw commands, even when the active terminal supports inline images. Opening
 the source block retains its ordinary page/journal image behaviour.
@@ -100,7 +100,7 @@ Task rows use fixed columns, in this order:
 |---|---|---|
 | Priority | 1 cell | `↑` high, empty for normal (explicit or absent), `↓` low, `?` for an invalid or ambiguous priority |
 | Status | longest status keyword (`DOING`) | `TODO`, `DOING` or `DONE`, styled as today |
-| Task | remaining width | Task text without the leading status keyword |
+| Task | remaining width | Bullet, then task text without the leading status keyword, then the child subtree (§3.5) |
 | Due | 10 cells | Valid due date as `YYYY-MM-DD`; empty when absent; `!` when the due property is invalid or ambiguous |
 | Time | fits the localised header and visible duration | Optional summed elapsed time; empty when absent; `!` on invalid tracking data (`spec/184-task-time-tracking.md` §4) |
 | Source | longest visible source label, at most 24 cells | Source page or journal display name, dimmed; longer labels are clipped with `…` |
@@ -108,16 +108,28 @@ Task rows use fixed columns, in this order:
 - Status, Due, Time and Source are at least as wide as their localised column header labels, so header labels are never clipped. If a time value cannot fit without reducing Task below its minimum, use the compact layout rather than clipping task text or imposing a duration limit.
 - Columns are separated by at least one space. Measure every symbol and label with the existing terminal-safe display width; do not use emoji.
 - Priority is never conveyed by colour alone. A distinct style for `↑`, `↓` and the warning markers `?` and `!` is allowed.
-- Only the first visual row of a task carries priority, status, due, time and source. Task text wraps inside the Task column; continuation rows leave the other columns blank, so wrapped text aligns with the task text.
-- The Task column renders the source block through the ordinary block renderer (inline formatting, links, image placeholders per §3.1). It hides `due::` and `priority::` lines that are the **valid, unambiguous** effective value of their field, and may hide valid, consistent `time::` interval lines represented in the Time column. Invalid, malformed and duplicate due/priority lines, invalid or inconsistent time-like lines, and all other property lines stay visible, so the problem remains findable next to its field marker. Hiding is presentation-only; stored Markdown is unchanged.
+- The Task column starts with the configured bullet: `collapsed_bullet` when the task's source block is collapsed, otherwise `standard_bullet` (`spec/16-configuration-structure.md`), as on ordinary pages.
+- Only the first visual row of a task carries priority, status, due, time and source. Task text wraps inside the Task column; continuation rows leave the other columns blank, so wrapped text aligns with the task text after the bullet. Child rows (§3.5) also leave the other columns blank.
+- The Task column renders the source block through the ordinary block renderer (inline formatting, links, image placeholders per §3.1). In the task block itself, it hides `due::` and `priority::` lines that are the **valid, unambiguous** effective value of their field, and may hide valid, consistent `time::` interval lines represented in the Time column. Invalid, malformed and duplicate due/priority lines, invalid or inconsistent time-like lines, and all other property lines stay visible, so the problem remains findable next to its field marker. Hiding is presentation-only; stored Markdown is unchanged.
 - The `?` and `!` markers replace the separate warning detail line. No secondary detail line is shown in table layout.
 - One non-selectable, localised column header line (Status, Task, Due, Time, Source; the Priority column header is empty) appears once at the top of the cockpit, below the page header and above the first group. An empty cockpit shows no column header.
 - The Source column is shown in both grouping modes.
-- Narrow viewports: when the Task column would be narrower than 20 cells, omit the Source column and its header label before Time. When it is still narrower than 20 cells, fall back to the previous compact layout: task text **including its status keyword** one indentation level inside the group (valid property lines stay hidden), followed by a wrapped secondary detail line (due date, priority, time, source) and any warning, without column header. A tracking error is labelled `Check time entries` / `Zeitangaben prüfen` in this detail line, not merely `!`.
+- Narrow viewports: when the Task column would be narrower than 20 cells, omit the Source column and its header label before Time. When it is still narrower than 20 cells, fall back to the previous compact layout: task text **including its status keyword** one indentation level inside the group (valid property lines stay hidden), followed by a wrapped secondary detail line (due date, priority, time, source) and any warning, without column header. A tracking error is labelled `Check time entries` / `Zeitangaben prüfen` in this detail line, not merely `!`. The child subtree (§3.5) follows below the detail line, one level deeper than the task.
+
+### 3.5 Child subtrees and collapse
+
+- Every task row shows the source block's descendants below the task text, as on ordinary pages: depth-first in document order, each child one visual indentation level deeper than its parent, through the ordinary block renderer with its own bullets. Child rows are presentation-only and do not change stored Markdown, source identity or projection order.
+- Child blocks render exactly as on ordinary pages, including their property lines. The §3.4 hiding of valid `due::`, `priority::` and `time::` lines applies only to the task block itself, not to children; metadata properties such as `id::` and `collapsed::` stay hidden as usual.
+- Collapse state comes from the source: when the task block carries `collapsed:: true`, its children are hidden and its bullet is `collapsed_bullet`. A collapsed descendant is shown with `collapsed_bullet` and without its own descendants.
+- A nested task keeps its own task row under §1–§3 **and** appears as an ordinary child row inside its ancestor task's subtree. It is not deduplicated, and either occurrence may be in a different group.
+- Only task rows are selectable. Child rows are never selected; `Up`/`Down` skip them like headers and spacing, and `Enter`, `Ctrl+T`, `d`, `p` and tracking commands continue to act on the selected task. A mouse click on a child row selects the task whose subtree contains it; it neither selects the child nor expands anything.
+- With a task selected, `Left` (`CollapseBlock`), `Right` (`ExpandBlock`) and `ToggleBlockCollapse` apply to the task's source block with the semantics of `spec/20-editor-interaction.md` §4.9: only when the block has children, idempotent, persisted by writing or removing `collapsed:: true` in the source block. Each change is one source mutation through the ordinary Command -> Transaction -> Undo/Redo path (§4.4–4.6); the task stays selected and the projection refreshes. Without a selected task, or for a task without children, the commands are no-ops.
+- Collapse state of descendants cannot be changed in the cockpit; the user opens the source to do so.
+- `editor.task_status_auto_fold` keeps its existing effect on the source block (`spec/20-editor-interaction.md` §4.10); the cockpit shows the resulting state.
 
 ## 4. Interaction and mutations
 
-1. Open the existing Tasks Overview command/virtual target; it remains a Select-only, read-only presentation surface. Maintain existing source navigation: `Enter` on a selected row opens its original source block in Edit mode, normal pages in SinglePage and journal sources in JournalStream at the correct day. `Up` on the first selected task and `Down` on the last selected task leave that task selected; neither clears selection nor wraps to the opposite end. Movement between groups still skips non-selectable headers and spacing. With no task selected, retain the existing Select-mode convention: `Down` selects the first task and `Up` selects the last; an empty cockpit remains without selection.
+1. Open the existing Tasks Overview command/virtual target; it remains a Select-only, read-only presentation surface. Maintain existing source navigation: `Enter` on a selected row opens its original source block in Edit mode, normal pages in SinglePage and journal sources in JournalStream at the correct day. `Up` on the first selected task and `Down` on the last selected task leave that task selected; neither clears selection nor wraps to the opposite end. Movement between groups still skips non-selectable headers, spacing and child rows (§3.5). With no task selected, retain the existing Select-mode convention: `Down` selects the first task and `Up` selects the last; an empty cockpit remains without selection.
 2. `CycleTaskStatus` continues to operate on the original source block, not virtual text. The result and Undo/Redo update the visible projection; when a row disappears after a change, remap selection according to the existing nearest-selectable-row contract.
 3. Provide compact **keyboard-driven dialogs** for editing the selected task's due date and priority, and discoverable commands to open them. They must not require a mouse. Use existing dialog and command availability conventions. The command IDs, default cockpit-only keybindings, modal input ownership and dialogue behaviour in §8 are normative. An affected field with an invalid, malformed or duplicate property must be shown with a warning and **cannot be edited through its cockpit dialog**; the dialog must not auto-repair it or attempt to choose a line. Source navigation remains available for manual repair.
 4. Opening or cancelling a dialog does not mutate data. A confirmed valid edit changes only the appropriate source-block property text, using a dedicated core mutation Command -> one own Transaction -> normal Undo/Redo path and the shared runtime execution boundary (`spec/50-command-model.md` §2.2, §4.2–4.3).
@@ -141,7 +153,7 @@ The user-approved rule is: **warn; do not evaluate invalid or ambiguous fields**
 ## 6. Reactivity, correctness and compatibility
 
 - Use the user's local date/time-zone semantics already established by `spec/80-journal-model.md`; date grouping must refresh when local midnight passes without needing a source edit. Date/time must not undermine deterministic headless command tests: derived projection should receive a controlled reference date for tests.
-- Keep the projection current after task-text edits, due/priority changes, status cycling, Undo/Redo, structural changes, template-subtree membership changes, source removal, external file reload, and workspace switches. Respect external-reload dirty-page conflict policy in `spec/96-file-reload.md`.
+- Keep the projection current after task-text edits, due/priority changes, status cycling, collapse/expand and child-block edits (including on ordinary pages), Undo/Redo, structural changes, template-subtree membership changes, source removal, external file reload, and workspace switches. Respect external-reload dirty-page conflict policy in `spec/96-file-reload.md`.
 - Continue honouring mounted content roots and workspace isolation (`spec/147-mountable-markdown-directories.md`, `97-workspace-management.md`); do not materialise virtual pages or missing journal pages merely to display task metadata.
 - Link occurrences on `due:: [[YYYY-MM-DD]]` are ordinary page links. Validate index updates and backlinks before/after save, reload and Undo/Redo. Links in template subtrees remain excluded from reverse-index sources per existing rules.
 - The headless editor core owns interpretation and commands; the TUI owns display and dialogs. Maintain existing centralised HashMap Document structure and no new sidecar task storage.
@@ -174,6 +186,10 @@ The user-approved rule is: **warn; do not evaluate invalid or ambiguous fields**
 - **TC-22** Valid, unambiguous `due::` and `priority::` lines are hidden in the Task column; consistent valid `time::` lines may also be hidden there. Invalid, malformed, duplicate due/priority, inconsistent time-like and unrelated property lines remain visible; stored Markdown, selection and source navigation are unaffected.
 - **TC-23** No date orders by effective priority, then journal sources newest day first, then normal pages in stable order, with document order within one source.
 - **TC-24** Narrowing the viewport first drops the Source column, then falls back to the compact two-line layout, without clipping task text or warnings; keep Time until the compact fallback and show its value or labelled warning in the detail line.
+- **TC-25** Every task row shows its child subtree in document order with ordinary rendering and bullets: in the Task column of the table layout, with the other columns blank, and below the detail line in the compact layout. Child property lines stay visible; only the task block's own valid `due::`/`priority::` lines are hidden.
+- **TC-26** Table task rows start with `standard_bullet`, or `collapsed_bullet` for a collapsed source block; a collapsed task shows no children, and a collapsed descendant shows no descendants.
+- **TC-27** `Left`/`Right` on a selected task with children write/remove `collapsed:: true` in the source block through one transaction each; Undo/Redo restore the state and the projection; the task stays selected. Leaf tasks and no selection are no-ops. The ordinary page shows the same collapse state.
+- **TC-28** A nested task appears both as its own task row and as a child row of its ancestor task. Child rows are never selectable: `Up`/`Down` skip them, a click on one selects its task, and boundary, remapping and back-navigation rules are unchanged.
 
 ## 8. Keyboard controls and compact dialogues
 
