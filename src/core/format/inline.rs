@@ -325,14 +325,27 @@ fn find_valid_highlight_end(text: &str, start: usize, len: usize) -> Option<usiz
 }
 
 fn is_highlight_opening_punctuation(ch: char) -> bool {
-    matches!(ch, '(' | '[' | '{' | '\"' | '„' | '“')
+    matches!(ch, '(' | '[' | '{' | '\"' | '„' | '“' | '\'' | '‚' | '‘')
 }
 
 fn is_highlight_closing_boundary(ch: char) -> bool {
     ch.is_whitespace()
         || matches!(
             ch,
-            ')' | ']' | '}' | '\"' | '”' | '“' | '’' | ',' | '.' | ';' | ':' | '!' | '?'
+            ')' | ']'
+                | '}'
+                | '\"'
+                | '”'
+                | '“'
+                | '’'
+                | '\''
+                | '‘'
+                | ','
+                | '.'
+                | ';'
+                | ':'
+                | '!'
+                | '?'
         )
 }
 

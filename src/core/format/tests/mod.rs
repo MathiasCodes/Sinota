@@ -654,6 +654,26 @@ fn highlight_closes_before_typographic_closing_quotes() {
 }
 
 #[test]
+fn highlight_works_inside_single_quotes() {
+    for text in ["'#a#'", "‚#a#‘", "‘#a#’"] {
+        let spans = parse_inline_markup(text, &LinkSchemeTable::default());
+        assert_eq!(spans.len(), 1, "{text}");
+        assert_eq!(spans[0].style, SpanStyle::Highlight, "{text}");
+        assert_eq!(
+            &text[spans[0].start_byte..spans[0].end_byte],
+            "#a#",
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn highlight_rejects_single_quote_after_letter_opening() {
+    let spans = parse_inline_markup("a#b#'", &LinkSchemeTable::default());
+    assert!(spans.iter().all(|span| span.style != SpanStyle::Highlight));
+}
+
+#[test]
 fn tag_not_parsed_inside_inline_code() {
     let spans = parse_inline_markup("`#Meeting`", &LinkSchemeTable::default());
     assert_eq!(spans.len(), 1);
