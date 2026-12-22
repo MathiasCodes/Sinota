@@ -95,8 +95,7 @@ fn test_select_arrow_navigation() {
         ),
         KeyAction::Command(Command::ExpandBlock)
     );
-
-    // TasksOverview keeps Left/Right as no-op
+    // TasksOverview folds the selected task source (spec 180 §3.5)
     let tasks_view = ViewMode::tasks_overview("Tasks".to_string());
     assert_eq!(
         keymap.map(
@@ -105,7 +104,7 @@ fn test_select_arrow_navigation() {
             false,
             &tasks_view
         ),
-        KeyAction::None
+        KeyAction::Command(Command::CollapseBlock)
     );
     assert_eq!(
         keymap.map(
@@ -114,7 +113,7 @@ fn test_select_arrow_navigation() {
             false,
             &tasks_view
         ),
-        KeyAction::None
+        KeyAction::Command(Command::ExpandBlock)
     );
 }
 

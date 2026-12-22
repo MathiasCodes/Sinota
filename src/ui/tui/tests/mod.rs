@@ -561,7 +561,7 @@ fn test_keymap_arrow_keys() {
     );
     assert_eq!(
         keymap.map_key(left, select_mode(), HAS_SEL, &tasks_overview_view()),
-        None
+        Some(Command::CollapseBlock)
     );
 
     let right = KeyEvent::new(KeyCode::Right, KeyModifiers::NONE);
@@ -575,7 +575,7 @@ fn test_keymap_arrow_keys() {
     );
     assert_eq!(
         keymap.map_key(right, select_mode(), HAS_SEL, &tasks_overview_view()),
-        None
+        Some(Command::ExpandBlock)
     );
 }
 

@@ -837,3 +837,55 @@ fn cycle_task_status_command_list_offers_plain_blocks_only_with_a_target() {
             .any(|row| row.action == action)
     );
 }
+
+#[test]
+fn availability_predicate_collapse_commands_follow_selected_cockpit_task() {
+    let mut executor = executor();
+    let page = PageKey::from_name("default");
+    let parent = executor.document.create_block_with_text("TODO parent");
+    let leaf = executor.document.create_block_with_text("TODO leaf");
+    let child = executor.document.create_block_with_text("child");
+    executor.document.add_root_block_to_page(&page, parent);
+    executor.document.add_root_block_to_page(&page, leaf);
+    executor.document.set_parent(&child, Some(parent));
+    assert!(
+        executor
+            .execute(crate::core::commands::Command::OpenTasksOverview)
+            .success
+    );
+    let available = |executor: &CommandExecutor, id: &str| {
+        let mode = executor.editor_mode().clone();
+        let capabilities = CommandListCapabilities::from_executor(executor)
+            .with_command_list_context(
+                &mode,
+                mode.selected_block().is_some(),
+                &executor.view_mode,
+                &None,
+                false,
+            );
+        registry_entry_available(command_registry_entry(id).unwrap(), &capabilities)
+    };
+    let select = |executor: &mut CommandExecutor, block| {
+        executor.set_editor_mode(EditorMode::Select {
+            selected_block: block,
+            multi_block_selection: None,
+            table_row_selection: None,
+        });
+    };
+
+    select(&mut executor, Some(parent));
+    assert!(available(&executor, "collapse_block"));
+    assert!(!available(&executor, "expand_block"));
+    assert!(
+        executor
+            .execute(crate::core::commands::Command::CollapseBlock)
+            .success
+    );
+    assert!(available(&executor, "expand_block"));
+    select(&mut executor, Some(leaf));
+    assert!(!available(&executor, "collapse_block"));
+    assert!(!available(&executor, "expand_block"));
+    select(&mut executor, None);
+    assert!(!available(&executor, "collapse_block"));
+    assert!(!available(&executor, "expand_block"));
+}

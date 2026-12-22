@@ -292,6 +292,31 @@ impl CommandExecutor {
         }
 
         match command {
+            // Cockpit folds mutate the source block from a read-only virtual
+            // view, so they must be restorable; ordinary pages keep their
+            // existing (selection-only) history behaviour.
+            Command::ToggleBlockCollapse | Command::CollapseBlock | Command::ExpandBlock
+                if matches!(
+                    self.view_mode,
+                    crate::core::view_mode::ViewMode::TasksOverview { .. }
+                ) =>
+            {
+                let EditorMode::Select {
+                    selected_block: Some(block_id),
+                    ..
+                } = before_mode
+                else {
+                    return TransactionDelta::CursorOnly;
+                };
+                let Some(block) = before_state.get_block(block_id) else {
+                    return TransactionDelta::CursorOnly;
+                };
+                TransactionDelta::TaskStatusEdit {
+                    block_id: *block_id,
+                    old_text: block.text.clone(),
+                    old_collapsed: block.collapsed,
+                }
+            }
             Command::CycleTaskStatus => {
                 let block_id = match before_mode {
                     EditorMode::Edit { cursor, .. } => cursor.block_id,

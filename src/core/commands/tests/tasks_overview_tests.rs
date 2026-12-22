@@ -2545,3 +2545,220 @@ fn clicking_a_task_in_the_overview_selects_it_without_expanding_ancestors() {
     assert_eq!(executor.selected_block(), Some(last));
     assert!(!children.contains(&last));
 }
+
+fn select_in_cockpit(executor: &mut CommandExecutor, block: Option<BlockId>) {
+    executor.set_editor_mode(EditorMode::Select {
+        selected_block: block,
+        multi_block_selection: None,
+        table_row_selection: None,
+    });
+}
+
+#[test]
+fn cockpit_collapse_expand_and_toggle_write_source_state_in_one_transaction_each() {
+    let (mut executor, outer, nested, _last, _children) = executor_with_subtree_tasks();
+    assert!(executor.execute(Command::OpenTasksOverview).success);
+    assert_eq!(executor.selected_block(), Some(outer));
+    let page = PageKey::from_name("subtree");
+    executor.document.clear_all_dirty_flags();
+    assert_eq!(executor.document.dirty_page_count(), 0);
+
+    assert!(executor.execute(Command::CollapseBlock).success);
+    assert!(executor.document.get_block(&outer).unwrap().collapsed);
+    assert_eq!(executor.document.dirty_page_count(), 1);
+    assert!(executor.document.get_page(&page).is_some_and(|p| p.dirty));
+    assert_eq!(executor.selected_block(), Some(outer));
+    // Idempotent: no second transaction.
+    let depth = executor.undo_stack_len();
+    assert!(executor.execute(Command::CollapseBlock).success);
+    assert_eq!(executor.undo_stack_len(), depth);
+
+    assert!(executor.execute(Command::ExpandBlock).success);
+    assert!(!executor.document.get_block(&outer).unwrap().collapsed);
+    assert_eq!(executor.undo_stack_len(), depth + 1);
+    assert!(executor.execute(Command::ExpandBlock).success);
+    assert_eq!(executor.undo_stack_len(), depth + 1);
+
+    assert!(executor.execute(Command::ToggleBlockCollapse).success);
+    assert!(executor.document.get_block(&outer).unwrap().collapsed);
+    assert!(executor.execute(Command::ToggleBlockCollapse).success);
+    assert!(!executor.document.get_block(&outer).unwrap().collapsed);
+    assert_eq!(executor.selected_block(), Some(outer));
+    // Nested task stays a task row of the projection.
+    assert!(
+        executor
+            .collect_tasks_overview_projection()
+            .iter()
+            .any(|row| row.source_block_id() == Some(nested))
+    );
+}
+
+#[test]
+fn cockpit_collapse_leaf_task_without_selection_or_with_missing_source_is_noop() {
+    let (mut executor, _alpha, _beta, alpha_task, beta_task) = build_executor_with_tasks();
+    assert!(executor.execute(Command::OpenTasksOverview).success);
+    let depth = executor.undo_stack_len();
+
+    // Leaf task.
+    select_in_cockpit(&mut executor, Some(alpha_task));
+    for command in [
+        Command::CollapseBlock,
+        Command::ExpandBlock,
+        Command::ToggleBlockCollapse,
+    ] {
+        assert!(executor.execute(command).success);
+    }
+    assert_eq!(executor.undo_stack_len(), depth);
+
+    // No selection: must not fall back to the first block in view.
+    let child = executor.document.create_block();
+    executor.document.set_parent(&child, Some(alpha_task));
+    select_in_cockpit(&mut executor, None);
+    for command in [Command::CollapseBlock, Command::ToggleBlockCollapse] {
+        assert!(executor.execute(command).success);
+    }
+    assert!(!executor.document.get_block(&alpha_task).unwrap().collapsed);
+    assert_eq!(executor.undo_stack_len(), depth);
+
+    // Selected block that is not a projected task row.
+    let plain = executor.document.create_block_with_text("plain note");
+    executor
+        .document
+        .add_root_block_to_page(&PageKey::from_name("alpha"), plain);
+    let plain_child = executor.document.create_block();
+    executor.document.set_parent(&plain_child, Some(plain));
+    select_in_cockpit(&mut executor, Some(plain));
+    assert!(executor.execute(Command::CollapseBlock).success);
+    assert!(!executor.document.get_block(&plain).unwrap().collapsed);
+    let _ = beta_task;
+    assert_eq!(executor.undo_stack_len(), depth);
+}
+
+#[test]
+fn cockpit_collapse_undo_redo_restores_state_and_selection() {
+    let (mut executor, outer, _nested, _last, _children) = executor_with_subtree_tasks();
+    assert!(executor.execute(Command::OpenTasksOverview).success);
+    assert!(executor.execute(Command::CollapseBlock).success);
+    assert!(executor.document.get_block(&outer).unwrap().collapsed);
+
+    assert!(executor.execute(Command::Undo).success);
+    assert!(!executor.document.get_block(&outer).unwrap().collapsed);
+    assert_eq!(executor.selected_block(), Some(outer));
+    assert!(executor.execute(Command::Redo).success);
+    assert!(executor.document.get_block(&outer).unwrap().collapsed);
+    assert_eq!(executor.selected_block(), Some(outer));
+}
+
+#[test]
+fn cockpit_collapse_persists_to_the_right_source_block() {
+    let (mut executor, outer, _nested, last, _children) = executor_with_subtree_tasks();
+    assert!(executor.execute(Command::OpenTasksOverview).success);
+    assert!(executor.execute(Command::CollapseBlock).success);
+    let page = executor
+        .document
+        .find_page_of_block(&outer)
+        .unwrap()
+        .clone();
+    let saved =
+        crate::core::persistence::PageFile::from_page_in_document(&page, &executor.document)
+            .to_markdown();
+    assert_eq!(saved.matches("collapsed:: true").count(), 1);
+    let (_, blocks, _) =
+        crate::core::persistence::PageFile::from_markdown(&saved, "subtree", "subtree")
+            .to_page_and_blocks();
+    let collapsed: Vec<_> = blocks.values().filter(|b| b.collapsed).collect();
+    assert_eq!(collapsed.len(), 1);
+    assert_eq!(collapsed[0].text_content(), "TODO outer");
+    assert!(
+        executor
+            .document
+            .get_block(&last)
+            .is_some_and(|b| !b.collapsed)
+    );
+
+    assert!(executor.execute(Command::ExpandBlock).success);
+    let saved =
+        crate::core::persistence::PageFile::from_page_in_document(&page, &executor.document)
+            .to_markdown();
+    assert!(!saved.contains("collapsed::"));
+}
+
+#[test]
+fn cockpit_collapse_undo_marks_source_page_dirty() {
+    let (mut executor, outer, _nested, _last, _children) = executor_with_subtree_tasks();
+    assert!(executor.execute(Command::OpenTasksOverview).success);
+    assert!(executor.execute(Command::CollapseBlock).success);
+    executor.document.clear_all_dirty_flags();
+    assert!(executor.execute(Command::Undo).success);
+    assert!(!executor.document.get_block(&outer).unwrap().collapsed);
+    assert_eq!(executor.document.dirty_page_count(), 1);
+    executor.document.clear_all_dirty_flags();
+    assert!(executor.execute(Command::Redo).success);
+    assert_eq!(executor.document.dirty_page_count(), 1);
+}
+
+#[test]
+fn collapse_noops_never_mark_pages_dirty() {
+    let (mut executor, outer, _nested, last, _children) = executor_with_subtree_tasks();
+    assert!(executor.execute(Command::OpenTasksOverview).success);
+    // An earlier collapse transaction sits on the undo stack.
+    assert!(executor.execute(Command::CollapseBlock).success);
+    executor.document.clear_all_dirty_flags();
+    let depth = executor.undo_stack_len();
+
+    // Leaf task, already-collapsed block, expand of a collapsed-no-more state,
+    // and no selection.
+    select_in_cockpit(&mut executor, Some(last));
+    for command in [
+        Command::CollapseBlock,
+        Command::ExpandBlock,
+        Command::ToggleBlockCollapse,
+    ] {
+        assert!(executor.execute(command).success);
+    }
+    select_in_cockpit(&mut executor, Some(outer));
+    assert!(executor.execute(Command::CollapseBlock).success);
+    select_in_cockpit(&mut executor, None);
+    assert!(executor.execute(Command::ToggleBlockCollapse).success);
+    assert_eq!(executor.document.dirty_page_count(), 0);
+    assert_eq!(executor.undo_stack_len(), depth);
+}
+
+#[test]
+fn ordinary_page_collapse_noops_never_mark_pages_dirty() {
+    let (mut executor, outer, _nested, last, _children) = executor_with_subtree_tasks();
+    select_in_cockpit(&mut executor, Some(outer));
+    assert!(executor.execute(Command::CollapseBlock).success);
+    executor.document.clear_all_dirty_flags();
+    select_in_cockpit(&mut executor, Some(last));
+    assert!(executor.execute(Command::CollapseBlock).success);
+    select_in_cockpit(&mut executor, Some(outer));
+    assert!(executor.execute(Command::CollapseBlock).success);
+    assert_eq!(executor.document.dirty_page_count(), 0);
+}
+
+#[test]
+fn ordinary_page_collapse_undo_redo_in_cockpit_keeps_history_neutral() {
+    let (mut executor, outer, _nested, last, _children) = executor_with_subtree_tasks();
+    select_in_cockpit(&mut executor, Some(outer));
+    assert!(executor.execute(Command::CollapseBlock).success);
+    assert!(executor.execute(Command::OpenTasksOverview).success);
+    select_in_cockpit(&mut executor, Some(last));
+    let text = executor.document.get_block(&last).unwrap().text_content();
+
+    assert!(executor.execute(Command::Undo).success);
+    assert!(executor.execute(Command::Redo).success);
+    assert!(!executor.document.get_block(&last).unwrap().collapsed);
+    assert_eq!(
+        executor.document.get_block(&last).unwrap().text_content(),
+        text
+    );
+    // Neither stack holds a snapshot of the unrelated cockpit task.
+    for transaction in executor.undo_stack.iter().chain(&executor.redo_stack) {
+        assert!(matches!(
+            transaction.delta,
+            crate::core::commands::TransactionDelta::CursorOnly
+        ));
+    }
+    assert!(executor.document.get_block(&outer).unwrap().collapsed);
+}

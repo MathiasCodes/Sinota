@@ -424,6 +424,11 @@ impl CommandExecutor {
         let mut inv = InvalidationSet::new();
 
         let target_block = match &self.editor_mode {
+            // The cockpit is a read-only virtual view: only the selected,
+            // still-eligible source task may be folded (spec 180 §4.6).
+            _ if matches!(self.view_mode, ViewMode::TasksOverview { .. }) => self
+                .selected_tasks_overview_source()
+                .map(|(_, block_id)| block_id),
             EditorMode::Edit { cursor, .. } => {
                 let block_id = cursor.block_id;
                 self.editor_mode = EditorMode::Select {
@@ -441,20 +446,20 @@ impl CommandExecutor {
         };
 
         let Some(block_id) = target_block else {
-            return CommandResult::success(inv);
+            return CommandResult::success(inv).with_shared_document_mutation(false);
         };
 
         let Some(block) = self.document.get_block(&block_id) else {
-            return CommandResult::success(inv);
+            return CommandResult::success(inv).with_shared_document_mutation(false);
         };
 
         if block.children.is_empty() {
-            return CommandResult::success(inv);
+            return CommandResult::success(inv).with_shared_document_mutation(false);
         }
 
         let new_state = target_collapsed.unwrap_or(!block.collapsed);
         if new_state == block.collapsed {
-            return CommandResult::success(inv);
+            return CommandResult::success(inv).with_shared_document_mutation(false);
         }
 
         let before_state = self.document.clone();

@@ -835,7 +835,16 @@ impl CommandListCapabilities {
         ) {
             capabilities.add("page_property_source_block");
         }
-        if let Some(block) = active_block {
+        // In the cockpit the fold target is the selected, still-eligible
+        // source task; elsewhere it is the active block.
+        let collapse_target = if matches!(executor.view_mode, ViewMode::TasksOverview { .. }) {
+            executor
+                .selected_tasks_overview_source()
+                .and_then(|(_, block_id)| executor.document.get_block(&block_id))
+        } else {
+            active_block
+        };
+        if let Some(block) = collapse_target {
             if !block.children.is_empty() {
                 capabilities.add("collapsible_block");
             }
@@ -904,10 +913,11 @@ impl CommandListCapabilities {
                 _ => {}
             }
         }
-        if executor
-            .selected_block()
-            .and_then(|block_id| executor.document.get_block(&block_id))
-            .is_some_and(|block| !block.children.is_empty())
+        if !matches!(executor.view_mode, ViewMode::TasksOverview { .. })
+            && executor
+                .selected_block()
+                .and_then(|block_id| executor.document.get_block(&block_id))
+                .is_some_and(|block| !block.children.is_empty())
         {
             capabilities.add("collapsible_block");
         }

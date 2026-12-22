@@ -119,13 +119,13 @@ Generated from Sinota's compiled command registry. This is a reference, not a pr
 | `F1` | `open_help` | surface:ordinary | Standard binding |
 | `F3` | `find_next_match` | input_owner:view_search | Standard binding |
 | `Home` | `home` | mode:edit, mode:select | Standard binding |
-| `Left` | `collapse_block` | mode:select, view:single, view:journal | Standard binding |
+| `Left` | `collapse_block` | mode:select, view:single, view:journal, view:tasks_overview | Standard binding |
 | `Left` | `move_left` | mode:edit | Standard binding |
 | `Left` | `table_move_cursor_left` | table_editor:active_navigation | Standard binding |
 | `PageDown` | `select_page_down` | mode:select | Standard binding |
 | `PageUp` | `select_page_up` | mode:select | Standard binding |
 | `R` | `table_insert_row_above` | table_editor:active_navigation | Standard binding |
-| `Right` | `expand_block` | mode:select, view:single, view:journal | Standard binding |
+| `Right` | `expand_block` | mode:select, view:single, view:journal, view:tasks_overview | Standard binding |
 | `Right` | `move_right` | mode:edit | Standard binding |
 | `Right` | `table_move_cursor_right` | table_editor:active_navigation | Standard binding |
 | `Shift+Down` | `extend_block_selection_down` | mode:select | Standard binding |

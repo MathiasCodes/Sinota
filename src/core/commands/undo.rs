@@ -13,6 +13,23 @@ use crate::core::document::{Block, BlockId, PageKey};
 use crate::core::text::TextBuffer;
 
 impl CommandExecutor {
+    /// Inverse delta for undo/redo. Collapse transactions recorded outside the
+    /// cockpit stay history-only, whatever view is active now.
+    fn inverse_delta_for(
+        &self,
+        transaction: &Transaction,
+        current_mode: &crate::core::commands::EditorMode,
+    ) -> TransactionDelta {
+        if matches!(
+            transaction.command,
+            Command::ToggleBlockCollapse | Command::CollapseBlock | Command::ExpandBlock
+        ) && matches!(transaction.delta, TransactionDelta::CursorOnly)
+        {
+            return TransactionDelta::CursorOnly;
+        }
+        self.create_delta_from_command(&transaction.command, &self.document, current_mode)
+    }
+
     fn snapshot_tree_operation_multi(&self, entries: &[TreeOperationEntry]) -> TransactionDelta {
         let mut snap_entries = Vec::new();
 
@@ -867,7 +884,7 @@ impl CommandExecutor {
                 self.snapshot_tree_operation_multi(entries)
             } else {
                 // Create inverse delta for redo (normal case)
-                self.create_delta_from_command(&transaction.command, &self.document, &current_mode)
+                self.inverse_delta_for(&transaction, &current_mode)
             };
 
             // Apply the delta to undo the command
@@ -963,7 +980,7 @@ impl CommandExecutor {
                 self.tracking_text_inverse(&transaction.delta)
             } else {
                 // Create inverse delta for undo (normal case)
-                self.create_delta_from_command(&transaction.command, &self.document, &current_mode)
+                self.inverse_delta_for(&transaction, &current_mode)
             };
             self.apply_delta(&transaction.delta, &transaction.command);
 

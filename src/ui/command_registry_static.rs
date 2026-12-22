@@ -701,6 +701,7 @@ pub(super) const DECLARATIONS: &[RegistryDeclaration] = &[
             RegistryToken::new(RegistryDimension::Requires, "collapsible_block"),
             RegistryToken::new(RegistryDimension::View, "single"),
             RegistryToken::new(RegistryDimension::View, "journal"),
+            RegistryToken::new(RegistryDimension::View, "tasks_overview"),
         ],
         command_list_visibility: CommandListVisibility::Executable,
         labels: LabelMetadata {
@@ -715,6 +716,7 @@ pub(super) const DECLARATIONS: &[RegistryDeclaration] = &[
                 RegistryToken::new(RegistryDimension::Mode, "select"),
                 RegistryToken::new(RegistryDimension::View, "single"),
                 RegistryToken::new(RegistryDimension::View, "journal"),
+                RegistryToken::new(RegistryDimension::View, "tasks_overview"),
             ],
         }],
         intentionally_unbound: false,
@@ -728,6 +730,7 @@ pub(super) const DECLARATIONS: &[RegistryDeclaration] = &[
             RegistryToken::new(RegistryDimension::Requires, "collapsed_block"),
             RegistryToken::new(RegistryDimension::View, "single"),
             RegistryToken::new(RegistryDimension::View, "journal"),
+            RegistryToken::new(RegistryDimension::View, "tasks_overview"),
         ],
         command_list_visibility: CommandListVisibility::Executable,
         labels: LabelMetadata {
@@ -742,6 +745,7 @@ pub(super) const DECLARATIONS: &[RegistryDeclaration] = &[
                 RegistryToken::new(RegistryDimension::Mode, "select"),
                 RegistryToken::new(RegistryDimension::View, "single"),
                 RegistryToken::new(RegistryDimension::View, "journal"),
+                RegistryToken::new(RegistryDimension::View, "tasks_overview"),
             ],
         }],
         intentionally_unbound: false,

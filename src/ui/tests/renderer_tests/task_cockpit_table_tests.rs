@@ -1360,3 +1360,50 @@ fn compact_layout_shows_the_subtree_below_the_detail_line_one_level_deeper() {
     );
     assert!(row_indices(&cockpit.rows, fixture.folded_child).is_empty());
 }
+
+#[test]
+fn cockpit_collapse_undo_redo_update_rendered_bullet_and_subtree() {
+    use crate::core::commands::{Command, CommandExecutor, EditorMode};
+    use crate::core::cursor::Cursor;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    let fixture = subtree_fixture();
+    let mut executor = CommandExecutor::with_document_and_cursor(
+        fixture.doc,
+        Cursor::new(fixture.parent, 0),
+        Rc::new(RefCell::new(crate::core::index::LinkIndex::new())),
+        1000,
+    );
+    assert!(executor.execute(Command::OpenTasksOverview).success);
+    executor.set_editor_mode(EditorMode::Select {
+        selected_block: Some(fixture.parent),
+        multi_block_selection: None,
+        table_row_selection: None,
+    });
+    let config = config();
+    let state = |executor: &CommandExecutor| {
+        let cockpit = build(
+            &executor.document,
+            &config,
+            TasksOverviewGrouping::Date,
+            None,
+            WIDTH,
+        );
+        let buffer = paint(&cockpit.rows, &config, None, WIDTH as u16, WIDTH as u16);
+        let row = task_row_indices(&cockpit.rows, fixture.parent)[0];
+        let text = cells(&buffer, row, cockpit.task_x(), cockpit.task_width);
+        let children = child_row_indices(&cockpit.rows, fixture.child).len();
+        (text.trim_end().to_string(), children)
+    };
+
+    assert_eq!(state(&executor), ("* Parent task".to_string(), 2));
+    assert!(executor.execute(Command::CollapseBlock).success);
+    assert_eq!(state(&executor), (">> Parent task".to_string(), 0));
+    assert!(executor.execute(Command::Undo).success);
+    assert_eq!(state(&executor), ("* Parent task".to_string(), 2));
+    assert!(executor.execute(Command::Redo).success);
+    assert_eq!(state(&executor), (">> Parent task".to_string(), 0));
+    assert!(executor.execute(Command::ExpandBlock).success);
+    assert_eq!(state(&executor), ("* Parent task".to_string(), 2));
+}

@@ -7366,7 +7366,8 @@ fn shared_document_mutation_dispatch_refreshes_both_panes_for_collapse_and_creat
         &config
     );
     assert!(executor.document.get_block(&parent).unwrap().collapsed);
-    assert_dual_pane_document_mutation_refresh(&executor, &runtime_state, 1, 1, Some(17));
+    // A no-op is not a document mutation: nothing is refreshed.
+    assert!(runtime_state.viewport.has_cached_neighborhood());
     assert_eq!(executor.navigation_history, history_before_noop);
 
     runtime_state

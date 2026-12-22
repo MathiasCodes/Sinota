@@ -879,3 +879,61 @@ fn pck10_command_list_external_active_visible_reference_hidden_for_bound_and_unb
             ))));
     }
 }
+
+#[test]
+fn tasks_overview_command_list_offers_collapse_commands_only_for_foldable_selected_task() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let page = PageKey::from_name("cockpit-collapse-list");
+    executor
+        .document
+        .get_or_create_page(page.as_str().to_string());
+    let parent = executor.document.create_block_with_text("TODO parent");
+    let leaf = executor.document.create_block_with_text("TODO leaf");
+    executor.document.add_root_block_to_page(&page, parent);
+    executor.document.add_root_block_to_page(&page, leaf);
+    let child = executor.document.create_block_with_text("child");
+    executor.document.set_parent(&child, Some(parent));
+    assert!(executor.execute(Command::OpenTasksOverview).success);
+    let keymap = Keymap::arrow_first();
+    let offered = |executor: &CommandExecutor| {
+        let capabilities = CommandListCapabilities::from_executor(executor);
+        let entries = build_command_list_entries_with_capabilities(
+            &keymap,
+            executor.editor_mode().clone(),
+            executor.editor_mode().selected_block().is_some(),
+            &executor.view_mode,
+            &None,
+            false,
+            &capabilities,
+        );
+        [
+            Command::ToggleBlockCollapse,
+            Command::CollapseBlock,
+            Command::ExpandBlock,
+        ]
+        .map(|command| {
+            entries
+                .iter()
+                .any(|entry| entry.action == Some(KeyAction::Command(command.clone())))
+        })
+    };
+    let select = |executor: &mut CommandExecutor, block| {
+        executor.set_editor_mode(EditorMode::Select {
+            selected_block: block,
+            multi_block_selection: None,
+            table_row_selection: None,
+        });
+    };
+
+    select(&mut executor, Some(parent));
+    assert_eq!(offered(&executor), [true, true, false]);
+    assert!(executor.execute(Command::CollapseBlock).success);
+    assert_eq!(offered(&executor), [true, true, true]);
+    select(&mut executor, Some(leaf));
+    assert_eq!(offered(&executor), [false, false, false]);
+    select(&mut executor, None);
+    assert_eq!(offered(&executor), [false, false, false]);
+    // A stale selection that is no projected task row offers nothing.
+    select(&mut executor, Some(child));
+    assert_eq!(offered(&executor), [false, false, false]);
+}

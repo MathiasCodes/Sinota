@@ -28,7 +28,7 @@ and expand the selected task like everywhere else.
 | Task | Risk | Status | Commit |
 |---|---|---|---|
 | 192A Show child subtrees in cockpit rows | normal | done | see Git log |
-| 192B Collapse and expand tasks in the cockpit | risky | open | — |
+| 192B Collapse and expand tasks in the cockpit | risky | done | see Git log |
 
 Status values: `open`, `in progress`, `review`, `done`.
 
@@ -49,7 +49,14 @@ Order: 192A → 192B (192B needs the visible subtree and bullet).
 - 2026-12-22: Child property lines stay visible; only the task block's own
   valid `due::`/`priority::` (and consistent `time::`) lines are hidden.
 - 2026-12-22 (Product Owner, derived): a mouse click on a child row selects
-  its task, without expanding anything.
+  its task, without expanding anything; a click on a task row selects it
+  (clicks in the cockpit had no effect before).
+- 2026-12-22 (Product Owner, 192B review): a collapse command that changes
+  nothing is not a mutation on any view: it marks no page dirty and records
+  no history. Side effect on ordinary pages: `Left`/`Right` with no selection
+  on a leaf first block no longer selects that block.
+- 2026-12-22 (Product Owner, 192B review): the inverse of an ordinary-page
+  collapse transaction stays cursor-only, whatever view is active at Undo.
 
 ## Open Questions
 
