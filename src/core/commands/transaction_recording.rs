@@ -6,7 +6,10 @@ use super::{
 use crate::core::document::{BlockId, Document, PageKey};
 use std::collections::HashSet;
 
-fn deleted_block_entries(doc: &Document, deleted_ids: Vec<BlockId>) -> Vec<DeletedBlockEntry> {
+pub(super) fn deleted_block_entries(
+    doc: &Document,
+    deleted_ids: Vec<BlockId>,
+) -> Vec<DeletedBlockEntry> {
     let mut entries = Vec::new();
     for block_id in deleted_ids {
         let Some(block) = doc.get_block(&block_id) else {
@@ -1188,6 +1191,21 @@ impl CommandExecutor {
                     }
                 }
             }
+            TransactionDelta::ListNumbering { texts, frontmatter } => {
+                // Only pages of changed owners: with several selected blocks
+                // the selected one may sit on an unchanged page.
+                touched.extend(
+                    texts
+                        .iter()
+                        .filter_map(|(block_id, _)| page_key_for_block(*block_id)),
+                );
+                touched.extend(
+                    frontmatter
+                        .iter()
+                        .filter_map(|entry| entry.page_key.clone()),
+                );
+                return touched;
+            }
             TransactionDelta::CursorOnly => {}
         }
 
@@ -1339,6 +1357,13 @@ impl CommandExecutor {
                     children
                         .iter()
                         .any(|entry| entry.page_key.as_ref() == Some(page_key))
+                        || active_block_matches
+                }
+                TransactionDelta::ListNumbering { texts, frontmatter } => {
+                    texts.iter().any(|(block_id, _)| block_in_page(*block_id))
+                        || frontmatter
+                            .iter()
+                            .any(|entry| entry.page_key.as_ref() == Some(page_key))
                         || active_block_matches
                 }
                 TransactionDelta::CursorOnly => active_block_matches,

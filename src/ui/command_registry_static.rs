@@ -751,6 +751,28 @@ pub(super) const DECLARATIONS: &[RegistryDeclaration] = &[
         intentionally_unbound: false,
     },
     RegistryDeclaration {
+        id: "toggle_numbered_list",
+        descriptor: RegistryDescriptor::Core(CoreCommandDescriptor::ToggleNumberedList),
+        availability: &[
+            RegistryToken::new(RegistryDimension::Surface, "ordinary"),
+            RegistryToken::new(RegistryDimension::Mode, "edit"),
+            RegistryToken::new(RegistryDimension::Mode, "select"),
+            RegistryToken::new(RegistryDimension::Requires, "numbered_list_target"),
+            RegistryToken::new(RegistryDimension::View, "single"),
+            RegistryToken::new(RegistryDimension::View, "journal"),
+            RegistryToken::new(RegistryDimension::View, "block_excerpt"),
+        ],
+        command_list_visibility: CommandListVisibility::Executable,
+        labels: LabelMetadata {
+            short_key: "commands.short.toggle_numbered_list",
+            long_key: "commands.long.toggle_numbered_list",
+            interpolation_index: None,
+        },
+        namespace_path: &[],
+        standard_sequences: &[],
+        intentionally_unbound: true,
+    },
+    RegistryDeclaration {
         id: "extend_selection_left",
         descriptor: RegistryDescriptor::Core(CoreCommandDescriptor::ExtendSelectionLeft),
         availability: &[

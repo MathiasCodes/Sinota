@@ -123,6 +123,7 @@ pub(crate) fn action_label(action: &KeyAction) -> String {
             Command::ToggleBlockCollapse => t!("commands.short.toggle_block_collapse").to_string(),
             Command::CollapseBlock => t!("commands.short.collapse_block").to_string(),
             Command::ExpandBlock => t!("commands.short.expand_block").to_string(),
+            Command::ToggleNumberedList => t!("commands.short.toggle_numbered_list").to_string(),
             Command::EnterSelectionMode => t!("commands.short.enter_selection_mode").to_string(),
             Command::ClearSelection => t!("commands.short.clear_selection").to_string(),
             Command::CopyBlockReference => t!("commands.short.copy_block_reference").to_string(),
@@ -333,6 +334,7 @@ pub fn action_label_long(action: &KeyAction) -> String {
             Command::ToggleBlockCollapse => t!("commands.long.toggle_block_collapse").to_string(),
             Command::CollapseBlock => t!("commands.long.collapse_block").to_string(),
             Command::ExpandBlock => t!("commands.long.expand_block").to_string(),
+            Command::ToggleNumberedList => t!("commands.long.toggle_numbered_list").to_string(),
             Command::FollowLink => t!("commands.long.follow_link").to_string(),
             Command::FollowLinkInReferencePane => {
                 t!("commands.long.follow_link_in_reference_pane").to_string()

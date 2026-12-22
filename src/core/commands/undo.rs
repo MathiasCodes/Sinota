@@ -822,6 +822,10 @@ impl CommandExecutor {
                 }
             }
 
+            TransactionDelta::ListNumbering { texts, frontmatter } => {
+                self.apply_list_numbering_delta(texts, frontmatter);
+            }
+
             TransactionDelta::CursorOnly => {
                 // No document changes, only cursor/mode changes
                 // These are handled by restoring before_mode
@@ -870,6 +874,10 @@ impl CommandExecutor {
                         old_collapsed: block.collapsed,
                     })
                     .unwrap_or(TransactionDelta::CursorOnly)
+            } else if let TransactionDelta::ListNumbering { texts, frontmatter } =
+                &transaction.delta
+            {
+                self.inverse_list_numbering_delta(texts, frontmatter)
             } else if matches!(
                 (&transaction.command, &transaction.delta),
                 (
@@ -970,6 +978,10 @@ impl CommandExecutor {
                         old_collapsed: block.collapsed,
                     })
                     .unwrap_or(TransactionDelta::CursorOnly)
+            } else if let TransactionDelta::ListNumbering { texts, frontmatter } =
+                &transaction.delta
+            {
+                self.inverse_list_numbering_delta(texts, frontmatter)
             } else if matches!(
                 (&transaction.command, &transaction.delta),
                 (

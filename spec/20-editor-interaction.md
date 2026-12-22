@@ -299,6 +299,12 @@ Single Page disambiguation:
   - If missing/invalid, fallback to first content block at position 0 (create if missing).
 - **In Journal Stream:** the command has no effect (no properties in this mode).
 
+**Journal pages:** their property lines are not displayed
+(`95-persistence.md` §5.1), so cursor and selection never reach them. Entry
+targets and navigation use content blocks only; a journal day without content
+blocks counts as empty. The page-properties toggle also has no effect on a
+journal day opened as a single page.
+
 **Return state rules:**
 - Store cursor position and mode only (Edit/Select).
 - Selection restoration is optional; if complex, clear selections on return.

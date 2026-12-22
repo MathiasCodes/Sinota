@@ -57,6 +57,7 @@ This document maps all `Command` enum variants and `KeyAction` variants to their
 | `ClearSelection` | `commands.short.clear_selection` / `commands.long.clear_selection` | |
 | `GoToPageProperty` | `commands.short.go_to_page_property` / `commands.long.go_to_page_property` | |
 | `ToggleBlockCollapse` | `commands.short.toggle_block_collapse` / `commands.long.toggle_block_collapse` | |
+| `ToggleNumberedList` | `commands.short.toggle_numbered_list` / `commands.long.toggle_numbered_list` | |
 | `FollowLink` | `commands.short.follow_link` / `commands.long.follow_link` | |
 | `FollowLinkInReferencePane` | `commands.short.follow_link_in_reference_pane` / `commands.long.follow_link_in_reference_pane` | Configurable; no default binding. |
 | `OpenFirstLink` | `commands.short.open_first_link` / `commands.long.open_first_link` | |

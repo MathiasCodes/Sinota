@@ -50,6 +50,8 @@ mod namespace_tag_target_tests;
 #[cfg(test)]
 mod navigation_tests;
 #[cfg(test)]
+mod numbered_list_tests;
+#[cfg(test)]
 mod page_name_creation_tests;
 #[cfg(test)]
 mod property_editing_tests;

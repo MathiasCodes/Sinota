@@ -91,6 +91,17 @@ pub enum TransactionDelta {
         children: Vec<DeletedBlockEntry>,
     },
 
+    /// Numbering lines switched on or off (`spec/194-numbered-lists.md` §5).
+    ///
+    /// Self-inverting: applying it swaps the stored texts in, removes the
+    /// frontmatter lines which exist and restores those which do not.
+    ListNumbering {
+        /// Text of each changed owner block before the command.
+        texts: Vec<(BlockId, TextBuffer)>,
+        /// Frontmatter lines the command added or removed.
+        frontmatter: Vec<DeletedBlockEntry>,
+    },
+
     /// Navigation or mode change (no document mutation, only cursor/mode change)
     CursorOnly,
 }

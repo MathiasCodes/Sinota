@@ -396,6 +396,9 @@ disable_defaults = false
 # [commands.toggle_block_collapse]
 # disabled = true
 
+# [commands.toggle_numbered_list]
+# disabled = true
+
 # [commands.toggle_task_completed]
 # keys = ["c"]
 

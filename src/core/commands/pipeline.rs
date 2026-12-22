@@ -111,6 +111,7 @@ impl CommandExecutor {
                 | Command::FinishTaskTracking
                 | Command::SetTaskDue { .. }
                 | Command::SetTaskPriority { .. }
+                | Command::ToggleNumberedList
                 | Command::MergeWithPrevious
                 | Command::Indent
                 | Command::Outdent
@@ -344,6 +345,7 @@ impl CommandExecutor {
             Command::MoveSelectionDown => self.execute_move_selection_down(),
             Command::DeleteSelectionSubtree => self.execute_delete_selection_subtree(),
             Command::ToggleBlockCollapse => self.execute_toggle_block_collapse(),
+            Command::ToggleNumberedList => self.execute_toggle_numbered_list(),
             Command::CollapseBlock => self.execute_collapse_block(),
             Command::ExpandBlock => self.execute_expand_block(),
 

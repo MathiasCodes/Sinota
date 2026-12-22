@@ -881,6 +881,74 @@ fn pck10_command_list_external_active_visible_reference_hidden_for_bound_and_unb
 }
 
 #[test]
+fn numbered_list_toggle_is_listed_without_key_and_can_be_bound() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let page = PageKey::from_name("numbered-list-toggle");
+    executor
+        .document
+        .get_or_create_page(page.as_str().to_string());
+    let property = executor
+        .document
+        .add_property_block(&page, "title:: x")
+        .unwrap();
+    let block = executor.document.create_block_with_text("item");
+    executor.document.add_root_block_to_page(&page, block);
+    executor.view_mode = ViewMode::single_page(page);
+    let keys = |keymap: &Keymap, executor: &CommandExecutor| {
+        build_command_list_entries_with_capabilities(
+            keymap,
+            executor.editor_mode().clone(),
+            executor.selected_block().is_some(),
+            &executor.view_mode,
+            &None,
+            false,
+            &CommandListCapabilities::from_executor(executor),
+        )
+        .into_iter()
+        .find(|row| row.action == Some(KeyAction::Command(Command::ToggleNumberedList)))
+        .map(|row| row.keys)
+    };
+    let unbound = Keymap::arrow_first();
+    let bound = Keymap::from_config(
+        &toml::from_str("[commands.toggle_numbered_list]\nkeys = [\"F9\"]\n")
+            .expect("valid keymap config"),
+    );
+
+    for mode in [
+        EditorMode::Edit {
+            cursor: Cursor::new(block, 0),
+            char_selection: None,
+        },
+        EditorMode::Select {
+            selected_block: Some(block),
+            multi_block_selection: None,
+            table_row_selection: None,
+        },
+    ] {
+        executor.set_editor_mode(mode);
+        assert_eq!(keys(&unbound, &executor), Some(String::new()));
+        assert_eq!(keys(&bound, &executor), Some("F9".to_string()));
+    }
+
+    executor.set_editor_mode(EditorMode::Select {
+        selected_block: Some(property),
+        multi_block_selection: None,
+        table_row_selection: None,
+    });
+    assert_eq!(keys(&unbound, &executor), None);
+
+    for (locale, label) in [
+        ("en", "Toggle Numbered List"),
+        ("de", "Nummerierte Liste umschalten"),
+    ] {
+        assert_eq!(
+            rust_i18n::t!("commands.short.toggle_numbered_list", locale = locale),
+            label
+        );
+    }
+}
+
+#[test]
 fn tasks_overview_command_list_offers_collapse_commands_only_for_foldable_selected_task() {
     let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
     let page = PageKey::from_name("cockpit-collapse-list");

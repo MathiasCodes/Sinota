@@ -5,7 +5,7 @@ Version: `0.194.0-initiative`
 ## Current
 
 Initiative 194 (numbered lists, `spec/194-numbered-lists.md`) on branch
-`feature/init-194-numbered-lists`; tasks 194A–194F, see
+`feature/init-194-numbered-lists`; tasks 194A–194G, see
 `spec/tasks/INIT-194-numbered-lists.md`.
 `0.190.0` was the first official release; the latest release tag is
 `v0.193.0`.
@@ -14,7 +14,8 @@ frozen private archive.
 
 ## Next
 
-194D (toggle command), then 194E. 194A, 194B, 194C and 194F are done.
+194G (journal navigation skips hidden frontmatter), then 194E. 194A to 194D and
+194F are done. Do not release 194D without 194G.
 
 Next bugfix after 194: clicks behind a block reference `((id))` use an offset in
 the resolved text as an offset in the stored text (`ClickToPosition` does not
@@ -37,7 +38,11 @@ snippets in one block share the line-number width of the first; syntax colours
 of a code block behind a block reference can be shifted after the referenced
 text changes (highlight cache in `span_helpers.rs`); from 194C: with a
 hand-typed `list:: numbered` between table rows, table row selection and the
-table editor see only the rows above it; URL-launcher
+table editor see only the rows above it; from 194D: the children of a block
+with an unclosed code fence are read back as part of its text after save and
+reload (independent of numbering), block selection can leave a block excerpt
+with Shift+Up/Down, and undo steps recorded before a page rename keep the old
+page key; URL-launcher
 timing tests in `open_first_link_tests.rs` failed once and passed on later runs. No push, tag or release without an explicit request.
 
 ## Blockers

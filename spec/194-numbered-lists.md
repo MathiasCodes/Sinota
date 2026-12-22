@@ -140,7 +140,9 @@ can be bound in `keymap.toml` (`spec/15-configuration.md` §3.7).
   it becomes the last line, or is placed before an unclosed fenced snippet. On
   a page it becomes the last frontmatter line. If the owner has `list::` lines
   with another value, they stay; the new line decides because it is last. An
-  existing `list::` line behind an unclosed fence is not a property line.
+  existing `list::` line behind an unclosed fence is not a property line. If the
+  unclosed snippet opens in the block's first line, no position is effective and
+  the owner stays unchanged.
 - **Switching off** removes every numbering line of the owner, so an earlier
   one cannot take effect again. `list::` lines with other values stay.
 - **Several selected blocks:** the first selected block decides whether
@@ -151,8 +153,10 @@ can be bound in `keymap.toml` (`spec/15-configuration.md` §3.7).
   changed owners and the frontmatter.
 - **Availability:** Edit and Select mode on a content block in single page,
   Journal Stream and block excerpt view. Not available on frontmatter lines,
-  backlinks, in the task cockpit or in other virtual views. On the root of a
-  block excerpt it is a no-op, because the owner lies outside the excerpt.
+  backlinks, in the task cockpit or in other virtual views; a selection that
+  contains a frontmatter line counts as one. On the root of a block excerpt it is
+  a no-op, because the owner lies outside the excerpt; in a selection of several
+  blocks the root and blocks outside the excerpt are skipped.
 
 ## 6. Enter and Merging
 

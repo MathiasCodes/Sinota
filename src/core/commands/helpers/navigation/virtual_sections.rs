@@ -361,7 +361,11 @@ impl CommandExecutor {
     /// i.e. if `root_block_id` is an ancestor of `block_id` or they are the same block.
     ///
     /// Used for BEV-7 navigation boundary enforcement (spec §7.1).
-    fn is_within_excerpt(&self, root_block_id: BlockId, block_id: BlockId) -> bool {
+    pub(in crate::core::commands) fn is_within_excerpt(
+        &self,
+        root_block_id: BlockId,
+        block_id: BlockId,
+    ) -> bool {
         use std::ops::ControlFlow;
         // walk_parent_chain visits the block itself (depth 0) then its ancestors.
         // We stop early (Break) when we find root_block_id in the chain.

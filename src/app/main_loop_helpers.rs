@@ -820,6 +820,9 @@ impl CommandListCapabilities {
         if executor.can_redo() {
             capabilities.add("redo_history");
         }
+        if executor.numbered_list_toggle_blocks().is_some() {
+            capabilities.add("numbered_list_target");
+        }
         if active_block.is_some() {
             capabilities.add("excerpt_source_block");
             capabilities.add("structural_guards");
@@ -1935,6 +1938,7 @@ pub(crate) fn registry_requirement_available(
         | "keyboard_addressable_link"
         | "link_under_cursor"
         | "multi_block_selection"
+        | "numbered_list_target"
         | "page_property_source_block"
         | "pane_capable_active_target"
         | "pane_capable_link_under_cursor"

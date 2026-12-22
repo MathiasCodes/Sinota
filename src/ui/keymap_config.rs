@@ -948,6 +948,7 @@ pub(crate) enum CoreCommandDescriptor {
     ToggleBlockCollapse,
     CollapseBlock,
     ExpandBlock,
+    ToggleNumberedList,
     ExtendSelectionLeft,
     ExtendSelectionRight,
     ExtendSelectionUp,
@@ -1080,6 +1081,7 @@ impl CoreCommandDescriptor {
             Self::ToggleBlockCollapse => Command::ToggleBlockCollapse,
             Self::CollapseBlock => Command::CollapseBlock,
             Self::ExpandBlock => Command::ExpandBlock,
+            Self::ToggleNumberedList => Command::ToggleNumberedList,
             Self::ExtendSelectionLeft => Command::ExtendSelectionLeft,
             Self::ExtendSelectionRight => Command::ExtendSelectionRight,
             Self::ExtendSelectionUp => Command::ExtendSelectionUp,
@@ -1215,6 +1217,7 @@ impl CoreCommandDescriptor {
             Self::ToggleBlockCollapse => "core:ToggleBlockCollapse",
             Self::CollapseBlock => "core:CollapseBlock",
             Self::ExpandBlock => "core:ExpandBlock",
+            Self::ToggleNumberedList => "core:ToggleNumberedList",
             Self::ExtendSelectionLeft => "core:ExtendSelectionLeft",
             Self::ExtendSelectionRight => "core:ExtendSelectionRight",
             Self::ExtendSelectionUp => "core:ExtendSelectionUp",
@@ -1840,14 +1843,14 @@ keys = ["Ctrl+Z"]
     #[test]
     fn command_registry_oracle_matches_approved_ids_and_metadata() {
         let oracle = command_registry_oracle();
-        assert_eq!(oracle.len(), 133);
-        assert_eq!(command_registry().len(), 133);
+        assert_eq!(oracle.len(), 134);
+        assert_eq!(command_registry().len(), 134);
         let actual_ids = command_registry()
             .iter()
             .map(|entry| entry.id)
             .collect::<HashSet<_>>();
         let expected_ids = oracle.keys().map(String::as_str).collect::<HashSet<_>>();
-        assert_eq!(actual_ids.len(), 133, "duplicate registry IDs");
+        assert_eq!(actual_ids.len(), 134, "duplicate registry IDs");
         assert_eq!(actual_ids, expected_ids, "missing or extra registry IDs");
 
         for (id, expected) in &oracle {

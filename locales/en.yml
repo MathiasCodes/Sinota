@@ -377,6 +377,7 @@ commands:
     toggle_block_collapse: "Toggle Collapse"
     collapse_block: "Collapse Block"
     expand_block: "Expand Block"
+    toggle_numbered_list: "Toggle Numbered List"
 
     # Links
     open_page_search: "Page Search"
@@ -541,6 +542,7 @@ commands:
     toggle_block_collapse: "Toggle block collapse state"
     collapse_block: "Collapse selected block (no-op if already collapsed)"
     expand_block: "Expand selected block (no-op if already expanded)"
+    toggle_numbered_list: "Switch numbering of the current list on or off"
 
     # Links
     open_page_search: "Open current-page search field"

@@ -6,7 +6,7 @@
 
 schema_version = 1
 initiative = 167
-expected_command_count = 133
+expected_command_count = 134
 standard_keymap_source = "spec/50-command-model.md#5-default-keymap-standard-mode-aware"
 table_editor_source = "spec/136-table-editor.md#5-keybindings"
 
@@ -82,6 +82,7 @@ delete_selection_subtree = { descriptor = "core:DeleteSelectionSubtree", availab
 toggle_block_collapse = { descriptor = "core:ToggleBlockCollapse", availability = ["surface:ordinary", "mode:select", "requires:collapsible_block"], visibility = "executable", short_label_key = "commands.short.toggle_block_collapse", long_label_key = "commands.long.toggle_block_collapse", namespace_path = [], standard_sequences = [], intentionally_unbound = true }
 collapse_block = { descriptor = "core:CollapseBlock", availability = ["surface:ordinary", "mode:select", "requires:collapsible_block", "view:single", "view:journal", "view:tasks_overview"], visibility = "executable", short_label_key = "commands.short.collapse_block", long_label_key = "commands.long.collapse_block", namespace_path = [], standard_sequences = ["Left|mode:select,view:single,view:journal,view:tasks_overview"], intentionally_unbound = false }
 expand_block = { descriptor = "core:ExpandBlock", availability = ["surface:ordinary", "mode:select", "requires:collapsed_block", "view:single", "view:journal", "view:tasks_overview"], visibility = "executable", short_label_key = "commands.short.expand_block", long_label_key = "commands.long.expand_block", namespace_path = [], standard_sequences = ["Right|mode:select,view:single,view:journal,view:tasks_overview"], intentionally_unbound = false }
+toggle_numbered_list = { descriptor = "core:ToggleNumberedList", availability = ["surface:ordinary", "mode:edit", "mode:select", "requires:numbered_list_target", "view:single", "view:journal", "view:block_excerpt"], visibility = "executable", short_label_key = "commands.short.toggle_numbered_list", long_label_key = "commands.long.toggle_numbered_list", namespace_path = [], standard_sequences = [], intentionally_unbound = true }
 extend_selection_left = { descriptor = "core:ExtendSelectionLeft", availability = ["surface:ordinary", "mode:edit"], visibility = "executable", short_label_key = "commands.short.extend_selection_left", long_label_key = "commands.long.extend_selection_left", namespace_path = [], standard_sequences = ["Shift+Left|mode:edit"], intentionally_unbound = false }
 extend_selection_right = { descriptor = "core:ExtendSelectionRight", availability = ["surface:ordinary", "mode:edit"], visibility = "executable", short_label_key = "commands.short.extend_selection_right", long_label_key = "commands.long.extend_selection_right", namespace_path = [], standard_sequences = ["Shift+Right|mode:edit"], intentionally_unbound = false }
 extend_selection_up = { descriptor = "core:ExtendSelectionUp", availability = ["surface:ordinary", "mode:edit"], visibility = "executable", short_label_key = "commands.short.extend_selection_up", long_label_key = "commands.long.extend_selection_up", namespace_path = [], standard_sequences = ["Shift+Up|mode:edit"], intentionally_unbound = false }

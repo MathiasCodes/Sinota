@@ -27,14 +27,16 @@ change. A command switches numbering on and off.
 | 194A One source for the block prefix | risky | done | see Git log |
 | 194B Numbered rendering | risky | done | see Git log |
 | 194C Hidden numbering line | risky | done | see Git log |
-| 194D Toggle command | risky | open | — |
+| 194D Toggle command | risky | done | see Git log |
 | 194E Enter and merging keep the line | risky | open | — |
 | 194F Clicks on displayed code blocks | risky | done | see Git log |
+| 194G Journal navigation skips hidden frontmatter | risky | open | — |
 
 Status values: `open`, `in progress`, `review`, `done`.
 
-Order: A, B, F, then C, D and E one after another; D and E use the recognition
-function of B. F comes before C, because C needs working clicks on code blocks.
+Order: A, B, F, C, D, G, E; D and E use the recognition function of B. F comes
+before C, because C needs working clicks on code blocks. The initiative must not
+be released without G, because D makes frontmatter on journal days common.
 
 ## Decisions
 
@@ -64,6 +66,10 @@ function of B. F comes before C, because C needs working clicks on code blocks.
 - 2026-12-22 (Product Owner, not asked): a numbered horizontal rule shows its
   number although an ordinary rule has no bullet; tag, property and namespace
   overviews show source numbers like the other document block views.
+- 2026-12-22 (Product Owner, not asked; found in the 194D review): cursor and
+  selection skip the undisplayed frontmatter of journal days; fixed here as
+  194G. The alternative, no numbering for root blocks of a journal day, would
+  contradict the goal for the most used pages.
 
 ## Open Questions
 
@@ -85,6 +91,9 @@ function of B. F comes before C, because C needs working clicks on code blocks.
   position.
 - Run the command on a root block: all root blocks of the page are numbered and
   the page properties contain the line.
+- Run the command on a root block of today's journal page, leave the journal,
+  open today again and type: the text appears in the first block, the list stays
+  numbered, and Up from the first block does not reach an invisible line.
 - Check Journal Stream, backlinks, block excerpt, Split View and the task
   cockpit.
 - Try a task, a heading, a code block and a callout as list items.

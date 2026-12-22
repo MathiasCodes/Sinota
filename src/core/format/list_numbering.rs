@@ -6,6 +6,9 @@ use std::borrow::Cow;
 use std::ops::Range;
 use unicode_width::UnicodeWidthStr;
 
+/// The property line that numbers a list, as written by the toggle command.
+pub const NUMBERING_LINE: &str = "list:: numbered";
+
 /// Text between a number and the item text of an expanded item.
 const NUMBER_MARKER: &str = ". ";
 
@@ -38,6 +41,48 @@ pub fn effective_numbering_line(text: &str) -> Option<usize> {
         }
     }
     last.and_then(|(line_index, numbered)| numbered.then_some(line_index))
+}
+
+/// `text` with `list:: numbered` as its last property line: appended, or
+/// placed before an unclosed fenced snippet (§5). `None` if the line cannot
+/// take effect there, as for a snippet opened in the first line.
+pub fn add_numbering_line(text: &str) -> Option<String> {
+    let mut lines: Vec<&str> = text.split('\n').collect();
+    let mut fenced = false;
+    let mut opened_at = 0;
+    for (line_index, line) in lines.iter().enumerate() {
+        let trimmed = line.trim();
+        if fenced || trimmed.starts_with("```") {
+            let was_fenced = fenced;
+            fenced = update_fenced_code_state(fenced, trimmed);
+            if fenced && !was_fenced {
+                opened_at = line_index;
+            }
+        }
+    }
+    let insert_at = if fenced { opened_at } else { lines.len() };
+    lines.insert(insert_at, NUMBERING_LINE);
+    let updated = lines.join("\n");
+    effective_numbering_line(&updated).map(|_| updated)
+}
+
+/// `text` without any of its numbering lines (§5), or `None` if it has none.
+/// `list::` lines with other values stay.
+pub fn remove_numbering_lines(text: &str) -> Option<String> {
+    let mut fenced = false;
+    let mut removed = false;
+    let mut kept = Vec::new();
+    for (line_index, line) in text.split('\n').enumerate() {
+        let trimmed = line.trim();
+        if fenced || trimmed.starts_with("```") {
+            fenced = update_fenced_code_state(fenced, trimmed);
+        } else if line_index > 0 && list_property_line(trimmed) == Some(true) {
+            removed = true;
+            continue;
+        }
+        kept.push(line);
+    }
+    removed.then(|| kept.join("\n"))
 }
 
 /// Bytes that hide the effective numbering line from a block with this `text`

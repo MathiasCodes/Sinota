@@ -338,7 +338,7 @@ mod tests {
             .iter()
             .map(|entry| entry.id.to_owned())
             .collect::<BTreeSet<_>>();
-        assert_eq!(expected.len(), 133);
+        assert_eq!(expected.len(), 134);
         assert_eq!(actual, expected);
         for id in &expected {
             assert!(
@@ -360,7 +360,7 @@ mod tests {
             })
             .collect::<Vec<_>>();
         assert!(command_ids.windows(2).all(|pair| pair[0] < pair[1]));
-        assert_eq!(command_ids.len(), 133);
+        assert_eq!(command_ids.len(), 134);
 
         let registry_pairs = command_registry()
             .iter()
@@ -448,10 +448,10 @@ mod tests {
             .map(|(id, _)| (*id).to_owned())
             .collect::<BTreeSet<_>>();
 
-        assert_eq!(expected_ids.len(), 133);
+        assert_eq!(expected_ids.len(), 134);
         assert_eq!(
             entries.len(),
-            133,
+            134,
             "each generated command ID must appear once"
         );
         assert_eq!(
@@ -511,7 +511,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(keyed_entries + disabled_entries, 133);
+        assert_eq!(keyed_entries + disabled_entries, 134);
 
         for (id, keys) in [
             ("git_commit", "Ctrl+K g c"),
@@ -602,6 +602,6 @@ mod tests {
         );
         let example = fs::read_to_string(directory.path().join(KEYMAP_EXAMPLE_FILE)).unwrap();
         toml::from_str::<toml::Value>(&example).unwrap();
-        assert_eq!(example.matches("# [commands.").count(), 133);
+        assert_eq!(example.matches("# [commands.").count(), 134);
     }
 }

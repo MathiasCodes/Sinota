@@ -377,6 +377,7 @@ commands:
     toggle_block_collapse: "Block Ein-/Ausklappen"
     collapse_block: "Block Zuklappen"
     expand_block: "Block Aufklappen"
+    toggle_numbered_list: "Nummerierte Liste umschalten"
 
     # Links
     open_page_search: "Seitensuche"
@@ -541,6 +542,7 @@ commands:
     toggle_block_collapse: "Block-Zuklappstatus umschalten"
     collapse_block: "Ausgewählten Block zuklappen (keine Aktion, wenn bereits zugeklappt)"
     expand_block: "Ausgewählten Block aufklappen (keine Aktion, wenn bereits aufgeklappt)"
+    toggle_numbered_list: "Nummerierung der aktuellen Liste ein- oder ausschalten"
 
     # Links
     open_page_search: "Suchfeld für die aktuelle Seite öffnen"

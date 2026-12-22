@@ -211,6 +211,8 @@ pub enum Command {
     CollapseBlock,
     /// Expand selected block (no-op if already expanded or leaf)
     ExpandBlock,
+    /// Switch the numbering of the list of the edited or selected blocks
+    ToggleNumberedList,
 
     // Character-wise selection (v0.5, Initiative 32)
     /// Extend character selection left by one grapheme (Shift+←)
@@ -408,6 +410,7 @@ impl Command {
                 | Command::ToggleBlockCollapse
                 | Command::CollapseBlock
                 | Command::ExpandBlock
+                | Command::ToggleNumberedList
                 | Command::ConfirmRenamePage { .. }
                 | Command::ConfirmDeletePage
                 | Command::ConfirmMovePageToWorkspace { .. }

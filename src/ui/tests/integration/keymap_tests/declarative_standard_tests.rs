@@ -175,7 +175,7 @@ fn dispatch(sequence: &str, mode: EditorMode, view: &ViewMode) -> KeyAction {
 #[test]
 fn pck12_registry_materializes_exact_standard_binding_multiset() {
     let root = fixture();
-    assert_eq!(root["expected_command_count"].as_integer(), Some(133));
+    assert_eq!(root["expected_command_count"].as_integer(), Some(134));
     let mut expected = Vec::new();
     for (id, row) in root["commands"].as_table().unwrap() {
         for (ordinal, sequence) in row["standard_sequences"]
@@ -224,7 +224,7 @@ fn pck12_registry_unbound_commands_materialize_no_default() {
                 .then_some(id.as_str())
         })
         .collect::<HashSet<_>>();
-    assert_eq!(expected.len(), 10);
+    assert_eq!(expected.len(), 11);
     assert!(actual.iter().all(|row| !expected.contains(row.command_id)));
 }
 
