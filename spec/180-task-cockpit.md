@@ -1,7 +1,7 @@
 # Task Cockpit (Initiative 180)
 
 Status: Canonical product specification for delivered behaviour.
-Date: 2026-10-30
+Date: 2026-12-22
 Basis: Approved task cockpit decisions, 25–26 October 2026; table row layout and No date ordering, 30 October 2026 (§3.1, §3.4); child subtrees and collapse, 22 December 2026 (§3.5).
 The optional Time column and status changes referenced below are future target
 behaviour under `spec/184-task-time-tracking.md`, not part of the delivered cockpit.

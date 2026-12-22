@@ -1,21 +1,19 @@
 # Project Status
 
-Version: `0.192.0-initiative`
+Version: `0.192.0`
 
 ## Current
 
 Initiative 192 (child subtrees and collapse in the task cockpit,
-`spec/tasks/INIT-192-task-child-subtrees.md`) on branch
-`feature/init-192-task-child-subtrees`: 192A and 192B done, final review
-passed and its fixes committed. `0.190.0` is the first official release (tag
-`v0.190.0`); `0.190.1`, `0.191.0` and `0.191.1` are not yet released.
-Development runs in the public `Sinota` repository; `Sinota-Dev` remains a
-frozen private archive.
+`spec/180-task-cockpit.md` §3.5) is complete as `0.192.0` and merged into
+`main`; the user's manual test passed. `0.190.0` is the first official release
+(tag `v0.190.0`); `0.190.1`, `0.191.0`, `0.191.1` and `0.192.0` are not yet
+released. Development runs in the public `Sinota` repository; `Sinota-Dev`
+remains a frozen private archive.
 
 ## Next
 
-Manual test of 192 by the user (list in the initiative file), then complete
-as `0.192.0` and merge.
+No initiative in progress; choose the next one with the user.
 
 Later: on ordinary pages a click in Select mode marks the page dirty without a
 change (bugfix); Undo of a cockpit fold or `Ctrl+T` also restores block text
