@@ -73,9 +73,9 @@ fn callout_mapping(text: &str, replacement: &str) -> DisplayMapping {
 
 #[test]
 fn replace_raw_prefix_maps_inserted_text_to_first_byte_after_marker() {
-    let mapping = callout_mapping("WARNING: a **b**", "⚠ Warnung: ");
-    let prefix = "⚠ Warnung: ".len();
-    assert_eq!(mapping.display_text, "⚠ Warnung: a b");
+    let mapping = callout_mapping("WARNING: a **b**", "⚡ Warnung: ");
+    let prefix = "⚡ Warnung: ".len();
+    assert_eq!(mapping.display_text, "⚡ Warnung: a b");
     assert_eq!(mapping.display_to_raw.len(), mapping.display_text.len() + 1);
     assert!(mapping.display_to_raw[..prefix].iter().all(|raw| *raw == 9));
     assert_eq!(mapping.display_to_raw[prefix], 9);

@@ -625,7 +625,7 @@ With `border_style = "None"` (the default), a callout shows a coloured bar
 between the block bullet and the block text:
 
 ```
-• ▎ ⚠ Warnung: Dieser Vorgang kann nicht rückgängig gemacht werden
+• ▎ ⚡ Warnung: Dieser Vorgang kann nicht rückgängig gemacht werden
   ▎ eine zweite Zeile desselben Blocks
 ```
 
@@ -644,7 +644,7 @@ between the block bullet and the block text:
   text column of the same visual row.
 - The bar is shown in both focused and non-focused rendering.
 - Non-focused block: the marker (`WARNING: `) is hidden and replaced by the
-  symbol, one space, the label, `:` and one space (`⚠ Warnung: `). An empty
+  symbol, one space, the label, `:` and one space (`⚡ Warnung: `). An empty
   symbol omits the symbol and its space. Symbol and label are inserted display
   text, not stored text; they use the callout colour and bold. A click on them
   maps to the first raw byte after the marker.
@@ -666,7 +666,7 @@ With `border_style = "Single"`, `"Double"` or `"Rounded"`, the callout is
 framed like a bordered code block (§3.4.4) instead of showing a bar:
 
 ```
-╭─ ⚠ Warnung ────────────────────────────────────────╮
+╭─ ⚡ Warnung ───────────────────────────────────────╮
 │ Dieser Vorgang kann nicht rückgängig gemacht werden │
 ╰─────────────────────────────────────────────────────╯
 ```
@@ -722,13 +722,15 @@ Defaults:
 
 | Kind | Label (en / de) | Symbol | `color` |
 |---|---|---|---|
-| `note` | Note / Hinweis | `ℹ` | `[100, 150, 255]` |
+| `note` | Note / Hinweis | `📝` | `[100, 150, 255]` |
 | `tip` | Tip / Tipp | `💡` | `[100, 200, 100]` |
 | `important` | Important / Wichtig | `❗` | `[170, 120, 255]` |
-| `warning` | Warning / Warnung | `⚠` | `[230, 180, 60]` |
+| `warning` | Warning / Warnung | `⚡` | `[230, 180, 60]` |
 | `caution` | Caution / Vorsicht | `⛔` | `[240, 90, 90]` |
 
 For every kind: `label` unset, `text_color` unset, `border_style = "None"`.
+All default symbols have East Asian Width "Wide" (display width 2), so labels
+of all kinds start at the same column.
 Default labels follow `locale.language` (`spec/98-internationalization.md`);
 a configured `label` is shown verbatim in every language. `color` and
 `text_color` are colour fields and may be overridden by the theme file
@@ -739,7 +741,7 @@ TOML example:
 ```toml
 [visual.callouts.warning]
 label = "Achtung"
-symbol = "⚠"
+symbol = "⚡"
 color = [230, 180, 60]
 text_color = "Default"
 border_style = "Rounded"

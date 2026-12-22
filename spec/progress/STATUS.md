@@ -7,7 +7,8 @@ Version: `0.193.0-initiative`
 Initiative 193 (callout blocks `NOTE:`/`WARNING:` …,
 `spec/60-content-formatting.md` §3.4B) on branch
 `feature/init-193-callout-blocks`; tasks 193A–193C and the final review are
-done; 193D (bar beside the bullet, from manual-test feedback) is done, see
+done; 193D (bar beside the bullet) and 193E (wide default symbols), both from
+manual-test feedback, are done, see
 `spec/tasks/INIT-193-callout-blocks.md`. `0.190.0` is the first official
 release (tag `v0.190.0`); `0.190.1` to `0.192.1` are not yet released.
 Development runs in the public `Sinota` repository; `Sinota-Dev` remains a

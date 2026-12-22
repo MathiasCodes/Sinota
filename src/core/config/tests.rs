@@ -2179,15 +2179,21 @@ fn test_callout_bar_width_follows_the_bullet_gap() {
 fn test_callout_defaults() {
     let callouts = AppConfig::default().visual.callouts;
     let expected = [
-        (&callouts.note, "ℹ", Color::Rgb(100, 150, 255)),
+        (&callouts.note, "📝", Color::Rgb(100, 150, 255)),
         (&callouts.tip, "💡", Color::Rgb(100, 200, 100)),
         (&callouts.important, "❗", Color::Rgb(170, 120, 255)),
-        (&callouts.warning, "⚠", Color::Rgb(230, 180, 60)),
+        (&callouts.warning, "⚡", Color::Rgb(230, 180, 60)),
         (&callouts.caution, "⛔", Color::Rgb(240, 90, 90)),
     ];
     for (config, symbol, color) in expected {
         assert_eq!(config.label, None);
         assert_eq!(config.symbol, symbol);
+        // All default symbols are double width, so labels align.
+        assert_eq!(
+            unicode_width::UnicodeWidthStr::width(config.symbol.as_str()),
+            2,
+            "{symbol}"
+        );
         assert_eq!(config.color, color);
         assert_eq!(config.text_color, None);
         assert_eq!(config.border_style, BorderStyle::None);
@@ -2265,7 +2271,7 @@ color = "Default"
 
     assert_eq!(visual.callouts.warning.color, Color::Rgb(1, 2, 3));
     assert_eq!(visual.callouts.warning.text_color, Some(Color::Cyan));
-    assert_eq!(visual.callouts.warning.symbol, "⚠");
+    assert_eq!(visual.callouts.warning.symbol, "⚡");
     assert_eq!(visual.callouts.tip.color, Color::Reset);
     assert_eq!(visual.callouts.note, CalloutsConfig::default().note);
 }

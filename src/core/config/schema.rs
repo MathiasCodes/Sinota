@@ -1700,10 +1700,10 @@ impl CalloutsConfig {
 impl Default for CalloutsConfig {
     fn default() -> Self {
         Self {
-            note: CalloutConfig::with_defaults("ℹ", Color::Rgb(100, 150, 255)),
+            note: CalloutConfig::with_defaults("📝", Color::Rgb(100, 150, 255)),
             tip: CalloutConfig::with_defaults("💡", Color::Rgb(100, 200, 100)),
             important: CalloutConfig::with_defaults("❗", Color::Rgb(170, 120, 255)),
-            warning: CalloutConfig::with_defaults("⚠", Color::Rgb(230, 180, 60)),
+            warning: CalloutConfig::with_defaults("⚡", Color::Rgb(230, 180, 60)),
             caution: CalloutConfig::with_defaults("⛔", Color::Rgb(240, 90, 90)),
         }
     }

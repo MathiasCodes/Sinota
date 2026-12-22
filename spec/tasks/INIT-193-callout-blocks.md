@@ -27,6 +27,7 @@ per kind.
 | 193B Callout bar rendering | risky | done | see Git log |
 | 193C Callout frame rendering | risky | done | see Git log |
 | 193D Callout bar beside the bullet | risky | done | see Git log |
+| 193E Wide default callout symbols | normal | done | see Git log |
 
 Status values: `open`, `in progress`, `review`, `done`.
 
@@ -48,6 +49,8 @@ Status values: `open`, `in progress`, `review`, `done`.
   renders normally; the bar stands at the text start column, followed by the
   bullet's gap, and narrows the wrap width. Supersedes the collapsed-bullet
   decision above.
+- 2026-12-22 (manual test): all default symbols are double width so labels
+  align; note uses `📝`, warning `⚡` (user chose).
 
 ## Open Questions
 
@@ -56,7 +59,7 @@ Status values: `open`, `in progress`, `review`, `done`.
 ## Manual Test
 
 - Type `WARNING: Dieser Vorgang kann nicht rückgängig gemacht werden`, leave
-  the block: bullet, bar, `⚠ Warnung:` and text appear; enter the block:
+  the block: bullet, bar, `⚡ Warnung:` and text appear; enter the block:
   bullet and bar stay, raw text with `WARNING:` is shown.
 - Try all five kinds; check colours and symbols in your terminal.
 - A long, soft-wrapped callout and one with Shift+Enter lines show the bar on

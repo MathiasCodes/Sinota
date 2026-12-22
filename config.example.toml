@@ -343,12 +343,12 @@
 #   a named colour or RGB [r, g, b]
 # - border_style: "None" (coloured bar), "Single", "Double" or "Rounded" (frame)
 #
-# Defaults: note ℹ [100, 150, 255], tip 💡 [100, 200, 100],
-# important ❗ [170, 120, 255], warning ⚠ [230, 180, 60], caution ⛔ [240, 90, 90]
+# Defaults: note 📝 [100, 150, 255], tip 💡 [100, 200, 100],
+# important ❗ [170, 120, 255], warning ⚡ [230, 180, 60], caution ⛔ [240, 90, 90]
 
 #[visual.callouts.warning]
 #label = "Achtung"
-#symbol = "⚠"
+#symbol = "⚡"
 #color = [230, 180, 60]
 #text_color = "Default"
 #border_style = "None"
