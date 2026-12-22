@@ -23,6 +23,7 @@ use crate::core::query_block::QueryResultTable;
 use crate::core::text::TextBuffer;
 
 mod integrity;
+mod journal_frontmatter;
 mod line_ending;
 mod list_numbering;
 mod mutations;
@@ -641,26 +642,9 @@ impl Document {
         let page_key = PageKey::from_name(page_name);
         self.get_or_create_page(page_name.to_string());
 
-        let needs_block = self
-            .get_page(&page_key)
-            .map(|p| p.root_blocks.is_empty())
-            .unwrap_or(true);
+        let (first_block_id, created) = self.ensure_displayed_root_block(&page_key)?;
 
-        let created_block = if needs_block {
-            let block_id = self.create_block();
-            if !self.add_root_block_to_page(&page_key, block_id) {
-                return None;
-            }
-            Some(block_id)
-        } else {
-            None
-        };
-
-        let first_block_id = self
-            .get_page(&page_key)
-            .and_then(|p| p.root_blocks.first().copied())?;
-
-        Some((page_key, first_block_id, created_block))
+        Some((page_key, first_block_id, created.then_some(first_block_id)))
     }
 
     /// Ensure a page exists and has at least one root block, using a specific
@@ -678,26 +662,9 @@ impl Document {
             self.pages.insert(page_key.clone(), page);
         }
 
-        let needs_block = self
-            .get_page(&page_key)
-            .map(|p| p.root_blocks.is_empty())
-            .unwrap_or(true);
+        let (first_block_id, created) = self.ensure_displayed_root_block(&page_key)?;
 
-        let created_block = if needs_block {
-            let block_id = self.create_block();
-            if !self.add_root_block_to_page(&page_key, block_id) {
-                return None;
-            }
-            Some(block_id)
-        } else {
-            None
-        };
-
-        let first_block_id = self
-            .get_page(&page_key)
-            .and_then(|p| p.root_blocks.first().copied())?;
-
-        Some((page_key, first_block_id, created_block))
+        Some((page_key, first_block_id, created.then_some(first_block_id)))
     }
 
     /// Resolve a block reference to its text content

@@ -113,6 +113,7 @@ impl CommandExecutor {
                 cursor: Cursor::new(source_block_id, end_offset),
                 char_selection: None,
             };
+            self.leave_hidden_frontmatter();
 
             let mut invalidations = jump_result.invalidations;
             invalidations.add_viewport();

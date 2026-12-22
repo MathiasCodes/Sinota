@@ -530,15 +530,19 @@ impl CommandExecutor {
                         let Some(total_roots_before_delete) = total_roots_before_delete else {
                             continue;
                         };
-                        if deleted_root_count != total_roots_before_delete {
+                        // Hidden frontmatter stays when all content is deleted.
+                        let hidden = self
+                            .document
+                            .get_page(&page_key)
+                            .map_or(0, |page| self.document.hidden_root_count(page));
+                        if deleted_root_count + hidden != total_roots_before_delete {
                             continue;
                         }
 
                         let placeholder_root = self.document.get_page(&page_key).and_then(|page| {
-                            if page.root_blocks.len() != 1 {
+                            let &[root_id] = self.document.displayed_root_blocks(page) else {
                                 return None;
-                            }
-                            let root_id = page.root_blocks[0];
+                            };
                             if restoring_ids.contains(&root_id) {
                                 return None;
                             }
@@ -922,6 +926,7 @@ impl CommandExecutor {
             self.editor_mode = transaction.before_mode;
             self.stream_cursor_context = transaction.before_stream_cursor_context;
             self.single_page_cursor_context = transaction.before_single_page_cursor_context;
+            self.leave_hidden_frontmatter();
 
             // Clear caches
             self.wrap_cache.clear();
@@ -1020,6 +1025,7 @@ impl CommandExecutor {
             self.editor_mode = transaction.before_mode;
             self.stream_cursor_context = transaction.before_stream_cursor_context;
             self.single_page_cursor_context = transaction.before_single_page_cursor_context;
+            self.leave_hidden_frontmatter();
 
             // Clear caches
             self.wrap_cache.clear();

@@ -900,6 +900,43 @@ fn quick_open_journal_block_hit_expands_ancestors_and_enters_edit() {
 }
 
 #[test]
+fn quick_open_journal_frontmatter_hit_places_cursor_on_content() {
+    let (mut executor, mut runtime, index, workspace, mut picker) = stale_scroll_quick_open_setup();
+    let date = chrono::NaiveDate::from_ymd_opt(2025, 3, 4).unwrap();
+    let key = PageKey::from_name(&crate::core::journal::format_journal_filename(date));
+    executor
+        .document
+        .get_or_create_page(key.as_str().to_string());
+    let content = executor.document.create_block_with_text("content");
+    assert!(executor.document.add_root_block_to_page(&key, content));
+    let line = executor
+        .document
+        .add_property_block(&key, "list:: numbered")
+        .unwrap();
+    index.borrow_mut().rebuild_from_document(&executor.document);
+    picker.set_input_with_index(
+        "list:: numbered".into(),
+        &executor.document,
+        Some(&index.borrow()),
+    );
+    picker.selected = picker
+        .results
+        .iter()
+        .position(|row| matches!(row, QuickOpenResult::Block { block_id, .. } if *block_id == line))
+        .expect("the frontmatter line stays a result");
+    open_selected_quick_open(
+        &mut executor,
+        &mut runtime,
+        &index,
+        &mut picker,
+        workspace.path(),
+    );
+    assert!(
+        matches!(executor.editor_mode(), EditorMode::Edit { cursor, .. } if cursor.block_id == content)
+    );
+}
+
+#[test]
 fn quick_open_journal_block_hit_without_expansion_preserves_inactive_pane() {
     let (mut executor, mut runtime, index, workspace, mut picker) = stale_scroll_quick_open_setup();
     let date = chrono::NaiveDate::from_ymd_opt(2025, 2, 3).unwrap();

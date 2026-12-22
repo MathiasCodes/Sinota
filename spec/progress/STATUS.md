@@ -14,8 +14,8 @@ frozen private archive.
 
 ## Next
 
-194G (journal navigation skips hidden frontmatter), then 194E. 194A to 194D and
-194F are done. Do not release 194D without 194G.
+194E (Enter and merging keep the line), then the final review and the manual
+test. 194A to 194D, 194F and 194G are done.
 
 Next bugfix after 194: clicks behind a block reference `((id))` use an offset in
 the resolved text as an offset in the stored text (`ClickToPosition` does not
@@ -42,7 +42,8 @@ table editor see only the rows above it; from 194D: the children of a block
 with an unclosed code fence are read back as part of its text after save and
 reload (independent of numbering), block selection can leave a block excerpt
 with Shift+Up/Down, and undo steps recorded before a page rename keep the old
-page key; URL-launcher
+page key; from 194G: a reload can move the cursor of a block excerpt to a
+matching block outside the excerpt; URL-launcher
 timing tests in `open_first_link_tests.rs` failed once and passed on later runs. No push, tag or release without an explicit request.
 
 ## Blockers

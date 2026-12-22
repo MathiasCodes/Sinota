@@ -644,12 +644,8 @@ impl CommandExecutor {
                 if page_key == *deleted_page_key {
                     return None;
                 }
-                let first_root = self
-                    .document
-                    .get_page(&page_key)?
-                    .root_blocks
-                    .first()
-                    .copied()?;
+                let page = self.document.get_page(&page_key)?;
+                let first_root = self.document.displayed_root_blocks(page).first().copied()?;
                 let abs_days = (date - preferred_date).num_days().abs();
                 let prefer_older = date > preferred_date;
                 Some(((abs_days, prefer_older), first_root))
@@ -663,7 +659,7 @@ impl CommandExecutor {
 
         self.document
             .pages()
-            .find_map(|page| page.root_blocks.first().copied())
+            .find_map(|page| self.document.displayed_root_blocks(page).first().copied())
     }
 
     fn apply_post_delete_block_focus(&mut self, target_block_id: Option<BlockId>) {

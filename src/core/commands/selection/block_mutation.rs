@@ -142,7 +142,7 @@ impl CommandExecutor {
             let needs_root = self
                 .document
                 .get_page(page_key)
-                .map(|page| page.root_blocks.is_empty())
+                .map(|page| self.document.displayed_root_blocks(page).is_empty())
                 .unwrap_or(false);
             if !needs_root {
                 continue;

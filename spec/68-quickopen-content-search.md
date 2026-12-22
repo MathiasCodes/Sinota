@@ -386,6 +386,7 @@ Quick Open maintains a separate recent-target history for empty-query behavior.
 - **Enter on block result:** Navigate to page and position cursor on block
   - If block is in normal page: Switch to page, position cursor
   - If block is in journal page: Switch to journal stream, scroll to date, position cursor
+  - If block is a property line of a journal page, which is not displayed: Position cursor on the first content block of that day (`20-editor-interaction.md` §2.5)
   - If any ancestor of the matched block is collapsed: Expand collapsed ancestors so the matched block is visible
   - Set editor mode to Edit
   - Position cursor at start of matched block

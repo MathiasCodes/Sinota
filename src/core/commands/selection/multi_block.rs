@@ -180,19 +180,25 @@ impl CommandExecutor {
         let mut min_idx = *indices.iter().min().expect("indices not empty");
         let mut max_idx = *indices.iter().max().expect("indices not empty");
 
+        // The range never grows onto the hidden frontmatter of a journal page.
+        let floor = siblings
+            .iter()
+            .take_while(|id| self.document.is_hidden_frontmatter(id))
+            .count();
+
         // Expand or shrink the contiguous sibling range around the anchor, depending on
         // the current bounds and the arrow direction.
         match direction {
             Direction::Up => {
                 if min_idx < anchor_idx {
-                    if min_idx == 0 {
+                    if min_idx <= floor {
                         return CommandResult::success(InvalidationSet::new());
                     }
                     min_idx -= 1;
                 } else if max_idx > anchor_idx {
                     max_idx = max_idx.saturating_sub(1);
                 } else {
-                    if min_idx == 0 {
+                    if min_idx <= floor {
                         return CommandResult::success(InvalidationSet::new());
                     }
                     min_idx -= 1;

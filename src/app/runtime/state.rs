@@ -345,13 +345,13 @@ impl AppRuntimeState {
             ViewMode::SinglePage(page_key) => executor
                 .document
                 .get_page(page_key)
-                .and_then(|p| p.root_blocks.first().copied()),
+                .and_then(|p| executor.document.displayed_root_blocks(p).first().copied()),
             ViewMode::JournalStream { anchor_date, .. } => {
                 let page_name = format!("{}", anchor_date.format("%Y-%m-%d"));
                 executor
                     .document
                     .get_page_by_name(&page_name)
-                    .and_then(|p| p.root_blocks.first().copied())
+                    .and_then(|p| executor.document.displayed_root_blocks(p).first().copied())
             }
             ViewMode::TasksOverview { .. }
             | ViewMode::NamespaceTarget { .. }

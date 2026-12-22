@@ -508,20 +508,14 @@ impl CommandExecutor {
             crate::core::view_state::ViewTarget::SinglePage(page_key) => {
                 self.single_page_cursor_context =
                     crate::core::view_mode::SinglePageCursorContext::MainContent;
-                let first_block_id = match self.document.get_page(page_key).and_then(|page| {
-                    page.root_blocks
-                        .iter()
-                        .find(|block_id| {
-                            self.document
-                                .get_block(block_id)
-                                .is_some_and(|block| !block.is_property_block())
-                        })
-                        .copied()
-                        .or_else(|| page.root_blocks.first().copied())
-                }) {
-                    Some(block_id) => block_id,
-                    None => return CommandResult::failure(),
-                };
+                let first_block_id =
+                    match crate::core::commands::page_open::initial_single_page_block_id(
+                        &mut self.document,
+                        page_key,
+                    ) {
+                        Some(block_id) => block_id,
+                        None => return CommandResult::failure(),
+                    };
 
                 let new_view_mode = ViewMode::single_page(page_key.clone());
                 if self.view_mode != new_view_mode {
@@ -697,6 +691,68 @@ impl CommandExecutor {
     /// legacy store. Split View uses this for targets, such as JournalStream,
     /// that can exist in both pane slots concurrently.
     pub(in crate::core::commands) fn restore_view_state(
+        &mut self,
+        target: &crate::core::view_state::ViewTarget,
+        state: crate::core::view_state::ViewState,
+    ) -> Option<usize> {
+        let scroll_top = self.apply_view_state(target, state);
+        self.leave_hidden_frontmatter();
+        scroll_top
+    }
+
+    /// Move cursor or selection from a hidden frontmatter line of a journal
+    /// page to the first content block of that page. Only the main content of
+    /// a single page or of the Journal Stream hides these lines; in a
+    /// backlinks section or as excerpt root they are visible.
+    pub(crate) fn leave_hidden_frontmatter(&mut self) {
+        use crate::core::commands::types::EditorMode;
+        use crate::core::view_mode::{SinglePageCursorContext, StreamCursorContext, ViewMode};
+
+        let in_main_content = match &self.view_mode {
+            ViewMode::SinglePage(_) => {
+                self.single_page_cursor_context == SinglePageCursorContext::MainContent
+            }
+            ViewMode::JournalStream { .. } => {
+                self.stream_cursor_context == StreamCursorContext::MainContent
+            }
+            _ => false,
+        };
+        let Some(active) = self.active_block_id() else {
+            return;
+        };
+        if !in_main_content || !self.document.is_hidden_frontmatter(&active) {
+            return;
+        }
+        let Some(page_key) = self
+            .document
+            .find_page_of_block(&active)
+            .map(|page| page.key.clone())
+        else {
+            return;
+        };
+        let Some((content, _)) = self.document.ensure_displayed_root_block(&page_key) else {
+            return;
+        };
+        match &mut self.editor_mode {
+            EditorMode::Edit {
+                cursor,
+                char_selection,
+            } => {
+                cursor.block_id = content;
+                cursor.byte_offset = 0;
+                *char_selection = None;
+            }
+            EditorMode::Select { .. } | EditorMode::Visual { .. } => {
+                self.editor_mode = EditorMode::Select {
+                    selected_block: Some(content),
+                    multi_block_selection: None,
+                    table_row_selection: None,
+                };
+            }
+        }
+    }
+
+    fn apply_view_state(
         &mut self,
         target: &crate::core::view_state::ViewTarget,
         state: crate::core::view_state::ViewState,

@@ -184,12 +184,12 @@ pub(crate) fn create_executor_from_document(
     let today_key = PageKey::from_name(&today_name);
 
     let cursor_block = if let Some(page) = document.get_page(&today_key) {
-        page.root_blocks.first().copied()
+        document.displayed_root_blocks(page).first().copied()
     } else {
         document
             .pages()
             .next()
-            .and_then(|p| p.root_blocks.first().copied())
+            .and_then(|p| document.displayed_root_blocks(p).first().copied())
     };
 
     match cursor_block {

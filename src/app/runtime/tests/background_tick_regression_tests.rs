@@ -324,6 +324,124 @@ fn process_background_tick_reloads_clean_current_journal_after_startup_initialis
 }
 
 #[test]
+fn process_background_tick_reload_keeps_the_cursor_off_journal_frontmatter() {
+    let workspace = tempfile::tempdir().unwrap();
+    let mut config = AppConfig::default();
+    config.reload.enabled = false;
+    let journal_name = format_journal_filename(chrono::Local::now().date_naive());
+    let page_key = PageKey::from_name(&journal_name);
+    let journal_path = workspace
+        .path()
+        .join("journals")
+        .join(format!("{journal_name}.md"));
+    std::fs::create_dir_all(journal_path.parent().unwrap()).unwrap();
+    std::fs::write(&journal_path, "list:: numbered\n\n- before\n").unwrap();
+
+    let document = load_document(workspace.path(), &config).unwrap();
+    let link_index = Rc::new(RefCell::new(LinkIndex::new()));
+    let mut executor = crate::app::entry_helpers::create_executor_from_document(
+        document,
+        Rc::clone(&link_index),
+        1000,
+    );
+    let startup_block = executor.editor_mode().cursor().unwrap().block_id;
+    assert_eq!(
+        executor
+            .document
+            .get_block(&startup_block)
+            .unwrap()
+            .text_content(),
+        "before"
+    );
+    let mut runtime_state =
+        AppRuntimeState::new(&config, config.visual.clone(), workspace.path(), &executor);
+
+    // Nothing matches the old cursor block, so the reload falls back.
+    std::fs::write(&journal_path, "list:: numbered\n\n- entirely different\n").unwrap();
+    runtime_state
+        .pending_file_events
+        .push_back(FileEvent::Modified(
+            page_key.as_str().to_string(),
+            journal_path,
+        ));
+    process_background_tick(
+        &mut config,
+        workspace.path(),
+        &mut executor,
+        &mut runtime_state,
+        &link_index,
+        None,
+    );
+
+    let cursor_block = executor.editor_mode().cursor().unwrap().block_id;
+    assert_eq!(
+        executor
+            .document
+            .get_block(&cursor_block)
+            .unwrap()
+            .text_content(),
+        "entirely different"
+    );
+}
+
+#[test]
+fn process_background_tick_reload_in_an_excerpt_falls_back_to_its_root() {
+    let workspace = tempfile::tempdir().unwrap();
+    let mut config = AppConfig::default();
+    config.reload.enabled = false;
+    let journal_name = format_journal_filename(chrono::Local::now().date_naive());
+    let page_key = PageKey::from_name(&journal_name);
+    let journal_path = workspace
+        .path()
+        .join("journals")
+        .join(format!("{journal_name}.md"));
+    std::fs::create_dir_all(journal_path.parent().unwrap()).unwrap();
+    let markdown = |child: &str| {
+        format!(
+            "list:: numbered\n\n- first\n- root\n  id:: 11111111-1111-4111-8111-111111111111\n  - {child}\n"
+        )
+    };
+    std::fs::write(&journal_path, markdown("before")).unwrap();
+
+    let document = load_document(workspace.path(), &config).unwrap();
+    let link_index = Rc::new(RefCell::new(LinkIndex::new()));
+    let mut executor = crate::app::entry_helpers::create_executor_from_document(
+        document,
+        Rc::clone(&link_index),
+        1000,
+    );
+    let root =
+        crate::core::document::BlockId::from_str("11111111-1111-4111-8111-111111111111").unwrap();
+    let child = executor.document.get_block(&root).unwrap().children[0];
+    executor.view_mode = ViewMode::block_excerpt(page_key.clone(), root);
+    executor.set_editor_mode(EditorMode::Edit {
+        cursor: crate::core::cursor::Cursor::new(child, 0),
+        char_selection: None,
+    });
+    let mut runtime_state =
+        AppRuntimeState::new(&config, config.visual.clone(), workspace.path(), &executor);
+
+    std::fs::write(&journal_path, markdown("entirely different")).unwrap();
+    runtime_state
+        .pending_file_events
+        .push_back(FileEvent::Modified(
+            page_key.as_str().to_string(),
+            journal_path,
+        ));
+    process_background_tick(
+        &mut config,
+        workspace.path(),
+        &mut executor,
+        &mut runtime_state,
+        &link_index,
+        None,
+    );
+
+    assert!(executor.document.get_block(&child).is_none());
+    assert_eq!(executor.editor_mode().cursor().unwrap().block_id, root);
+}
+
+#[test]
 fn process_background_tick_reloads_theme_for_canonical_equivalent_event_path() {
     let temp_dir = tempfile::tempdir().unwrap();
     let nested_dir = temp_dir.path().join("nested");

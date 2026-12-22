@@ -23,7 +23,10 @@ impl CommandExecutor {
     pub(in crate::core::commands) fn first_block_in_view(&self) -> Option<BlockId> {
         match &self.view_mode {
             ViewMode::SinglePage(page_key) => self.document.get_page(page_key).and_then(|p| {
-                self.first_existing_block(p.root_blocks.iter().copied(), "first_block_in_view.root")
+                self.first_existing_block(
+                    self.document.displayed_root_blocks(p).iter().copied(),
+                    "first_block_in_view.root",
+                )
             }),
             ViewMode::JournalStream { loaded_range, .. } => {
                 for date in loaded_range.iter_newest_first() {
@@ -31,7 +34,7 @@ impl CommandExecutor {
                     let page_key = PageKey::from_name(&page_name);
                     if let Some(page) = self.document.get_page(&page_key)
                         && let Some(root) = self.first_existing_block(
-                            page.root_blocks.iter().copied(),
+                            self.document.displayed_root_blocks(page).iter().copied(),
                             "first_block_in_view.root",
                         )
                     {
@@ -55,7 +58,7 @@ impl CommandExecutor {
         match &self.view_mode {
             ViewMode::SinglePage(page_key) => self.document.get_page(page_key).and_then(|p| {
                 self.first_existing_block(
-                    p.root_blocks.iter().rev().copied(),
+                    self.document.displayed_root_blocks(p).iter().rev().copied(),
                     "last_block_in_view.root",
                 )
             }),
@@ -65,7 +68,11 @@ impl CommandExecutor {
                     let page_key = PageKey::from_name(&page_name);
                     if let Some(page) = self.document.get_page(&page_key)
                         && let Some(root) = self.first_existing_block(
-                            page.root_blocks.iter().rev().copied(),
+                            self.document
+                                .displayed_root_blocks(page)
+                                .iter()
+                                .rev()
+                                .copied(),
                             "last_block_in_view.root",
                         )
                     {
@@ -133,8 +140,9 @@ impl CommandExecutor {
             self.log_unlisted_block(block_id, "previous_block_in_page.page_roots");
             return None;
         };
+        let hidden = self.document.hidden_root_count(page).min(pos);
         if let Some(prev) = self.first_existing_block(
-            page.root_blocks[..pos].iter().rev().copied(),
+            page.root_blocks[hidden..pos].iter().rev().copied(),
             "previous_block_in_page.root",
         ) {
             #[cfg(feature = "perf")]
@@ -291,7 +299,11 @@ impl CommandExecutor {
                 // even if empty. Only days with NO file are skipped.
                 if let Some(prev_page) = self.document.get_page(&page_key)
                     && let Some(last_root) = self.first_existing_block(
-                        prev_page.root_blocks.iter().rev().copied(),
+                        self.document
+                            .displayed_root_blocks(prev_page)
+                            .iter()
+                            .rev()
+                            .copied(),
                         "previous_block_in_stream.root",
                     )
                 {
@@ -340,7 +352,10 @@ impl CommandExecutor {
                 // even if empty. Only days with NO file are skipped.
                 if let Some(next_page) = self.document.get_page(&page_key)
                     && let Some(first_root) = self.first_existing_block(
-                        next_page.root_blocks.iter().copied(),
+                        self.document
+                            .displayed_root_blocks(next_page)
+                            .iter()
+                            .copied(),
                         "next_block_in_stream.root",
                     )
                 {

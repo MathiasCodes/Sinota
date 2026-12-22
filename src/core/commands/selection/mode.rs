@@ -208,6 +208,8 @@ impl CommandExecutor {
                 crate::core::view_mode::SinglePageCursorContext::MainContent;
             self.editor_mode = source_mode.carry_over_to(backlink_block_id);
         }
+        // A source line in journal frontmatter is not displayed on its day.
+        self.leave_hidden_frontmatter();
         if let Some(scroll_top) = restored_scroll_top {
             return CommandResult::success_with_scroll(inv, scroll_top);
         }
@@ -278,6 +280,7 @@ impl CommandExecutor {
                 cursor: Cursor::new(block_id, end_offset),
                 char_selection: None,
             };
+            self.leave_hidden_frontmatter();
             self.property_browse_row_position = None;
             self.namespace_tag_row_position = None;
             return jump_result;
@@ -344,6 +347,7 @@ impl CommandExecutor {
                 }
                 self.expand_collapsed_ancestors_for_block(source_block_id);
                 self.editor_mode = source_mode.carry_over_to(source_block_id);
+                self.leave_hidden_frontmatter();
                 self.property_browse_row_position = None;
                 self.undo_stack.clear();
                 self.redo_stack.clear();
@@ -370,7 +374,7 @@ impl CommandExecutor {
         }
 
         let first_block_id = crate::core::commands::page_open::initial_single_page_block_id(
-            &self.document,
+            &mut self.document,
             &source_page_key,
         );
 

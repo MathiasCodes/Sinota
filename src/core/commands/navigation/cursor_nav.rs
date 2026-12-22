@@ -557,7 +557,7 @@ impl CommandExecutor {
         let Some(page) = self.document.find_page_of_block(&block_id) else {
             return CommandResult::failure();
         };
-        let Some(&first_root) = page.root_blocks.first() else {
+        let Some(&first_root) = self.document.displayed_root_blocks(page).first() else {
             return CommandResult::failure();
         };
 
@@ -580,7 +580,7 @@ impl CommandExecutor {
         let Some(page) = self.document.find_page_of_block(&block_id) else {
             return CommandResult::failure();
         };
-        let Some(&last_root) = page.root_blocks.last() else {
+        let Some(&last_root) = self.document.displayed_root_blocks(page).last() else {
             return CommandResult::failure();
         };
 

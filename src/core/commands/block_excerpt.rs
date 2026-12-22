@@ -215,7 +215,7 @@ impl CommandExecutor {
             if let Some(first_block) = self
                 .document
                 .get_page(&source_page)
-                .and_then(|p| p.root_blocks.first().copied())
+                .and_then(|p| self.document.displayed_root_blocks(p).first().copied())
             {
                 self.editor_mode = super::types::EditorMode::Select {
                     selected_block: Some(first_block),

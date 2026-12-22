@@ -344,6 +344,10 @@ impl CommandExecutor {
             ViewTarget::BlockExcerpt { source_page, .. } => {
                 // BlockExcerpt is transient — restore to source page instead.
                 self.view_mode = ViewMode::single_page(source_page.clone());
+                // The stored context may be the backlinks section the excerpt
+                // was opened from; the source page shows its main content.
+                self.single_page_cursor_context =
+                    crate::core::view_mode::SinglePageCursorContext::MainContent;
                 self.property_browse_row_position = None;
             }
         }
@@ -443,6 +447,8 @@ impl CommandExecutor {
                 );
         } else {
             self.editor_mode = entry.state.editor_mode.clone();
+            // An excerpt of a journal frontmatter line turns into its day.
+            self.leave_hidden_frontmatter();
         }
     }
 }

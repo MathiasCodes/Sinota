@@ -200,16 +200,25 @@ pub(crate) fn process_pending_workspace_switch(
     let mut new_viewport = Viewport::new(ViewportConfig::default());
 
     let first_block = match &new_executor.view_mode {
-        ViewMode::SinglePage(page_key) => new_executor
-            .document
-            .get_page(page_key)
-            .and_then(|p| p.root_blocks.first().copied()),
+        ViewMode::SinglePage(page_key) => new_executor.document.get_page(page_key).and_then(|p| {
+            new_executor
+                .document
+                .displayed_root_blocks(p)
+                .first()
+                .copied()
+        }),
         ViewMode::JournalStream { anchor_date, .. } => {
             let page_name = format!("{}", anchor_date.format("%Y-%m-%d"));
             new_executor
                 .document
                 .get_page_by_name(&page_name)
-                .and_then(|p| p.root_blocks.first().copied())
+                .and_then(|p| {
+                    new_executor
+                        .document
+                        .displayed_root_blocks(p)
+                        .first()
+                        .copied()
+                })
         }
         ViewMode::TasksOverview { .. }
         | ViewMode::NamespaceTarget { .. }

@@ -530,10 +530,13 @@ impl CommandExecutor {
             self.push_to_navigation_history();
         }
         self.view_mode = new_view_mode;
+        self.single_page_cursor_context =
+            crate::core::view_mode::SinglePageCursorContext::MainContent;
         self.editor_mode = EditorMode::Edit {
             cursor: Cursor::new(block_id, 0),
             char_selection: None,
         };
+        self.leave_hidden_frontmatter();
         let mut invalidations = InvalidationSet::new();
         invalidations.add_viewport();
         CommandResult::success(invalidations)

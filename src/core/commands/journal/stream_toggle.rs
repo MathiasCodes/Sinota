@@ -52,21 +52,15 @@ impl CommandExecutor {
                 let materialised_today_page = self.document.get_page(&today_page_key).is_none();
                 let today_page_key = self.ensure_journal_page(today);
 
-                // Ensure Today has at least one root block
-                let materialised_today_root_block = self
+                // Ensure Today has at least one content block
+                let (today_block, materialised_today_root_block) = self
                     .document
-                    .get_page(&today_page_key)
-                    .is_some_and(|page| page.root_blocks.is_empty());
-                if materialised_today_root_block {
-                    let block_id = self.document.create_block();
-                    self.document
-                        .add_root_block_to_page(&today_page_key, block_id);
-                }
+                    .ensure_displayed_root_block(&today_page_key)
+                    .expect("today's journal page was just ensured");
 
                 // Place cursor in first block of Today (will be overridden by restore if stored)
-                let today_page = self.document.get_page(&today_page_key).unwrap();
                 self.editor_mode = EditorMode::Edit {
-                    cursor: Cursor::new(today_page.root_blocks[0], 0),
+                    cursor: Cursor::new(today_block, 0),
                     char_selection: None,
                 };
 
@@ -167,17 +161,21 @@ impl CommandExecutor {
 
                 // If nothing restored, carry over the source mode onto the
                 // anchor page's first block per spec §2.3.1 (c).
-                if restored_scroll.is_none() {
-                    let page = self.document.get_page(&page_key).unwrap();
-                    if !page.root_blocks.is_empty() {
-                        self.editor_mode = source_mode.carry_over_to(page.root_blocks[0]);
-                    }
+                let mut materialised_anchor_block = false;
+                if restored_scroll.is_none()
+                    && let Some((block_id, created)) =
+                        self.document.ensure_displayed_root_block(&page_key)
+                {
+                    materialised_anchor_block = created;
+                    self.editor_mode = source_mode.carry_over_to(block_id);
                 }
 
                 // Without stored state the page starts at the top; the
                 // stream's offset must not carry over (spec/40 §3.3).
                 CommandResult::success_with_scroll(invalidations, restored_scroll.unwrap_or(0))
-                    .with_shared_document_mutation(materialised_anchor_page)
+                    .with_shared_document_mutation(
+                        materialised_anchor_page || materialised_anchor_block,
+                    )
             }
         }
     }

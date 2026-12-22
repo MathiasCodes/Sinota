@@ -303,7 +303,11 @@ Single Page disambiguation:
 (`95-persistence.md` §5.1), so cursor and selection never reach them. Entry
 targets and navigation use content blocks only; a journal day without content
 blocks counts as empty. The page-properties toggle also has no effect on a
-journal day opened as a single page.
+journal day opened as a single page. The first content block behaves as if no
+property line preceded it, so a rejected indent shows no property-parent
+warning. Opening such a line as a search result or as a link source leads to the
+day's first content block. Where the line itself is displayed, in a backlinks
+section or as the root of a block excerpt, it stays reachable.
 
 **Return state rules:**
 - Store cursor position and mode only (Edit/Select).

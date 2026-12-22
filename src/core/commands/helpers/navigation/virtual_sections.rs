@@ -142,7 +142,7 @@ impl CommandExecutor {
     /// Get the last real block in a page (not including backlinks).
     fn last_block_in_page(&self, page_key: &PageKey) -> Option<BlockId> {
         let page = self.document.get_page(page_key)?;
-        let last_root = page.root_blocks.last().copied()?;
+        let last_root = self.document.displayed_root_blocks(page).last().copied()?;
         self.deepest_last_descendant(last_root)
     }
 
@@ -150,9 +150,9 @@ impl CommandExecutor {
         let ViewMode::SinglePage(page_key) = &self.view_mode else {
             return None;
         };
+        let page = self.document.get_page(page_key)?;
         self.document
-            .get_page(page_key)?
-            .root_blocks
+            .displayed_root_blocks(page)
             .first()
             .copied()
             .map(|block_id| SinglePageNavTarget {
@@ -537,7 +537,7 @@ impl CommandExecutor {
             if let Some(last_root) = self
                 .document
                 .get_page(&page_key)
-                .and_then(|p| p.root_blocks.last().copied())
+                .and_then(|p| self.document.displayed_root_blocks(p).last().copied())
             {
                 return Some(StreamNavTarget {
                     block_id: self.deepest_last_descendant(last_root)?,
@@ -612,7 +612,10 @@ impl CommandExecutor {
                 let page_key = PageKey::from_name(&page_name);
                 if let Some(next_page) = self.document.get_page(&page_key)
                     && let Some(first_root) = self.first_existing_block(
-                        next_page.root_blocks.iter().copied(),
+                        self.document
+                            .displayed_root_blocks(next_page)
+                            .iter()
+                            .copied(),
                         "next_stream_day_first_block.root",
                     )
                 {
@@ -642,7 +645,8 @@ impl CommandExecutor {
                     if let Some(last_backlink) = self.last_backlink_for_page(&page_key) {
                         return Some(last_backlink);
                     }
-                    if let Some(&last_root) = prev_page.root_blocks.last() {
+                    if let Some(&last_root) = self.document.displayed_root_blocks(prev_page).last()
+                    {
                         return self.deepest_last_descendant(last_root);
                     }
                 }

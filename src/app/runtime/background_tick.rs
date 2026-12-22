@@ -769,11 +769,20 @@ fn handle_modified_page_event(
                 });
                 executor.ensure_visible_selection();
             } else if block_on_page.is_some() {
-                let target_block = report.cursor_mapping.or_else(|| {
-                    executor
-                        .document
-                        .get_page(&page_key)
-                        .and_then(|page| page.root_blocks.first().copied())
+                // Without a match an excerpt stays on its root, if that survived.
+                let target_block = report.cursor_mapping.or_else(|| match &executor.view_mode {
+                    crate::core::view_mode::ViewMode::BlockExcerpt { root_block_id, .. }
+                        if executor.document.get_block(root_block_id).is_some() =>
+                    {
+                        Some(*root_block_id)
+                    }
+                    _ => executor.document.get_page(&page_key).and_then(|page| {
+                        executor
+                            .document
+                            .displayed_root_blocks(page)
+                            .first()
+                            .copied()
+                    }),
                 });
 
                 if let Some(block_id) = target_block {
@@ -790,6 +799,7 @@ fn handle_modified_page_event(
                         }
                     };
                     executor.set_editor_mode(new_mode);
+                    executor.leave_hidden_frontmatter();
                     executor.ensure_visible_selection();
                 }
             }

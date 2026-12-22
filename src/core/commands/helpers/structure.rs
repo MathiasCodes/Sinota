@@ -28,7 +28,8 @@ impl CommandExecutor {
             let page = self.document.find_page_of_block(&block_id)?;
             let pos = page.root_blocks.iter().position(|&id| id == block_id)?;
 
-            if pos > 0 {
+            // A hidden frontmatter line is no sibling of a content block.
+            if pos > 0 && pos != self.document.hidden_root_count(page) {
                 Some(page.root_blocks[pos - 1])
             } else {
                 None
@@ -204,7 +205,7 @@ pub(in crate::core::commands) fn indent_block_under_previous_sibling(
         let Some(idx) = page.root_blocks.iter().position(|&id| id == block_id) else {
             return false;
         };
-        if idx == 0 {
+        if idx == 0 || idx == document.hidden_root_count(page) {
             return false;
         }
         match page.root_blocks.get(idx - 1) {
@@ -262,7 +263,7 @@ pub(in crate::core::commands) fn indent_target_status(
         let Some(idx) = page.root_blocks.iter().position(|&id| id == block_id) else {
             return IndentTargetStatus::MissingPreviousSibling;
         };
-        if idx == 0 {
+        if idx == 0 || idx == document.hidden_root_count(page) {
             return IndentTargetStatus::MissingPreviousSibling;
         }
         page.root_blocks[idx - 1]

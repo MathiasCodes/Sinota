@@ -167,9 +167,9 @@ impl CommandExecutor {
 
         let (oldest, newest) = self.visible_stream_boundary_dates()?;
         let today = self.today_date();
-        let block_count = active_page.root_blocks.len();
-        let block_index = active_page
-            .root_blocks
+        let displayed = self.document.displayed_root_blocks(active_page);
+        let block_count = displayed.len();
+        let block_index = displayed
             .iter()
             .position(|&b| b == active_block)
             .unwrap_or(0);
@@ -334,9 +334,9 @@ impl CommandExecutor {
         }
 
         let today = self.today_date();
-        let block_count = active_page.root_blocks.len();
-        let block_index = active_page
-            .root_blocks
+        let displayed = self.document.displayed_root_blocks(active_page);
+        let block_count = displayed.len();
+        let block_index = displayed
             .iter()
             .position(|&b| b == active_block)
             .unwrap_or(0);

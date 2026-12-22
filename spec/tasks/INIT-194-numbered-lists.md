@@ -30,7 +30,7 @@ change. A command switches numbering on and off.
 | 194D Toggle command | risky | done | see Git log |
 | 194E Enter and merging keep the line | risky | open | — |
 | 194F Clicks on displayed code blocks | risky | done | see Git log |
-| 194G Journal navigation skips hidden frontmatter | risky | open | — |
+| 194G Journal navigation skips hidden frontmatter | risky | done | see Git log |
 
 Status values: `open`, `in progress`, `review`, `done`.
 

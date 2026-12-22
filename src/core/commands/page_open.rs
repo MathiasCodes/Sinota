@@ -256,7 +256,7 @@ impl CommandExecutor {
             page_newly_created = true;
         }
 
-        let first_block_id = match initial_single_page_block_id(&self.document, &target_key) {
+        let first_block_id = match initial_single_page_block_id(&mut self.document, &target_key) {
             Some(id) => id,
             None => return CommandResult::failure(),
         };
@@ -333,6 +333,7 @@ impl CommandExecutor {
         self.expand_collapsed_ancestors_for_block(block_id);
 
         self.editor_mode = source_mode.carry_over_to(block_id);
+        self.leave_hidden_frontmatter();
         self.property_browse_row_position = None;
         self.namespace_tag_row_position = None;
 
@@ -414,10 +415,17 @@ impl CommandExecutor {
     }
 }
 
+/// Block on which a page is opened: its first content block. A journal page
+/// without one gets an empty block, because it displays no frontmatter.
 pub(super) fn initial_single_page_block_id(
-    document: &crate::core::document::Document,
+    document: &mut crate::core::document::Document,
     page_key: &PageKey,
 ) -> Option<BlockId> {
+    if page_key.is_journal() {
+        return document
+            .ensure_displayed_root_block(page_key)
+            .map(|(block_id, _)| block_id);
+    }
     let page = document.get_page(page_key)?;
     page.root_blocks
         .iter()

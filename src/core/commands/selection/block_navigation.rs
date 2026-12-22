@@ -751,7 +751,7 @@ impl CommandExecutor {
         let page_key = self.selection_container_page_key(current)?;
         self.document
             .get_page(&page_key)
-            .and_then(|page| page.root_blocks.first().copied())
+            .and_then(|page| self.document.displayed_root_blocks(page).first().copied())
     }
 
     fn container_end_target(&mut self, current: BlockId) -> Option<BlockId> {
@@ -803,7 +803,7 @@ impl CommandExecutor {
 
     fn last_normal_block_for_page(&self, page_key: &PageKey) -> Option<BlockId> {
         let page = self.document.get_page(page_key)?;
-        let last_root = page.root_blocks.last().copied()?;
+        let last_root = self.document.displayed_root_blocks(page).last().copied()?;
         self.deepest_last_descendant(last_root)
     }
 

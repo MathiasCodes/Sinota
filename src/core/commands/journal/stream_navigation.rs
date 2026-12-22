@@ -1,7 +1,7 @@
 use super::super::executor::CommandExecutor;
 use super::super::types::{CommandResult, EditorMode, Invalidation, InvalidationSet};
 use crate::core::cursor::Cursor;
-use crate::core::document::PageKey;
+use crate::core::document::{BlockId, PageKey};
 
 impl CommandExecutor {
     pub(in crate::core::commands) fn execute_jump_to_previous_day(&mut self) -> CommandResult {
@@ -73,18 +73,13 @@ impl CommandExecutor {
         // Find first block of next (newer) day
         let page_name = crate::core::journal::format_journal_filename(next_date);
         let page_key = PageKey::from_name(&page_name);
-        let page = match self.document.get_page(&page_key) {
-            Some(p) => p,
-            None => return CommandResult::failure(),
-        };
-
-        if page.root_blocks.is_empty() {
+        let Some(first_block) = self.entry_block_of_loaded_day(&page_key) else {
             return CommandResult::failure();
-        }
+        };
 
         // Move cursor to first block
         self.editor_mode = EditorMode::Edit {
-            cursor: Cursor::new(page.root_blocks[0], 0),
+            cursor: Cursor::new(first_block, 0),
             char_selection: None,
         };
         self.stream_cursor_context = StreamCursorContext::MainContent;
@@ -156,18 +151,13 @@ impl CommandExecutor {
         // Find first block of previous (older) day
         let page_name = crate::core::journal::format_journal_filename(prev_date);
         let page_key = PageKey::from_name(&page_name);
-        let page = match self.document.get_page(&page_key) {
-            Some(p) => p,
-            None => return CommandResult::failure(),
-        };
-
-        if page.root_blocks.is_empty() {
+        let Some(first_block) = self.entry_block_of_loaded_day(&page_key) else {
             return CommandResult::failure();
-        }
+        };
 
         // Move cursor to first block
         self.editor_mode = EditorMode::Edit {
-            cursor: Cursor::new(page.root_blocks[0], 0),
+            cursor: Cursor::new(first_block, 0),
             char_selection: None,
         };
         self.stream_cursor_context = StreamCursorContext::MainContent;
@@ -205,12 +195,7 @@ impl CommandExecutor {
         // generic navigation, not a write shortcut.
         let source_mode = self.editor_mode.clone();
 
-        let page_key = self.ensure_journal_page_at_date(date);
-        let first_block = self
-            .document
-            .get_page(&page_key)
-            .and_then(|page| page.root_blocks.first().copied())
-            .expect("journal page has a root block after ensuring it");
+        let first_block = self.ensure_journal_page_at_date(date);
 
         // Update view mode
         match &self.view_mode {
@@ -293,19 +278,28 @@ impl CommandExecutor {
         )
     }
 
-    fn ensure_journal_page_at_date(&mut self, date: chrono::NaiveDate) -> PageKey {
+    /// Content block through which a loaded stream day is entered. A day with
+    /// only frontmatter gets an empty one; a day without any block is not
+    /// entered.
+    fn entry_block_of_loaded_day(&mut self, page_key: &PageKey) -> Option<BlockId> {
+        if self.document.get_page(page_key)?.root_blocks.is_empty() {
+            return None;
+        }
+        let (block_id, _) = self.document.ensure_displayed_root_block(page_key)?;
+        Some(block_id)
+    }
+
+    /// Ensure the journal page of `date` exists and return its first content
+    /// block.
+    fn ensure_journal_page_at_date(&mut self, date: chrono::NaiveDate) -> BlockId {
         let page_name = crate::core::journal::format_journal_filename(date);
         let page_key = PageKey::from_name(&page_name);
         self.document.get_or_create_page(page_name);
-        if self
+        let (block_id, _) = self
             .document
-            .get_page(&page_key)
-            .is_some_and(|page| page.root_blocks.is_empty())
-        {
-            let block_id = self.document.create_block();
-            self.document.add_root_block_to_page(&page_key, block_id);
-        }
-        page_key
+            .ensure_displayed_root_block(&page_key)
+            .expect("journal page was just ensured");
+        block_id
     }
 
     /// Jump to a specific date in journal stream.
@@ -330,16 +324,8 @@ impl CommandExecutor {
         let page_key = PageKey::from_name(&page_name);
         self.document.get_or_create_page(page_name);
 
-        let first_block = {
-            let page = self.document.get_page(&page_key).unwrap();
-            if page.root_blocks.is_empty() {
-                // Create a block for this day
-                let block_id = self.document.create_block();
-                self.document.add_root_block_to_page(&page_key, block_id);
-                block_id
-            } else {
-                page.root_blocks[0]
-            }
+        let Some((first_block, _)) = self.document.ensure_displayed_root_block(&page_key) else {
+            return CommandResult::failure();
         };
 
         // Update view mode
@@ -560,15 +546,9 @@ impl CommandExecutor {
         // Ensure today's journal page exists
         let page_key = self.ensure_journal_page(today);
 
-        // Ensure at least one root block exists
-        let page = self.document.get_page(&page_key).unwrap();
-        let first_block = if page.root_blocks.is_empty() {
-            // Create a new empty block
-            let block_id = self.document.create_block();
-            self.document.add_root_block_to_page(&page_key, block_id);
-            block_id
-        } else {
-            page.root_blocks[0]
+        // Ensure at least one content block exists
+        let Some((first_block, _)) = self.document.ensure_displayed_root_block(&page_key) else {
+            return CommandResult::failure();
         };
 
         // Replace loaded_range with fresh 7-day range (today + up to 6 most recent files)

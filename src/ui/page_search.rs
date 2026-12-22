@@ -285,7 +285,7 @@ fn collect_page_block_ids(executor: &CommandExecutor, page_key: &PageKey) -> Vec
         return out;
     };
 
-    for root_id in &page.root_blocks {
+    for root_id in executor.document.displayed_root_blocks(page) {
         collect_block_subtree(executor, *root_id, &mut out, &mut seen);
     }
 

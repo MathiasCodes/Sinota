@@ -124,15 +124,14 @@ pub(crate) fn dispatch_quick_open_key_event(
                 }) => executor
                     .document
                     .get_page(page_key)
-                    .is_some_and(|page| !page.root_blocks.is_empty()),
+                    .is_some_and(|page| !executor.document.displayed_root_blocks(page).is_empty()),
                 Some(QuickOpenResult::Block {
                     page_key, block_id, ..
                 }) => {
                     if page_key.is_journal() {
-                        executor
-                            .document
-                            .get_page(page_key)
-                            .is_some_and(|page| !page.root_blocks.is_empty())
+                        executor.document.get_page(page_key).is_some_and(|page| {
+                            !executor.document.displayed_root_blocks(page).is_empty()
+                        })
                     } else {
                         let mut parent = executor
                             .document
@@ -208,10 +207,10 @@ pub(crate) fn dispatch_quick_open_key_event(
                     {
                         parse_journal_date(page_key.as_str())
                             .map(|date| {
-                                let needs_materialization = executor
-                                    .document
-                                    .get_page(page_key)
-                                    .is_none_or(|page| page.root_blocks.is_empty());
+                                let needs_materialization =
+                                    executor.document.get_page(page_key).is_none_or(|page| {
+                                        executor.document.displayed_root_blocks(page).is_empty()
+                                    });
                                 let mut result =
                                     executor.execute_open_journal_at_date_in_reference_pane(date);
                                 if result.success {
@@ -300,6 +299,7 @@ pub(crate) fn dispatch_quick_open_key_event(
                                         cursor: Cursor::new(*block_id, 0),
                                         char_selection: None,
                                     });
+                                    executor.leave_hidden_frontmatter();
                                 }
 
                                 result

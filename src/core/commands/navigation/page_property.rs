@@ -5,11 +5,16 @@ use crate::core::view_mode::ViewMode;
 impl CommandExecutor {
     pub(in crate::core::commands) fn execute_goto_page_property(&mut self) -> CommandResult {
         // BEV-10: Property focus is not available in excerpt view (spec §3.3).
-        if matches!(
-            self.view_mode,
-            ViewMode::JournalStream { .. } | ViewMode::BlockExcerpt { .. }
-        ) {
-            return CommandResult::success(InvalidationSet::new());
+        // Journal pages display no page properties, also not for a backlink
+        // row selected on such a page.
+        let no_properties = match &self.view_mode {
+            ViewMode::JournalStream { .. } | ViewMode::BlockExcerpt { .. } => true,
+            ViewMode::SinglePage(page_key) => page_key.is_journal(),
+            _ => false,
+        };
+        if no_properties {
+            return CommandResult::success(InvalidationSet::new())
+                .with_shared_document_mutation(false);
         }
 
         // Get current page from cursor or selected block
@@ -27,6 +32,12 @@ impl CommandExecutor {
             Some(p) => p.key.clone(),
             None => return CommandResult::failure(),
         };
+
+        // A block of a journal page has no property area to jump to either.
+        if page_key.is_journal() {
+            return CommandResult::success(InvalidationSet::new())
+                .with_shared_document_mutation(false);
+        }
 
         let is_property_block = self
             .document
