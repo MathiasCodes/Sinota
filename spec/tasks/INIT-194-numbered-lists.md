@@ -26,7 +26,7 @@ change. A command switches numbering on and off.
 |---|---|---|---|
 | 194A One source for the block prefix | risky | done | see Git log |
 | 194B Numbered rendering | risky | done | see Git log |
-| 194C Hidden numbering line | risky | open | — |
+| 194C Hidden numbering line | risky | done | see Git log |
 | 194D Toggle command | risky | open | — |
 | 194E Enter and merging keep the line | risky | open | — |
 | 194F Clicks on displayed code blocks | risky | done | see Git log |

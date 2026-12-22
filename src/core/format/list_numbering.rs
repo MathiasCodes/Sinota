@@ -2,6 +2,8 @@
 //! §2 to §4).
 
 use crate::core::markdown::parser::structure::update_fenced_code_state;
+use std::borrow::Cow;
+use std::ops::Range;
 use unicode_width::UnicodeWidthStr;
 
 /// Text between a number and the item text of an expanded item.
@@ -36,6 +38,37 @@ pub fn effective_numbering_line(text: &str) -> Option<usize> {
         }
     }
     last.and_then(|(line_index, numbered)| numbered.then_some(line_index))
+}
+
+/// Bytes that hide the effective numbering line from a block with this `text`
+/// (§4.3): the line and its line break, or for the last line the line break
+/// before it, so no empty line remains.
+pub fn numbering_line_range(text: &str) -> Option<Range<usize>> {
+    let index = effective_numbering_line(text)?;
+    let mut start = 0;
+    for (line_index, line) in text.split_inclusive('\n').enumerate() {
+        let end = start + line.len();
+        if line_index < index {
+            start = end;
+            continue;
+        }
+        if !line.ends_with('\n') {
+            // The first line never counts, so a line break precedes.
+            let before = &text[..start];
+            let before = before.strip_suffix('\n').unwrap_or(before);
+            start = before.strip_suffix('\r').unwrap_or(before).len();
+        }
+        return Some(start..end);
+    }
+    None
+}
+
+/// `text` as if its effective numbering line were absent.
+pub fn without_numbering_line(text: &str) -> Cow<'_, str> {
+    match numbering_line_range(text) {
+        Some(range) => Cow::Owned([&text[..range.start], &text[range.end..]].concat()),
+        None => Cow::Borrowed(text),
+    }
 }
 
 /// Cells of the marker behind a number: the wider of `. ` and the collapsed

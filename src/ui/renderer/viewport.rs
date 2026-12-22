@@ -22,6 +22,7 @@ use crate::core::config::{BorderStyle, VisualConfig};
 use crate::core::document::{Block, BlockId, Document, ListOwner};
 use crate::core::format::{
     FormatCache, build_display_mapping_with_options, resolve_block_refs_in_text_with_visibility,
+    without_numbering_line,
 };
 use crate::core::index::LinkIndex;
 #[cfg(feature = "perf")]
@@ -51,6 +52,7 @@ pub(crate) use cockpit_compact::wrap_detail_with_spans;
 mod cockpit_table;
 mod cockpit_text;
 mod cursor_projection;
+mod hidden_line;
 mod line_meta;
 mod neighborhood;
 mod numbering;
@@ -526,12 +528,15 @@ impl<'a> ViewportRenderer<'a> {
         }
     }
 
+    /// Text a non-focused block shows, without its numbering line: the result
+    /// of a query block, otherwise the block text.
     fn get_non_focused_display_text(
         &self,
         block_id: BlockId,
         revision: u64,
         raw_text: &str,
     ) -> String {
+        let raw_text = &*without_numbering_line(raw_text);
         let parsed = crate::core::format::parse_block_format(
             block_id,
             revision,
@@ -577,7 +582,7 @@ impl<'a> ViewportRenderer<'a> {
         let parsed = crate::core::format::parse_block_format(
             block_id,
             revision,
-            raw_text,
+            &without_numbering_line(raw_text),
             &self.config.link_schemes,
         );
         if parsed.query_block.is_none() {
@@ -761,6 +766,10 @@ impl<'a> ViewportRenderer<'a> {
                 // The Status column shows the keyword; the Task column omits it.
                 // The compact layout has no Status column and keeps it.
                 cockpit_text::strip_display_prefix(&mut mapping, task_status.content_start);
+            }
+            if let Some(hidden) = self.hidden_line(block) {
+                let hidden = hidden.resolved(&resolved_refs);
+                mapping.insert_hidden_raw(hidden.start, hidden.len, hidden.line_follows);
             }
             let display_text = mapping.display_text.clone();
 

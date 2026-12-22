@@ -14,7 +14,7 @@ frozen private archive.
 
 ## Next
 
-194C (hidden numbering line), then 194D and 194E. 194A, 194B and 194F are done.
+194D (toggle command), then 194E. 194A, 194B, 194C and 194F are done.
 
 Next bugfix after 194: clicks behind a block reference `((id))` use an offset in
 the resolved text as an offset in the stored text (`ClickToPosition` does not
@@ -35,7 +35,9 @@ query blocks probably do nothing (freshness stamp missing in the click lookup),
 the borderless `[lang]` label is not reserved in the wrap width, and several
 snippets in one block share the line-number width of the first; syntax colours
 of a code block behind a block reference can be shifted after the referenced
-text changes (highlight cache in `span_helpers.rs`); URL-launcher
+text changes (highlight cache in `span_helpers.rs`); from 194C: with a
+hand-typed `list:: numbered` between table rows, table row selection and the
+table editor see only the rows above it; URL-launcher
 timing tests in `open_first_link_tests.rs` failed once and passed on later runs. No push, tag or release without an explicit request.
 
 ## Blockers

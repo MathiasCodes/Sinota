@@ -15,6 +15,7 @@ use unicode_width::UnicodeWidthStr;
 
 use super::ViewportRenderer;
 use super::block_rows::{BlockRowPath, BlockRowSource, CodeFooterGap, CodeHeaderSelection};
+use super::hidden_line::HiddenLine;
 
 impl<'a> ViewportRenderer<'a> {
     /// Render a block and all its children recursively.
@@ -88,16 +89,7 @@ impl<'a> ViewportRenderer<'a> {
         };
 
         // Parse formatting (needed for build_row_spans)
-        let parsed = self
-            .format_cache
-            .get_or_parse_variant(
-                *block_id,
-                block.revision,
-                self.text_variant,
-                &render_source_text,
-                &self.config.link_schemes,
-            )
-            .clone();
+        let parsed = self.parse_row_source(block, &render_source_text, is_display_mode);
 
         if parsed.horizontal_rule && is_display_mode {
             let prefix = self.block_prefix(block);
@@ -153,6 +145,7 @@ impl<'a> ViewportRenderer<'a> {
         &self,
         block_id: &BlockId,
         render_source_text: &str,
+        hidden: Option<HiddenLine>,
         is_display_mode: bool,
     ) -> Option<ActiveTableFrameSegment> {
         if !is_display_mode
@@ -172,20 +165,22 @@ impl<'a> ViewportRenderer<'a> {
             } if selected_block == block_id => Some(selection),
             _ => None,
         };
+        // Selection offsets count the hidden line.
+        let full = |offset: usize| hidden.map_or(offset, |hidden| hidden.line_start(offset));
         let segment = active_row_selection
             .and_then(|selection| {
                 table_analysis
                     .segments
                     .iter()
-                    .find(|segment| segment.byte_range.start == selection.table_start_offset)
+                    .find(|segment| full(segment.byte_range.start) == selection.table_start_offset)
             })
             .or_else(|| table_analysis.segments.first())?;
         let last_body_start = segment.body_rows.last()?.byte_range.start;
 
         Some(ActiveTableFrameSegment {
-            header_start: segment.header.byte_range.start,
-            delimiter_start: segment.delimiter.byte_range.start,
-            last_body_start,
+            header_start: full(segment.header.byte_range.start),
+            delimiter_start: full(segment.delimiter.byte_range.start),
+            last_body_start: full(last_body_start),
         })
     }
 }

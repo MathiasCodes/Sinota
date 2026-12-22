@@ -6,7 +6,7 @@
 use crate::core::commands::EditorMode;
 // crate::core::config::VisualConfig is accessed via self.config
 use crate::core::document::{BlockId, PageOrigin};
-use crate::core::format::SpanStyle;
+use crate::core::format::{SpanStyle, without_numbering_line};
 use crate::core::persistence::content_root_dir_for_page;
 use crate::core::query_block::analyze_query_block;
 use crate::render::wrap::{RenderMode, WrappedBlock};
@@ -114,7 +114,7 @@ impl<'a> ViewportRenderer<'a> {
                 // same block revision can also be cached from non-focused query-result
                 // rendering, and those result spans must never style focused query DSL.
                 let text = &wrapped.text; // raw text
-                if analyze_query_block(text).is_some() {
+                if analyze_query_block(&without_numbering_line(text)).is_some() {
                     Vec::new()
                 } else {
                     let parsed = self

@@ -3,6 +3,7 @@ use crate::core::commands::EditorMode;
 use crate::core::commands::structure::selected_markdown_table_body_line_starts;
 use crate::core::config::VisualConfig;
 use crate::core::document::BlockId;
+use crate::core::format::without_numbering_line;
 use crate::core::query_block::{
     QueryView, analyze_query_block, execute_query_for_block_with_schemes, format_query_result,
     query_result_list_row_line_starts,
@@ -21,7 +22,8 @@ impl<'a> ViewportRenderer<'a> {
                 ..
             } if selection.is_query_result_row() => {
                 document.get_block(block_id).and_then(|block| {
-                    let query_block = analyze_query_block(&block.text_content())?;
+                    let text = block.text_content();
+                    let query_block = analyze_query_block(&without_numbering_line(&text))?;
                     let ast = query_block.analysis.ok()?;
                     let table = execute_query_for_block_with_schemes(
                         document,

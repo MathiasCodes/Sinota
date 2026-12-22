@@ -8,6 +8,30 @@ use crate::core::config::{LinkSchemeTable, LinkTargetMarkerVisibilityConfig};
 use crate::core::document::BlockId;
 
 impl DisplayMapping {
+    /// Turn the mapping of a text with a part left out into the mapping of the
+    /// full source text, which has `len` more bytes at raw offset `at`. The
+    /// display text is unchanged; raw offsets in the hidden part map to what is
+    /// displayed where it was left out.
+    ///
+    /// `line_follows` says that the hidden part ends with a line break, so what
+    /// was displayed at `at` is a line behind it, possibly an empty last one.
+    /// Otherwise the hidden part ends the source, and the display position of
+    /// `at` keeps mapping to `at`, the end of the last visible text.
+    pub fn insert_hidden_raw(&mut self, at: usize, len: usize, line_follows: bool) {
+        let Some(&display) = self.raw_to_display.get(at) else {
+            return;
+        };
+        if line_follows {
+            for raw in &mut self.display_to_raw {
+                if *raw >= at {
+                    *raw += len;
+                }
+            }
+        }
+        self.raw_to_display
+            .splice(at..at, std::iter::repeat_n(display, len));
+    }
+
     /// Replace the display text of the raw prefix `[0, raw_prefix_len)` with
     /// `replacement`, which is inserted display text: every byte of it maps to
     /// the first raw byte after the prefix. Raw offsets inside the prefix map

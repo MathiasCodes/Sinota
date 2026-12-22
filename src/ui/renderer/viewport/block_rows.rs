@@ -52,6 +52,9 @@ pub(super) struct BlockRowLayout<'w> {
     pub(super) active_table_frame: Option<ActiveTableFrameSegment>,
     /// Callout marker of the block when callout rendering applies.
     pub(super) callout: Option<CalloutInfo>,
+    /// Length of the numbering line left out of the source text; offsets
+    /// cover it.
+    pub(super) hidden_len: usize,
 }
 
 /// How the code-block header row decides its selection state.
@@ -233,6 +236,7 @@ impl<'a> ViewportRenderer<'a> {
         is_display_mode: bool,
     ) -> BlockRowLayout<'w> {
         let callout = self.callout_of(&self.get_block_display_text(block));
+        let hidden = is_display_mode.then(|| self.hidden_line(block)).flatten();
         let (mut line_meta, display_to_raw, resolved_refs) = if is_display_mode {
             let (resolved_text, resolved_refs) =
                 crate::core::format::resolve_block_refs_in_text_with_visibility(
@@ -261,11 +265,17 @@ impl<'a> ViewportRenderer<'a> {
         }
         let is_query_block = block.text_content().trim_start().starts_with("{{query");
         let active_table_frame = if !is_query_block && callout.is_none() {
-            self.active_table_frame_segment(&block.id, render_source_text, is_display_mode)
+            self.active_table_frame_segment(&block.id, render_source_text, hidden, is_display_mode)
         } else {
             None
         };
+        if let Some(hidden) = hidden {
+            hidden
+                .resolved(&resolved_refs)
+                .shift_line_meta(&mut line_meta);
+        }
         BlockRowLayout {
+            hidden_len: hidden.map_or(0, |hidden| hidden.len),
             line_meta,
             display_to_raw,
             resolved_refs,
@@ -675,7 +685,7 @@ impl<'a> ViewportRenderer<'a> {
             row.start_byte,
             row.end_byte,
             src.parsed.task_status,
-            src.render_source_text.len(),
+            src.render_source_text.len() + src.layout.hidden_len,
         )
     }
 }

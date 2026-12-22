@@ -100,15 +100,7 @@ impl<'a> ViewportRenderer<'a> {
                     } else {
                         display_text.clone()
                     };
-                    let parsed = self
-                        .format_cache
-                        .get_or_parse(
-                            block_id,
-                            block.revision,
-                            &render_source_text,
-                            &self.config.link_schemes,
-                        )
-                        .clone();
+                    let parsed = self.parse_row_source(block, &render_source_text, is_display_mode);
                     let heading_level = parsed.heading.as_ref().map(|h| h.level);
 
                     // Suppress heading spacing if this is the first block after a date header
@@ -278,11 +270,18 @@ impl<'a> ViewportRenderer<'a> {
                 |id| self.document.resolve_block_text(id),
                 &self.config.links.markers,
             );
-        let line_meta = super::page_rows::project_source_line_meta(
+        let mut line_meta = super::page_rows::project_source_line_meta(
             source_text,
             &coordinate_text,
             &resolved_refs,
         );
+        if let Some(block) = self.document.get_block(&block_id)
+            && let Some(hidden) = self.hidden_line(block)
+        {
+            hidden
+                .resolved(&resolved_refs)
+                .shift_line_meta(&mut line_meta);
+        }
         let display_to_raw = wrapped
             .display_mapping
             .as_ref()

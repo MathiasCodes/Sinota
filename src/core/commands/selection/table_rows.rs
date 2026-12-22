@@ -4,6 +4,7 @@ use crate::core::commands::structure::{
 use crate::core::commands::types::TableRowSelection;
 use crate::core::commands::{CommandExecutor, CommandResult, EditorMode};
 use crate::core::document::{BlockId, PageKey};
+use crate::core::format::without_numbering_line;
 use crate::core::query_block::{
     QueryResultTable, analyze_query_block, execute_query_for_block_with_schemes,
 };
@@ -204,7 +205,7 @@ impl CommandExecutor {
         block_id: BlockId,
     ) -> Option<QueryResultTable> {
         let block = self.document.get_block(&block_id)?;
-        let query_block = analyze_query_block(&block.text_content())?;
+        let query_block = analyze_query_block(&without_numbering_line(&block.text_content()))?;
         let ast = query_block.analysis.ok()?;
         Some(execute_query_for_block_with_schemes(
             &self.document,

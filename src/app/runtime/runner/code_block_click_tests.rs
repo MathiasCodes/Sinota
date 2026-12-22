@@ -269,6 +269,68 @@ fn click_on_a_code_row_in_the_journal_stream() {
     fixture.assert_click_on(&buffer, "pha = 1");
 }
 
+#[test]
+fn clicks_around_a_hidden_numbering_line_hit_the_clicked_character() {
+    for source in [
+        "Überschrift 漢字\nlist:: numbered\nzweite ＡＢ Zeile",
+        "# Überschrift 漢字\nlist:: numbered\nzweite ＡＢ Zeile",
+        "Überschrift 漢字\nlist:: numbered\n```rust\nlet zweite = \"ＡＢ Zeile\";\n```",
+    ] {
+        let mut fixture = fixture(source, false, true, true);
+        let buffer = fixture.render();
+        for needle in ["字", "zweite", "Ｂ", "Zeile"] {
+            fixture.assert_click_on(&buffer, needle);
+        }
+    }
+}
+
+#[test]
+fn clicks_behind_a_hidden_line_hit_wrapped_table_and_callout_text() {
+    let wrapped = "Über 漢字\nlist:: numbered\n\
+        ein langer Satz mit vielen Wörtern, der umbrochen wird bis zum Zielwort";
+    let table = "Über 漢字\nlist:: numbered\n| a | b |\n|---|---|\n| 表 | Zelle |";
+    let callout = "WARNING: Über 漢字\nlist:: numbered\nzweite ＡＢ Zielwort";
+    for (source, needles) in [
+        (wrapped, &["ein", "Zielwort"][..]),
+        (table, &["表", "Zelle"]),
+        (callout, &["zweite", "Zielwort"]),
+    ] {
+        let mut fixture = fixture(source, false, true, true);
+        let buffer = fixture.render();
+        for needle in needles {
+            fixture.assert_click_on(&buffer, needle);
+        }
+        if source == wrapped {
+            // The word lies on a continuation row.
+            assert_ne!(find(&buffer, "ein").1, find(&buffer, "Zielwort").1);
+        }
+    }
+}
+
+#[test]
+fn a_click_behind_the_last_visible_line_stays_before_the_hidden_line() {
+    let source = "erste 漢字\nlist:: numbered";
+    let mut fixture = fixture(source, false, true, true);
+    let buffer = fixture.render();
+    let (_, row) = find(&buffer, "erste");
+
+    fixture.click(WIDTH - 1, row);
+
+    assert_eq!(fixture.cursor(), (fixture.code, source.find('\n').unwrap()));
+}
+
+#[test]
+fn a_click_on_an_empty_last_line_lands_behind_the_hidden_line() {
+    let source = "erste\nlist:: numbered\n";
+    let mut fixture = fixture(source, false, true, true);
+    let buffer = fixture.render();
+    let (column, row) = find(&buffer, "erste");
+
+    fixture.click(column, row + 1);
+
+    assert_eq!(fixture.cursor(), (fixture.code, source.len()));
+}
+
 /// Screen text of the page rendered at `width` with the fixture's caches.
 fn painted_at(fixture: &mut Fixture, width: u16) -> Vec<String> {
     fixture.runtime.last_viewport_area.width = width;

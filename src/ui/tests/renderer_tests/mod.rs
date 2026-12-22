@@ -34,6 +34,7 @@ mod block_prefix_tests;
 mod block_reference_and_selection_tests;
 mod callout_frame_tests;
 mod callout_tests;
+mod hidden_numbering_line_tests;
 mod numbered_list_tests;
 mod row_builder_characterisation;
 mod search_tests;

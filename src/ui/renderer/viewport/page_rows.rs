@@ -1120,15 +1120,7 @@ impl<'a> ViewportRenderer<'a> {
             } else {
                 display_text.clone()
             };
-            let parsed = self
-                .format_cache
-                .get_or_parse(
-                    block_id,
-                    block.revision,
-                    &render_source_text,
-                    &self.config.link_schemes,
-                )
-                .clone();
+            let parsed = self.parse_row_source(block, &render_source_text, is_display_mode);
             let heading_level = parsed.heading.as_ref().map(|h| h.level);
             let prefix = self.block_prefix(block);
 
@@ -1290,6 +1282,12 @@ impl<'a> ViewportRenderer<'a> {
             return false;
         }
         let mut had_error = false;
+        // `line_meta` and `display_to_raw` count the hidden numbering line.
+        let hidden = self
+            .document
+            .get_block(&block_id)
+            .and_then(|block| self.hidden_line(block))
+            .map(|hidden| hidden.resolved(resolved_refs));
         let snippets = closed_mermaid_snippets(render_source_text);
         let (mut ref_index, mut removed, mut added) = (0, 0, 0);
         let mut line_index = 0;
@@ -1310,6 +1308,9 @@ impl<'a> ViewportRenderer<'a> {
                     &mut removed,
                     &mut added,
                 )?;
+                let (start, end) = hidden.map_or((start, end), |hidden| {
+                    (hidden.line_start(start), hidden.line_end(end))
+                });
                 while line_index < line_meta.len() && line_meta[line_index].start < start {
                     line_index += 1;
                 }

@@ -93,7 +93,6 @@ fn children_are_numbered_and_grandchildren_keep_bullets() {
         painted(&rows, &config),
         [
             "• Title",
-            "  list:: numbered",
             "    1. Milk",
             "        • low fat",
             "    2. Bread",
