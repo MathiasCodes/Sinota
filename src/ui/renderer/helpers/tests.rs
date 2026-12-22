@@ -666,19 +666,19 @@ fn test_visual_column_to_char_offset_basic() {
 
     // Basic case: no indent, first line, no code block
     let offset =
-        visual_column_to_char_offset(10, 0, 0, &config.standard_bullet, None, None, None, &config);
+        visual_column_to_char_offset(10, 0, 0, &config.standard_bullet, None, None, &config);
     // 10 - 0 (indent) - 2 (bullet) = 8
     assert_eq!(offset, 8);
 
     // With indent (depth=1, indent_width=2)
     let offset =
-        visual_column_to_char_offset(10, 1, 0, &config.standard_bullet, None, None, None, &config);
+        visual_column_to_char_offset(10, 1, 0, &config.standard_bullet, None, None, &config);
     // 10 - 2 (indent) - 2 (bullet) = 6
     assert_eq!(offset, 6);
 
     // Continuation line (line_index=1)
     let offset =
-        visual_column_to_char_offset(10, 0, 1, &config.standard_bullet, None, None, None, &config);
+        visual_column_to_char_offset(10, 0, 1, &config.standard_bullet, None, None, &config);
     // 10 - 0 (indent) - 2 (continuation spaces) = 8
     assert_eq!(offset, 8);
 }
@@ -704,7 +704,6 @@ fn test_visual_column_to_char_offset_code_block() {
         0,
         &config.standard_bullet,
         Some(CodeBlockRole::Content),
-        Some(1),
         Some(10),
         &config,
     );
@@ -718,7 +717,6 @@ fn test_visual_column_to_char_offset_code_block() {
         0,
         &config.standard_bullet,
         Some(CodeBlockRole::Content),
-        Some(1),
         Some(100),
         &config,
     );
@@ -732,12 +730,12 @@ fn test_visual_column_to_char_offset_click_on_indent() {
 
     // Click on indent (col=0)
     let offset =
-        visual_column_to_char_offset(0, 1, 0, &config.standard_bullet, None, None, None, &config);
+        visual_column_to_char_offset(0, 1, 0, &config.standard_bullet, None, None, &config);
     assert_eq!(offset, 0);
 
     // Click on bullet (col=2, after indent)
     let offset =
-        visual_column_to_char_offset(2, 1, 0, &config.standard_bullet, None, None, None, &config);
+        visual_column_to_char_offset(2, 1, 0, &config.standard_bullet, None, None, &config);
     assert_eq!(offset, 0);
 }
 

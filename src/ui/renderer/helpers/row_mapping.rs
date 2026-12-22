@@ -82,7 +82,6 @@ pub(super) fn visual_column_to_char_offset(
     _line_index: usize,
     bullet_prefix: &str,
     code_block_role: Option<CodeBlockRole>,
-    _code_line_number: Option<usize>,
     code_total_lines: Option<usize>,
     config: &VisualConfig,
 ) -> usize {
@@ -135,7 +134,6 @@ fn row_char_offset(visual_col: u16, row: &VisualRow, config: &VisualConfig) -> u
         row.line_index,
         row.prefix.text(),
         row.code_style_role(),
-        row.code_line_number,
         row.code_total_lines,
         config,
     )

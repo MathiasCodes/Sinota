@@ -31,6 +31,7 @@ change. A command switches numbering on and off.
 | 194E Enter and merging keep the line | risky | done | see Git log |
 | 194F Clicks on displayed code blocks | risky | done | see Git log |
 | 194G Journal navigation skips hidden frontmatter | risky | done | see Git log |
+| 194H Cursor entry and task lines respect the numbering line | risky | done | see Git log |
 
 Status values: `open`, `in progress`, `review`, `done`.
 
@@ -73,6 +74,12 @@ be released without G, because D makes frontmatter on journal days common.
 - 2026-12-22 (Product Owner, not asked; found in the 194E review): merging two
   blocks that both end with a numbering line keeps one of them; Ctrl+Delete in
   the text before the line never reaches it.
+- 2026-12-22 (Product Owner, not asked; found in the final review): entering an
+  owner at the end of its text places the cursor before the numbering line, and
+  task commands insert their lines before it (194H). Up from the first child
+  still reaches the line, because vertical movement goes row by row.
+- 2026-12-22: Final review of 94d3e0a..b7a71b2 passed; its findings are handled
+  in 194H and in `spec/95-persistence.md` §5.7.
 
 ## Open Questions
 
@@ -85,6 +92,9 @@ be released without G, because D makes frontmatter on journal days common.
   not visible. Run it again: bullets return.
 - Edit `Einkaufsliste`: `list:: numbered` is visible and can be deleted and
   typed again.
+- Select `Einkaufsliste`, press Enter and type: the text is added to the title and
+  the list stays numbered. Up from the first child still enters the property
+  line; check whether that feels right.
 - Put the cursor at the end of the title and press Enter: a new first child
   appears and the list stays numbered. Press Delete there: the first child is
   merged into the title and the list stays numbered.

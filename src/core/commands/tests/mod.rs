@@ -50,6 +50,8 @@ mod namespace_tag_target_tests;
 #[cfg(test)]
 mod navigation_tests;
 #[cfg(test)]
+mod numbered_list_entry_tests;
+#[cfg(test)]
 mod numbered_list_line_tests;
 #[cfg(test)]
 mod numbered_list_tests;

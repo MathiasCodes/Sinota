@@ -832,6 +832,9 @@ Ctrl+Backspace or Alt+Backspace at block start:
 - Esc in Edit mode: switch to Select mode, selection = current block, cursor discarded.
 - Esc in Select mode: clear selection; remain in Select mode with no selection.
 - Enter in Select mode: enter Edit mode on selected block; cursor at end-of-text.
+  In a block that ends with the numbering line of a list, end-of-text is the end
+  of the text before that line (`194-numbered-lists.md` §6); this also applies to
+  the other entries at end-of-text.
 - Enter when no selection: select first block, then enter Edit.
 
 Tasks Overview exception:

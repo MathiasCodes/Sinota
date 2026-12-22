@@ -2,7 +2,9 @@ use super::super::executor::CommandExecutor;
 use super::super::types::{
     Command, CommandFailureReason, CommandResult, EditorMode, InvalidationSet,
 };
-use crate::core::format::{TaskStatus, TimeTracking, TimeTrackingState, detect_task_status};
+use crate::core::format::{
+    TaskStatus, TimeTracking, TimeTrackingState, detect_task_status, end_before_numbering_line,
+};
 use chrono::{Offset, TimeZone};
 
 #[derive(Clone, Copy)]
@@ -79,7 +81,14 @@ impl CommandExecutor {
                     return CommandResult::failure();
                 }
                 let stamp = local_stamp(now);
-                let insert = unclosed_fence_index(&lines).unwrap_or(lines.len());
+                // A trailing numbering line stays the last line.
+                let insert = unclosed_fence_index(&lines).unwrap_or_else(|| {
+                    if end_before_numbering_line(&original) < original.len() {
+                        lines.len() - 1
+                    } else {
+                        lines.len()
+                    }
+                });
                 let time_line = format!("time:: {stamp}");
                 inserted_at = Some(if insert == lines.len() {
                     shift_at_insertion_boundary = false;

@@ -158,11 +158,18 @@ can be bound in `keymap.toml` (`spec/15-configuration.md` §3.7).
   a no-op, because the owner lies outside the excerpt; in a selection of several
   blocks the root and blocks outside the excerpt are skipped.
 
-## 6. Enter and Merging
+## 6. Editing the Owner
 
 The numbering line stays with the block that owns the list. These rules apply
 when the block has an effective numbering line that is its last line:
 
+- **Entering the block:** where a command enters Edit mode or moves the cursor
+  from another block to the end of this block's text, the cursor is placed at the
+  end of the text before that line, for example Enter in Select mode, Left from
+  the first child or opening a task from the cockpit. Vertical movement, clicks
+  and movement inside the block reach the line as usual.
+- **Task properties:** setting a due date or priority and starting time tracking
+  insert their line before the numbering line, so it stays last.
 - **Enter** with the cursor before that line splits the text as if the line
   were absent; the line stays at the end of the upper block. Enter at the end
   of `Einkaufsliste` therefore behaves like Enter at the end of a block and

@@ -1,6 +1,7 @@
 use crate::core::commands::{Command, CommandExecutor, CommandResult, EditorMode, InvalidationSet};
 use crate::core::cursor::Cursor;
 use crate::core::document::{BlockId, PageKey};
+use crate::core::format::end_before_numbering_line;
 use crate::core::view_mode::ViewMode;
 
 impl CommandExecutor {
@@ -163,7 +164,7 @@ impl CommandExecutor {
         let Some(block) = self.document.get_block(&block_id) else {
             return CommandResult::failure();
         };
-        let end = block.text.len_bytes();
+        let end = end_before_numbering_line(&block.text_content());
 
         // Switch to Edit mode with cursor at end of selected block
         self.editor_mode = EditorMode::Edit {
@@ -258,7 +259,7 @@ impl CommandExecutor {
         {
             return CommandResult::success(InvalidationSet::new());
         }
-        let end_offset = block.text.len_bytes();
+        let end_offset = end_before_numbering_line(&block.text_content());
 
         if page_key.is_journal() {
             let Some(date) = crate::core::view_mode::parse_journal_date(page_key.as_str()) else {

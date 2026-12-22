@@ -2,7 +2,7 @@ use crate::core::clipboard;
 use crate::core::code_block::{CodeOccurrenceKind, code_occurrence_at_offset, code_occurrences};
 use crate::core::commands::executor::CommandExecutor;
 use crate::core::commands::{Command, CommandResult, EditorMode, InvalidationSet};
-use crate::core::format::single_bare_external_link_target;
+use crate::core::format::{end_before_numbering_line, single_bare_external_link_target};
 use crate::core::logging::LogLevel;
 use crate::core::markdown::parse_markdown_file;
 use crate::core::persistence::content_root_dir_for_page;
@@ -864,7 +864,7 @@ impl CommandExecutor {
         let end = self
             .document
             .get_block(&last_block)
-            .map(|b| b.text_content().len())
+            .map(|b| end_before_numbering_line(&b.text_content()))
             .unwrap_or(0);
         self.editor_mode = EditorMode::Edit {
             cursor: crate::core::cursor::Cursor::new(last_block, end),

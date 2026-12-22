@@ -501,6 +501,9 @@ pub struct Page {
 **Rationale:**
 - Journal pages are typically date-based and don't need metadata UI
 - External editors may add properties to journal pages
+- Sinota itself writes one: `ToggleNumberedList` on a root block of a journal day
+  adds `list:: numbered`, which numbers the day's root blocks
+  (`194-numbered-lists.md` §2, §5)
 - Preserving properties maintains compatibility
 
 ### 5.8 Serialization (Saving)

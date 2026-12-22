@@ -156,6 +156,22 @@ impl CommandExecutor {
         Some(moved_child_ids)
     }
 
+    /// Where the text of `merged` goes in `target` and what of it moves there:
+    /// it goes before a trailing numbering line
+    /// (`spec/194-numbered-lists.md` §6).
+    fn merge_point_and_incoming(
+        &self,
+        target: BlockId,
+        merged: BlockId,
+    ) -> Option<(usize, String)> {
+        let target = self.document.get_block(&target)?.text_content();
+        let merged = self.document.get_block(&merged)?.text_content();
+        Some((
+            end_before_numbering_line(&target),
+            text_to_merge_into(&target, &merged).to_string(),
+        ))
+    }
+
     /// Execute merge when DeleteBackward is pressed at block start
     /// Merges current block into previous sibling block
     fn execute_merge_at_block_start(&mut self) -> CommandResult {
@@ -177,20 +193,10 @@ impl CommandExecutor {
         }
 
         let before_mode = self.editor_mode.clone();
-        // The merged text goes before a trailing numbering line (§6).
-        let (merge_point, incoming) = match (
-            self.document.get_block(&prev_block_id),
-            self.document.get_block(&current_block_id),
-        ) {
-            (Some(target), Some(merged)) => {
-                let target = target.text_content();
-                let merged = merged.text_content();
-                (
-                    end_before_numbering_line(&target),
-                    text_to_merge_into(&target, &merged).to_string(),
-                )
-            }
-            _ => return CommandResult::failure(),
+        let Some((merge_point, incoming)) =
+            self.merge_point_and_incoming(prev_block_id, current_block_id)
+        else {
+            return CommandResult::failure();
         };
         let delta = {
             let current_block = match self.document.get_block(&current_block_id) {
@@ -318,20 +324,10 @@ impl CommandExecutor {
         };
 
         let before_mode = self.editor_mode.clone();
-        // The merged text goes before a trailing numbering line (§6).
-        let (merge_point, incoming) = match (
-            self.document.get_block(&current_block_id),
-            self.document.get_block(&next_block_id),
-        ) {
-            (Some(target), Some(merged)) => {
-                let target = target.text_content();
-                let merged = merged.text_content();
-                (
-                    end_before_numbering_line(&target),
-                    text_to_merge_into(&target, &merged).to_string(),
-                )
-            }
-            _ => return CommandResult::failure(),
+        let Some((merge_point, incoming)) =
+            self.merge_point_and_incoming(current_block_id, next_block_id)
+        else {
+            return CommandResult::failure();
         };
         let delta = {
             let current_block = match self.document.get_block(&current_block_id) {

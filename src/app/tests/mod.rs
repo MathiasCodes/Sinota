@@ -9,6 +9,7 @@ mod query_block_underline_repro_tests;
 mod registry_consumer_tests;
 mod search_overlay_tests;
 mod split_view_focus_rail_tests;
+mod split_view_numbered_list_tests;
 mod split_view_search_tests;
 mod split_view_wrapping_tests;
 mod startup_timing_tests;

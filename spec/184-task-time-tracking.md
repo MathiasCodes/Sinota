@@ -30,7 +30,7 @@ Three context-sensitive registry actions operate on the selected real source tas
 
 | Action | Availability and effect |
 |---|---|
-| Start / resume | A recognised TODO, DOING or DONE task with no open interval and valid tracking data: append a line starting now and set status to DOING. Reopening DONE retains its prior history. A DOING task without history can start its first interval. |
+| Start / resume | A recognised TODO, DOING or DONE task with no open interval and valid tracking data: append a line starting now (before a trailing numbering line, `spec/194-numbered-lists.md` §6) and set status to DOING. Reopening DONE retains its prior history. A DOING task without history can start its first interval. |
 | Pause | A DOING task with one valid open interval: close that line at the current instant and remain DOING. A manually changed TODO/DONE with an open interval must first be repaired in source. |
 | Finish tracking | A DOING task with valid tracking history: close its open interval now, if any, and set status to DONE. A paused task retains its previous end; do not fabricate an interval. |
 

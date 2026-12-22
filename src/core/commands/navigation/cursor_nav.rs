@@ -1,3 +1,4 @@
+use crate::core::format::end_before_numbering_line;
 use crate::core::view_mode::{SinglePageCursorContext, StreamCursorContext, ViewMode};
 
 #[cfg(feature = "perf")]
@@ -61,7 +62,7 @@ impl CommandExecutor {
         let Some(prev_block) = self.document.get_block(&prev_block_id) else {
             return CommandResult::failure();
         };
-        let new_offset = prev_block.text.len_bytes();
+        let new_offset = end_before_numbering_line(&prev_block.text_content());
         let (_line, x) = match self.visual_pos_for(prev_block_id, new_offset) {
             Some(pos) => pos,
             None => return CommandResult::failure(),
@@ -569,7 +570,7 @@ impl CommandExecutor {
     }
 
     pub(in crate::core::commands) fn execute_document_end(&mut self) -> CommandResult {
-        let block_id = {
+        let current_block_id = {
             let cursor = match self.editor_mode.cursor() {
                 Some(c) => c,
                 None => return CommandResult::failure(),
@@ -577,7 +578,7 @@ impl CommandExecutor {
             cursor.block_id
         };
 
-        let Some(page) = self.document.find_page_of_block(&block_id) else {
+        let Some(page) = self.document.find_page_of_block(&current_block_id) else {
             return CommandResult::failure();
         };
         let Some(&last_root) = self.document.displayed_root_blocks(page).last() else {
@@ -591,7 +592,13 @@ impl CommandExecutor {
         let Some(block) = self.document.get_block(&last_block) else {
             return CommandResult::failure();
         };
-        let new_offset = block.text.len_bytes();
+        // Inside the block the cursor moves to its very end; coming from
+        // another block it stays before a numbering line.
+        let new_offset = if last_block == current_block_id {
+            block.text.len_bytes()
+        } else {
+            end_before_numbering_line(&block.text_content())
+        };
         let (_line, x) = match self.visual_pos_for(last_block, new_offset) {
             Some(pos) => pos,
             None => return CommandResult::failure(),

@@ -5,7 +5,7 @@ Version: `0.194.0-initiative`
 ## Current
 
 Initiative 194 (numbered lists, `spec/194-numbered-lists.md`) on branch
-`feature/init-194-numbered-lists`; tasks 194A–194G, see
+`feature/init-194-numbered-lists`; tasks 194A–194H, see
 `spec/tasks/INIT-194-numbered-lists.md`.
 `0.190.0` was the first official release; the latest release tag is
 `v0.193.0`.
@@ -14,8 +14,17 @@ frozen private archive.
 
 ## Next
 
-All tasks (194A to 194G) are done. Final review of the complete diff since
-`94d3e0a`, then the manual test by the user, then completion as `0.194.0`.
+194A to 194H are done and the final review has passed. Open: the manual test by the
+user (see the initiative file) and one `./check.sh` run outside the sandbox, where
+cargo-deny can run; then completion as `0.194.0`.
+
+First bugfix after 194: Shift+Ctrl+Left/Right across a block boundary keeps the
+anchor offset of the old block (`char_selection.rs`), so Delete, cut or typing can
+remove the wrong text or, with an offset beyond the shorter block, probably panic.
+Suggested: stop at the boundary like Shift+Left/Right and say so in
+`spec/20-editor-interaction.md` §11.1; the 194H test
+`extending_a_selection_by_a_word_into_the_owner_stops_before_the_line` changes with
+it. Older than 194, found by reading in the 194H review, not reproduced.
 
 Next bugfix after 194: clicks behind a block reference `((id))` use an offset in
 the resolved text as an offset in the stored text (`ClickToPosition` does not
@@ -49,7 +58,9 @@ reload (independent of numbering; merging a code block behind text also leaves
 its fence unclosed), block selection can leave a block excerpt
 with Shift+Up/Down, and undo steps recorded before a page rename keep the old
 page key; from 194G: a reload can move the cursor of a block excerpt to a
-matching block outside the excerpt; URL-launcher
+matching block outside the excerpt; from 194H: Enter at the end of a task's
+title moves its `due::`, `priority::` and `time::` lines into the new block
+(ordinary split rule, decide whether they should stay); URL-launcher
 timing tests in `open_first_link_tests.rs` failed once and passed on later runs. No push, tag or release without an explicit request.
 
 ## Blockers

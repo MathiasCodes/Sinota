@@ -1,6 +1,7 @@
 use super::super::executor::CommandExecutor;
 use super::super::types::{CommandResult, InvalidationSet};
 use crate::core::document::BlockId;
+use crate::core::format::end_before_numbering_line;
 
 /// Result of a word navigation operation
 ///
@@ -36,7 +37,7 @@ impl CommandExecutor {
         if let Some(prev_block_id) = self.previous_block_in_page(block_id)
             && let Some(prev_block) = self.document.get_block(&prev_block_id)
         {
-            let new_offset = prev_block.text.len_bytes();
+            let new_offset = end_before_numbering_line(&prev_block.text_content());
             return WordNavResult::CrossBlock {
                 block_id: prev_block_id,
                 offset: new_offset,

@@ -9,6 +9,7 @@ use super::executor::CommandExecutor;
 use super::types::{CommandResult, EditorMode, InvalidationSet};
 use crate::core::cursor::Cursor;
 use crate::core::document::{BlockId, PageKey};
+use crate::core::format::end_before_numbering_line;
 use crate::core::view_mode::{TasksOverviewProjectionRow, ViewMode, parse_journal_date};
 
 impl CommandExecutor {
@@ -94,7 +95,7 @@ impl CommandExecutor {
         };
 
         let end_offset = match self.document.get_block(&source_block_id) {
-            Some(block) => block.text.len_bytes(),
+            Some(block) => end_before_numbering_line(&block.text_content()),
             None => return CommandResult::failure(),
         };
 

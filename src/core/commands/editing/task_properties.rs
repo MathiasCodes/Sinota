@@ -3,7 +3,9 @@
 use crate::core::commands::executor::CommandExecutor;
 use crate::core::commands::types::{Command, CommandResult, InvalidationSet};
 use crate::core::document::{BlockId, PageKey};
-use crate::core::format::{DueDateSyntax, TaskPriority, parse_task_metadata};
+use crate::core::format::{
+    DueDateSyntax, TaskPriority, end_before_numbering_line, parse_task_metadata,
+};
 use chrono::NaiveDate;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -211,11 +213,15 @@ pub(super) fn edit_task_property(text: &str, edit: TaskPropertyEdit) -> Option<S
                     None
                 }
             };
-            if let Some(index) = insert_at {
-                lines.insert(index, format!("{key}:: {value}"));
-            } else {
-                lines.push(format!("{key}:: {value}"));
-            }
+            // A trailing numbering line stays the last line.
+            let index = insert_at.unwrap_or_else(|| {
+                if end_before_numbering_line(text) < text.len() {
+                    lines.len() - 1
+                } else {
+                    lines.len()
+                }
+            });
+            lines.insert(index, format!("{key}:: {value}"));
         }
         (None, None) => return None,
     }

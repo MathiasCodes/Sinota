@@ -59,6 +59,22 @@ fn edit_paste_blocks_inserts_after_edited_block_from_middle() {
 }
 
 #[test]
+fn edit_paste_of_a_numbered_owner_places_the_cursor_before_its_line() {
+    let (mut executor, _) = setup("davor", 5, "- Einkauf\n  list:: numbered");
+    assert!(executor.execute(Command::PasteFromClipboard).success);
+    assert!(
+        executor
+            .execute(Command::InsertText { text: "!".into() })
+            .success
+    );
+    assert_eq!(
+        root_texts(&executor),
+        ["davor", "Einkauf!\nlist:: numbered"]
+    );
+    clear_test_backend();
+}
+
+#[test]
 fn edit_paste_blocks_replaces_empty_childless_block() {
     let (mut executor, original) = setup("", 0, "- a\n- b");
     assert!(executor.execute(Command::PasteFromClipboard).success);
