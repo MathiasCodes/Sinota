@@ -1059,6 +1059,93 @@ mod smart_quote_undo {
     }
 
     #[test]
+    fn single_pair_undoes_to_straight_pair_then_nothing() {
+        let (mut executor, block_id) = executor_with(SmartQuotes::De, "Er sagte |", None);
+        type_text(&mut executor, "'");
+        assert_eq!(text_state(&executor, block_id), "Er sagte ‚|‘");
+        assert_eq!(executor.undo_stack_len(), 2);
+
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "Er sagte '|'");
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "Er sagte |");
+        assert!(!executor.can_undo());
+
+        redo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "Er sagte '|'");
+        redo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "Er sagte ‚|‘");
+        assert!(!executor.can_redo());
+    }
+
+    #[test]
+    fn apostrophe_undoes_to_straight_quote_then_nothing() {
+        for (style, marked, typed) in [
+            (SmartQuotes::De, "Wie geht|", "Wie geht’|"),
+            (SmartQuotes::En, "Wie geht|", "Wie geht’|"),
+        ] {
+            let (mut executor, block_id) = executor_with(style, marked, None);
+            type_text(&mut executor, "'");
+            assert_eq!(text_state(&executor, block_id), typed);
+            undo(&mut executor);
+            assert_eq!(text_state(&executor, block_id), "Wie geht'|");
+            undo(&mut executor);
+            assert_eq!(text_state(&executor, block_id), "Wie geht|");
+            redo(&mut executor);
+            assert_eq!(text_state(&executor, block_id), "Wie geht'|");
+            redo(&mut executor);
+            assert_eq!(text_state(&executor, block_id), typed);
+        }
+    }
+
+    #[test]
+    fn lone_single_closer_undoes_to_straight_quote_then_nothing() {
+        let (mut executor, block_id) = executor_with(SmartQuotes::De, "‚Hallo|", None);
+        type_text(&mut executor, "'");
+        assert_eq!(text_state(&executor, block_id), "‚Hallo‘|");
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "‚Hallo'|");
+        undo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "‚Hallo|");
+        redo(&mut executor);
+        redo(&mut executor);
+        assert_eq!(text_state(&executor, block_id), "‚Hallo‘|");
+    }
+
+    #[test]
+    fn wrapped_single_selection_undoes_to_straight_wrap_keeping_selection() {
+        let (mut executor, block_id) = executor_with(SmartQuotes::De, "a b| c", Some(2));
+        type_text(&mut executor, "'");
+        assert_eq!(
+            state(&executor, block_id),
+            ("a ‚b|‘ c".to_string(), Some(2 + "‚".len()))
+        );
+        undo(&mut executor);
+        assert_eq!(
+            state(&executor, block_id),
+            ("a 'b|' c".to_string(), Some(3))
+        );
+        undo(&mut executor);
+        assert_eq!(state(&executor, block_id), ("a b| c".to_string(), Some(2)));
+        redo(&mut executor);
+        redo(&mut executor);
+        assert_eq!(
+            state(&executor, block_id),
+            ("a ‚b|‘ c".to_string(), Some(2 + "‚".len()))
+        );
+    }
+
+    #[test]
+    fn single_quote_does_not_coalesce_with_neighbouring_text() {
+        let (mut executor, block_id) = executor_with(SmartQuotes::De, "|", None);
+        type_text(&mut executor, "a");
+        type_text(&mut executor, "'");
+        type_text(&mut executor, "b");
+        assert_eq!(text_state(&executor, block_id), "a’b|");
+        assert_eq!(executor.undo_stack_len(), 4);
+    }
+
+    #[test]
     fn skipping_over_closer_undoes_as_one_step() {
         let (mut executor, block_id) = executor_with(SmartQuotes::De, "„a|“ b", None);
         type_text(&mut executor, "\"");

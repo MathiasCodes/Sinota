@@ -50,7 +50,7 @@ fn paste_from_clipboard_keeps_straight_quotes_with_smart_quotes() {
         set_cursor(&mut executor, block_id, 2);
 
         let state = Rc::new(RefCell::new(ClipboardState {
-            text: Some("He said \"hi\" and \"\"".to_string()),
+            text: Some("He said \"hi\" and \"\" it's 'x' ''".to_string()),
             ..Default::default()
         }));
         set_test_backend(Box::new(TestClipboard { state }));
@@ -62,7 +62,7 @@ fn paste_from_clipboard_keeps_straight_quotes_with_smart_quotes() {
                 .get_block(&block_id)
                 .unwrap()
                 .text_content(),
-            "a He said \"hi\" and \"\""
+            "a He said \"hi\" and \"\" it's 'x' ''"
         );
 
         clear_test_backend();

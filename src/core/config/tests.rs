@@ -1720,6 +1720,12 @@ fn test_smart_quotes_pairs_match_styles() {
     assert_eq!(SmartQuotes::Off.pair(), None);
     assert_eq!(SmartQuotes::De.pair(), Some(('„', '“')));
     assert_eq!(SmartQuotes::En.pair(), Some(('“', '”')));
+    assert_eq!(SmartQuotes::Off.single_pair(), None);
+    assert_eq!(SmartQuotes::De.single_pair(), Some(('‚', '‘')));
+    assert_eq!(SmartQuotes::En.single_pair(), Some(('‘', '’')));
+    assert_eq!(SmartQuotes::Off.apostrophe(), None);
+    assert_eq!(SmartQuotes::De.apostrophe(), Some('’'));
+    assert_eq!(SmartQuotes::En.apostrophe(), Some('’'));
 }
 
 #[test]

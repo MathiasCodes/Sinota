@@ -536,6 +536,176 @@ fn smart_quotes_off_keeps_straight_quote_behaviour() {
     assert_eq!(quote_after_typing(SmartQuotes::Off, "\"a|\""), "\"a\"|");
 }
 
+// ===== Typographic single quotes (spec 191B) =====
+
+fn type_single_quote(executor: &mut CommandExecutor) {
+    assert!(
+        executor
+            .execute(Command::InsertText {
+                text: "'".to_string()
+            })
+            .success
+    );
+}
+
+fn single_after_typing(style: SmartQuotes, marked: &str) -> String {
+    smart_quote_outcome(style, marked, type_single_quote)
+}
+
+#[test]
+fn smart_single_quotes_de_follow_spec_examples() {
+    let cases = [
+        ("Er sagte |", "Er sagte ‚|‘"),
+        ("„Er sagte |“", "„Er sagte ‚|‘“"),
+        ("‚Hallo|‘", "‚Hallo‘|"),
+        ("'Hallo|'", "'Hallo'|"),
+        ("Wie geht|", "Wie geht’|"),
+        ("„Wie geht|“", "„Wie geht’|“"),
+        ("‚Hallo|", "‚Hallo‘|"),
+        // §3.5: the quotation is open on the logical line only.
+        ("‚Hallo\nWie geht|", "‚Hallo\nWie geht’|"),
+        ("‚a‘ und b|", "‚a‘ und b’|"),
+        ("‚a ‚b‘ c|", "‚a ‚b‘ c‘|"),
+    ];
+    for (before, after) in cases {
+        assert_eq!(single_after_typing(SmartQuotes::De, before), after);
+    }
+}
+
+#[test]
+fn smart_single_quotes_en_follow_spec_examples() {
+    let cases = [
+        ("Er sagte |", "Er sagte ‘|’"),
+        ("“Er sagte |”", "“Er sagte ‘|’”"),
+        ("‘Hallo|’", "‘Hallo’|"),
+        ("'Hallo|'", "'Hallo'|"),
+        ("Wie geht|", "Wie geht’|"),
+        ("“Wie geht|”", "“Wie geht’|”"),
+        ("‘Hallo|", "‘Hallo’|"),
+    ];
+    for (before, after) in cases {
+        assert_eq!(single_after_typing(SmartQuotes::En, before), after);
+    }
+}
+
+#[test]
+fn smart_single_quotes_pair_at_every_opening_position() {
+    let cases = [
+        ("|", "‚|‘"),
+        ("a\n|b", "a\n‚|‘b"),
+        ("a |", "a ‚|‘"),
+        ("(|", "(‚|‘"),
+        ("[|", "[‚|‘"),
+        ("{|", "{‚|‘"),
+        // After an opener of either kind.
+        ("„|“", "„‚|‘“"),
+        ("‚|", "‚‚|‘"),
+    ];
+    for (before, after) in cases {
+        assert_eq!(single_after_typing(SmartQuotes::De, before), after);
+    }
+    assert_eq!(single_after_typing(SmartQuotes::En, "“|”"), "“‘|’”");
+}
+
+#[test]
+fn smart_double_quote_opens_pair_after_single_opener() {
+    assert_eq!(quote_after_typing(SmartQuotes::De, "‚|‘"), "‚„|“‘");
+    assert_eq!(quote_after_typing(SmartQuotes::En, "‘|’"), "‘“|”’");
+    // After a closer it is a closer.
+    assert_eq!(quote_after_typing(SmartQuotes::De, "‚a‘|"), "‚a‘“|");
+}
+
+#[test]
+fn smart_single_quote_does_not_skip_other_style_closer() {
+    // `’` is the English closer but the German apostrophe.
+    assert_eq!(single_after_typing(SmartQuotes::De, "a|’"), "a’|’");
+    assert_eq!(single_after_typing(SmartQuotes::En, "‘a|’"), "‘a’|");
+}
+
+#[test]
+fn smart_single_quote_off_keeps_straight_behaviour() {
+    assert_eq!(single_after_typing(SmartQuotes::Off, "a |"), "a '|'");
+    assert_eq!(single_after_typing(SmartQuotes::Off, "geht|"), "geht'|");
+    assert_eq!(single_after_typing(SmartQuotes::Off, "a |‚"), "a '|'‚");
+}
+
+#[test]
+fn smart_single_quotes_backspace_deletes_adjacent_pair() {
+    let backspace = |executor: &mut CommandExecutor| {
+        assert!(executor.execute(Command::DeleteBackward).success);
+    };
+    assert_eq!(
+        smart_quote_outcome(SmartQuotes::De, "a ‚|‘ b", backspace),
+        "a | b"
+    );
+    assert_eq!(
+        smart_quote_outcome(SmartQuotes::En, "a ‘|’ b", backspace),
+        "a | b"
+    );
+    // Only the active style's pair counts.
+    assert_eq!(
+        smart_quote_outcome(SmartQuotes::En, "a ‚|‘ b", backspace),
+        "a |‘ b"
+    );
+    // Not adjacent: deletes one character.
+    assert_eq!(
+        smart_quote_outcome(SmartQuotes::De, "‚x|‘", backspace),
+        "‚|‘"
+    );
+    assert_eq!(
+        smart_quote_outcome(SmartQuotes::Off, "a ‚|‘ b", backspace),
+        "a |‘ b"
+    );
+}
+
+#[test]
+fn smart_single_quotes_nested_pairs_both_ways() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    executor.set_smart_quotes(SmartQuotes::De);
+    let block_id = cursor_block_id(&executor);
+    type_quote(&mut executor);
+    type_single_quote(&mut executor);
+    assert_eq!(
+        executor
+            .document
+            .get_block(&block_id)
+            .unwrap()
+            .text_content(),
+        "„‚‘“"
+    );
+    type_quote(&mut executor);
+    assert_eq!(
+        executor
+            .document
+            .get_block(&block_id)
+            .unwrap()
+            .text_content(),
+        "„‚„“‘“"
+    );
+}
+
+#[test]
+fn smart_single_quotes_stay_straight_in_excluded_contexts() {
+    let cases = [
+        ("`a |b`", "`a '|'b`"),
+        ("`a|b`", "`a'|b`"),
+        ("```\nx |\n```", "```\nx '|'\n```"),
+        ("{{video |}}", "{{video '|'}}"),
+        ("key:: |", "key:: '|'"),
+        ("[[a |]]", "[[a '|']]"),
+        ("[a](http://x |)", "[a](http://x '|')"),
+    ];
+    for (marked, expected) in cases {
+        for style in [SmartQuotes::Off, SmartQuotes::De, SmartQuotes::En] {
+            assert_eq!(
+                single_after_typing(style, marked),
+                expected,
+                "style {style:?}, before {marked:?}"
+            );
+        }
+    }
+}
+
 // ===== Typographic quotes: excluded contexts (spec 190B) =====
 
 /// In an excluded context, `"` yields the straight `spec/20` §4.7 result for

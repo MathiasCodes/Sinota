@@ -1,6 +1,7 @@
 use super::super::executor::CommandExecutor;
 use super::super::transaction::{BlockStructureOp, TransactionDelta};
 use super::super::types::{Command, CommandResult, EditorMode, InvalidationSet};
+use crate::core::config::SmartQuotes;
 use crate::core::document::PageKey;
 
 impl CommandExecutor {
@@ -34,12 +35,12 @@ impl CommandExecutor {
         }
 
         // Excluded contexts (`spec/190` §5) fall through to the straight
-        // `"` behaviour of `spec/20-editor-interaction.md` §4.7 below.
-        if text == "\""
-            && let Some((opener, closer)) = self.smart_quotes.pair()
+        // `"` or `'` behaviour of `spec/20-editor-interaction.md` §4.7 below.
+        if (text == "\"" || text == "'")
+            && self.smart_quotes != SmartQuotes::Off
             && !self.cursor_in_quote_excluded_context()
         {
-            return self.execute_smart_quote_insert(opener, closer, text);
+            return self.execute_smart_quote_insert(text);
         }
 
         if self.editor_mode.has_char_selection()
@@ -124,7 +125,7 @@ impl CommandExecutor {
                 // A preceding `'` is not an opening position (unlike the
                 // smart-quote `"` rule, which treats `c == opener` as one).
                 let prev = self.cursor_prev_char();
-                prev == Some('\'') || !is_quote_opening_position(prev, opener)
+                prev == Some('\'') || !is_quote_opening_position(prev, &[opener])
             }
         {
             auto_pair = None;
@@ -246,13 +247,20 @@ impl CommandExecutor {
         CommandResult::success(invalidations)
     }
 
-    /// Typing `"` with `editor.smart_quotes` active (`spec/190` §3).
-    fn execute_smart_quote_insert(
-        &mut self,
-        opener: char,
-        closer: char,
-        text: String,
-    ) -> CommandResult {
+    /// Typing `"` or `'` with `editor.smart_quotes` active (`spec/190` §3).
+    fn execute_smart_quote_insert(&mut self, text: String) -> CommandResult {
+        let straight = if text == "'" { '\'' } else { '"' };
+        let (Some((double_opener, double_closer)), Some((single_opener, single_closer))) =
+            (self.smart_quotes.pair(), self.smart_quotes.single_pair())
+        else {
+            return CommandResult::failure();
+        };
+        let (opener, closer) = if straight == '"' {
+            (double_opener, double_closer)
+        } else {
+            (single_opener, single_closer)
+        };
+
         let cursor = match self.editor_mode.cursor() {
             Some(c) => c,
             None => return CommandResult::failure(),
@@ -265,7 +273,7 @@ impl CommandExecutor {
             let before_mode = self.editor_mode.clone();
             let delta = self.capture_text_edit_delta(block_id, byte_offset);
 
-            if !self.wrap_active_selection_without_recording('"', '"') {
+            if !self.wrap_active_selection_without_recording(straight, straight) {
                 return CommandResult::failure();
             }
 
@@ -287,7 +295,7 @@ impl CommandExecutor {
             return CommandResult::success(invalidations);
         }
 
-        let (next_char, prev_char) = {
+        let (next_char, prev_char, open_single_quotation) = {
             let block = match self.document.get_block(&block_id) {
                 Some(b) => b,
                 None => return CommandResult::failure(),
@@ -297,15 +305,19 @@ impl CommandExecutor {
             if !content.is_char_boundary(byte_offset) {
                 return CommandResult::failure();
             }
+            let before = &content[..byte_offset];
+            let line = &before[before.rfind('\n').map_or(0, |index| index + 1)..];
+            let count = |c: char| line.chars().filter(|&x| x == c).count();
             (
                 content[byte_offset..].chars().next(),
-                content[..byte_offset].chars().next_back(),
+                before.chars().next_back(),
+                count(single_opener) > count(single_closer),
             )
         };
 
         // §3.2 (1): skip over the closer or a straight quote.
         if let Some(next) = next_char
-            && (next == closer || next == '"')
+            && (next == closer || next == straight)
         {
             let before_mode = self.editor_mode.clone();
             let delta = self.capture_text_edit_delta(block_id, byte_offset);
@@ -321,8 +333,8 @@ impl CommandExecutor {
         }
 
         // §3.2 (2): opening position inserts opener and closer.
-        if is_quote_opening_position(prev_char, opener) {
-            let result = self.execute_auto_pair_insert('"', '"', text.clone(), true);
+        if is_quote_opening_position(prev_char, &[double_opener, single_opener]) {
+            let result = self.execute_auto_pair_insert(straight, straight, text.clone(), true);
             if !result.success {
                 return result;
             }
@@ -338,20 +350,26 @@ impl CommandExecutor {
             return result;
         }
 
-        // §3.2 (3): otherwise insert the closer only.
-        let result = self.insert_text_at_cursor("\"", text.clone(), true);
+        // §3.2 (3): otherwise insert the closer only; for `'` the single
+        // closer or the apostrophe (§3.5).
+        let inserted = if straight == '\'' && !open_single_quotation {
+            self.smart_quotes.apostrophe().unwrap_or(closer)
+        } else {
+            closer
+        };
+        let result = self.insert_text_at_cursor(&straight.to_string(), text.clone(), true);
         if !result.success {
             return result;
         }
         let Some(cursor_offset) = self.editor_mode.cursor().map(|c| c.byte_offset) else {
             return CommandResult::failure();
         };
-        self.replace_straight_quotes(block_id, &[(cursor_offset - 1, closer)], text);
+        self.replace_straight_quotes(block_id, &[(cursor_offset - 1, inserted)], text);
         result
     }
 
     /// Second undo step of a smart-quote replacement (`spec/190` §4): replace
-    /// the straight `"` at each byte offset (ascending) with the given
+    /// the straight `"` or `'` at each byte offset (ascending) with the given
     /// character. Cursor and selection keep their position relative to the
     /// text. The transaction never coalesces with neighbouring inserts.
     fn replace_straight_quotes(
@@ -1103,7 +1121,7 @@ impl CommandExecutor {
             }
         };
 
-        let smart_quotes = self.smart_quotes.pair();
+        let smart_quotes = [self.smart_quotes.pair(), self.smart_quotes.single_pair()];
         let auto_pair_delete = self.document.get_block(&block_id).and_then(|block| {
             let next_offset = block.text.grapheme_step_right(byte_offset)?;
             let text = block.text_content();
@@ -1654,20 +1672,24 @@ fn auto_pair_closer_char(text: &str) -> Option<char> {
 /// `spec/190-typographic-quotes.md` §3.1: whether the character before the
 /// cursor (`None` at a block or logical line start) makes it an opening
 /// position.
-fn is_quote_opening_position(prev_char: Option<char>, opener: char) -> bool {
+fn is_quote_opening_position(prev_char: Option<char>, openers: &[char]) -> bool {
     match prev_char {
         None => true,
-        Some(c) => c.is_whitespace() || matches!(c, '(' | '[' | '{') || c == opener,
+        Some(c) => c.is_whitespace() || matches!(c, '(' | '[' | '{') || openers.contains(&c),
     }
 }
 
-/// Matching closer for Backspace pair deletion. `smart_quotes` is the active
-/// style's `(opener, closer)`, if any (`spec/190-typographic-quotes.md` §3.4).
-fn auto_pair_matching_closer(opener: char, smart_quotes: Option<(char, char)>) -> Option<char> {
-    if let Some((smart_opener, smart_closer)) = smart_quotes
-        && opener == smart_opener
-    {
-        return Some(smart_closer);
+/// Matching closer for Backspace pair deletion. `smart_quotes` are the active
+/// style's `(opener, closer)` pairs, if any (`spec/190-typographic-quotes.md`
+/// §3.4).
+fn auto_pair_matching_closer(
+    opener: char,
+    smart_quotes: [Option<(char, char)>; 2],
+) -> Option<char> {
+    for (smart_opener, smart_closer) in smart_quotes.into_iter().flatten() {
+        if opener == smart_opener {
+            return Some(smart_closer);
+        }
     }
     match opener {
         '(' => Some(')'),

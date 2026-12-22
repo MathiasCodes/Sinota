@@ -249,8 +249,9 @@ fn test_quick_open_types_straight_quote_with_smart_quotes_enabled() {
     quick_open.open(&executor.document);
     quick_open.insert_char('a', &executor.document);
     quick_open.insert_char('"', &executor.document);
+    quick_open.insert_char('\'', &executor.document);
 
-    assert_eq!(quick_open.input(), "a\"");
+    assert_eq!(quick_open.input(), "a\"'");
 }
 
 #[test]

@@ -28,8 +28,8 @@ Highlights close before single quotation marks as they do before double ones.
 | Task | Risk | Status | Commit |
 |---|---|---|---|
 | 191A Straight `'` auto-pairing | normal | done | 8970198 |
-| 191B Typographic single quotes | risky | open | — |
-| 191C Highlight single-quote boundaries | normal | done | — |
+| 191B Typographic single quotes | risky | done | — |
+| 191C Highlight single-quote boundaries | normal | done | 6424324 |
 
 Status values: `open`, `in progress`, `review`, `done`.
 

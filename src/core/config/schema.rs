@@ -383,6 +383,23 @@ impl SmartQuotes {
             Self::En => Some(('\u{201C}', '\u{201D}')),
         }
     }
+
+    /// Single opener and single closer of the style, or `None` for `Off`.
+    pub fn single_pair(self) -> Option<(char, char)> {
+        match self {
+            Self::Off => None,
+            Self::De => Some(('\u{201A}', '\u{2018}')),
+            Self::En => Some(('\u{2018}', '\u{2019}')),
+        }
+    }
+
+    /// Typographic apostrophe of the style, or `None` for `Off`.
+    pub fn apostrophe(self) -> Option<char> {
+        match self {
+            Self::Off => None,
+            Self::De | Self::En => Some('\u{2019}'),
+        }
+    }
 }
 
 impl Default for EditorConfig {
