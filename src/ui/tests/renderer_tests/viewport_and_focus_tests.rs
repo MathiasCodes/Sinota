@@ -17,7 +17,7 @@ fn test_visual_row_creation() {
         inline_images: Vec::new(),
         kind: VisualRowKind::Content,
         selected: false,
-        collapsed: false,
+        prefix: crate::ui::renderer::BlockPrefix::for_block(false, &Default::default()),
         parent_focus_connector: Default::default(),
         quote_kind: Default::default(),
         task_table: None,

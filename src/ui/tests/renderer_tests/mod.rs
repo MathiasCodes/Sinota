@@ -30,6 +30,7 @@ use ratatui::widgets::Widget;
 use std::collections::HashSet;
 use unicode_width::UnicodeWidthStr;
 
+mod block_prefix_tests;
 mod block_reference_and_selection_tests;
 mod callout_frame_tests;
 mod callout_tests;

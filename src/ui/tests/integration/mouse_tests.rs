@@ -53,7 +53,7 @@ fn create_test_visual_row(block_id: BlockId) -> crate::ui::renderer::VisualRow {
         inline_images: Vec::new(),
         kind: crate::ui::renderer::VisualRowKind::Content,
         selected: false,
-        collapsed: false,
+        prefix: crate::ui::renderer::BlockPrefix::for_block(false, &Default::default()),
         parent_focus_connector: Default::default(),
         quote_kind: Default::default(),
         task_table: None,

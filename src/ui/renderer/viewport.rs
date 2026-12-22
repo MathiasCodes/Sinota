@@ -3,6 +3,7 @@
 
 // Viewport rendering implementation
 
+use super::BlockPrefix;
 use super::helpers::{
     apply_parent_focus_connector, calculate_cursor_x_position, calculate_indent_and_bullet,
     calculate_row_base_style, paint_parent_focus_connector, render_cursor_at, write_callout_bar,
@@ -489,7 +490,7 @@ impl<'a> ViewportRenderer<'a> {
             inline_images: Vec::new(),
             kind: VisualRowKind::ErrorPlaceholder,
             selected,
-            collapsed: false,
+            prefix: BlockPrefix::for_block(false, self.config),
             parent_focus_connector: Vec::new(),
             quote_kind: QuoteRowKind::None,
             task_table: None,
@@ -867,11 +868,7 @@ impl<'a> Widget for ViewportWidget<'a> {
                     continue;
                 }
                 VisualRowKind::ImagePlaceholder => {
-                    let bullet_prefix = if visual_row.collapsed {
-                        self.config.collapsed_bullet.as_str()
-                    } else {
-                        self.config.standard_bullet.as_str()
-                    };
+                    let bullet_prefix = visual_row.prefix.text();
                     let (indent, prefix, prefix_width) = calculate_indent_and_bullet(
                         visual_row.depth,
                         visual_row.line_index,
@@ -915,11 +912,7 @@ impl<'a> Widget for ViewportWidget<'a> {
                     write_segment(buf, area.x, y, width, &visual_row.text, msg_style);
                 }
                 VisualRowKind::HeadingSeparator => {
-                    let bullet_prefix = if visual_row.collapsed {
-                        self.config.collapsed_bullet.as_str()
-                    } else {
-                        self.config.standard_bullet.as_str()
-                    };
+                    let bullet_prefix = visual_row.prefix.text();
                     let (indent, prefix, prefix_width) = calculate_indent_and_bullet(
                         visual_row.depth,
                         1,
@@ -964,7 +957,9 @@ impl<'a> Widget for ViewportWidget<'a> {
                     );
                 }
                 VisualRowKind::DerivedDuration => {
-                    let indent = " ".repeat(visual_row.depth * self.config.indent_width + 2);
+                    let indent = " ".repeat(
+                        visual_row.depth * self.config.indent_width + visual_row.prefix.width(),
+                    );
                     let x = write_segment(buf, area.x, y, width, &indent, row_base_style);
                     write_text_with_spans(
                         buf,
@@ -977,11 +972,7 @@ impl<'a> Widget for ViewportWidget<'a> {
                     );
                 }
                 VisualRowKind::Content | VisualRowKind::MermaidDiagram => {
-                    let bullet_prefix = if visual_row.collapsed {
-                        self.config.collapsed_bullet.as_str()
-                    } else {
-                        self.config.standard_bullet.as_str()
-                    };
+                    let bullet_prefix = visual_row.prefix.text();
 
                     // Calculate indentation and bullet prefix
                     let (indent, prefix, prefix_width) = calculate_indent_and_bullet(

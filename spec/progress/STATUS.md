@@ -14,7 +14,7 @@ frozen private archive.
 
 ## Next
 
-194A (one source for the block prefix), then 194B to 194E in order.
+194B (numbered rendering), then 194C to 194E in order. 194A is done.
 
 Later: Undo of a cockpit fold or `Ctrl+T` also restores block text
 changed meanwhile by non-undoable commands such as page rename; Redo of a text

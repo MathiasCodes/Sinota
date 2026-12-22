@@ -62,8 +62,8 @@ pub struct VisualRow {
     pub kind: VisualRowKind,
     /// Whether this row is part of the selected block subtree (for highlight)
     pub selected: bool,
-    /// Whether the parent block is collapsed (for bullet selection)
-    pub collapsed: bool,
+    /// Prefix of the block; drawing and coordinate mapping use it
+    pub prefix: super::BlockPrefix,
     /// Parent-to-focus connector markers for prefix rendering
     pub parent_focus_connector: Vec<ParentFocusConnector>,
     /// Optional quote/attribution rendering hint for non-focused display rows;

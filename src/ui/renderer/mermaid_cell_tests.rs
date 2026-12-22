@@ -21,7 +21,7 @@ fn diagram_row(text: &'static str, selected: bool) -> VisualRow {
         inline_images: Vec::new(),
         kind: VisualRowKind::MermaidDiagram,
         selected,
-        collapsed: false,
+        prefix: crate::ui::renderer::BlockPrefix::for_block(false, &Default::default()),
         parent_focus_connector: Vec::new(),
         quote_kind: Default::default(),
         task_table: None,

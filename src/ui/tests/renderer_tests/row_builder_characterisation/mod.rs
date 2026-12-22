@@ -333,7 +333,7 @@ fn content_line(row: &VisualRow) -> String {
         table,
         row.quote_kind,
         u8::from(row.selected),
-        u8::from(row.collapsed),
+        u8::from(row.prefix.text() == config().collapsed_bullet),
         connectors.join(","),
         images.join(","),
         spans.join(","),

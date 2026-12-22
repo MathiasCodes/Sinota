@@ -267,11 +267,7 @@ impl<'a> Widget for PageViewportWidget<'a> {
                             continue;
                         }
                         VisualRowKind::ImagePlaceholder => {
-                            let bullet_prefix = if visual_row.collapsed {
-                                self.config.collapsed_bullet.as_str()
-                            } else {
-                                self.config.standard_bullet.as_str()
-                            };
+                            let bullet_prefix = visual_row.prefix.text();
                             let (indent, prefix, mut prefix_width) = calculate_indent_and_bullet(
                                 visual_row.depth,
                                 visual_row.line_index,
@@ -386,11 +382,7 @@ impl<'a> Widget for PageViewportWidget<'a> {
                                     row_base_style,
                                 );
                             } else {
-                                let bullet_prefix = if visual_row.collapsed {
-                                    self.config.collapsed_bullet.as_str()
-                                } else {
-                                    self.config.standard_bullet.as_str()
-                                };
+                                let bullet_prefix = visual_row.prefix.text();
                                 let (indent, prefix, mut prefix_width) =
                                     calculate_indent_and_bullet(
                                         visual_row.depth,
@@ -442,8 +434,10 @@ impl<'a> Widget for PageViewportWidget<'a> {
                             }
                         }
                         VisualRowKind::DerivedDuration => {
-                            let indent =
-                                " ".repeat(visual_row.depth * self.config.indent_width + 2);
+                            let indent = " ".repeat(
+                                visual_row.depth * self.config.indent_width
+                                    + visual_row.prefix.width(),
+                            );
                             let x = write_segment(buf, area.x, y, width, &indent, row_base_style);
                             // Wrapped fragments are painted exactly as prepared. A
                             // block-wide override would repeat the whole value on every
@@ -514,11 +508,7 @@ impl<'a> Widget for PageViewportWidget<'a> {
                                         .min(task_width);
                                 (prefix_x + padding as u16, task_width - padding)
                             } else {
-                                let bullet_prefix = if visual_row.collapsed {
-                                    self.config.collapsed_bullet.as_str()
-                                } else {
-                                    self.config.standard_bullet.as_str()
-                                };
+                                let bullet_prefix = visual_row.prefix.text();
                                 let (indent, prefix, mut prefix_width) =
                                     calculate_indent_and_bullet(
                                         visual_row.depth,

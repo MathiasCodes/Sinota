@@ -139,11 +139,7 @@ fn row_char_offset(visual_col: u16, row: &VisualRow, config: &VisualConfig) -> u
         visual_col,
         row.depth,
         row.line_index,
-        if row.collapsed {
-            config.collapsed_bullet.as_str()
-        } else {
-            config.standard_bullet.as_str()
-        },
+        row.prefix.text(),
         row.code_style_role(),
         row.code_line_number,
         row.code_total_lines,

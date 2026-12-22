@@ -257,16 +257,9 @@ pub(super) fn calculate_cursor_x_position(
     if let Some(columns) = row.task_table.as_deref() {
         return Some(indent_width + columns.leading_width() + columns.prefix_width() + cursor_col);
     }
-    let bullet_prefix = if row.collapsed {
-        config.collapsed_bullet.as_str()
-    } else {
-        config.standard_bullet.as_str()
-    };
-    let prefix_width = UnicodeWidthStr::width(bullet_prefix);
-
     Some(
         indent_width
-            + prefix_width
+            + row.prefix.width()
             + super::callout_bar_width_of(row, config)
             + callout_frame_content_offset(row)
             + cursor_col,

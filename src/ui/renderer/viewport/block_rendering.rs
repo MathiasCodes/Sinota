@@ -7,6 +7,7 @@ use crate::core::commands::EditorMode;
 use crate::core::config::BorderStyle;
 use crate::core::document::BlockId;
 use crate::render::wrap::RenderMode;
+use crate::ui::renderer::BlockPrefix;
 use crate::ui::renderer::table::analyze_table_segments;
 use crate::ui::renderer::types::{QuoteRowKind, VisualRow, VisualRowKind};
 use std::borrow::Cow;
@@ -99,7 +100,8 @@ impl<'a> ViewportRenderer<'a> {
             .clone();
 
         if parsed.horizontal_rule && is_display_mode {
-            rows.push(self.build_horizontal_rule_row(*block_id, depth, selected, block.collapsed));
+            let prefix = self.block_prefix(block);
+            rows.push(self.build_horizontal_rule_row(*block_id, depth, selected, prefix));
             return rows;
         }
 
@@ -107,13 +109,14 @@ impl<'a> ViewportRenderer<'a> {
 
         // Create VisualRow for each wrapped line; the code-footer gap is
         // scoped to this block.
+        let prefix = self.block_prefix(block);
         self.build_block_rows(
             &mut rows,
             &BlockRowSource {
                 wrapped: &wrapped,
                 block_id: *block_id,
                 depth,
-                collapsed: block.collapsed,
+                prefix: prefix.clone(),
                 revision,
                 render_source_text: &render_source_text,
                 parsed: &parsed,
@@ -138,7 +141,7 @@ impl<'a> ViewportRenderer<'a> {
                 &layout.resolved_refs,
                 *block_id,
                 depth,
-                block.collapsed,
+                &prefix,
                 selected,
             );
         }
@@ -229,7 +232,7 @@ pub(super) fn table_frame_width(text: &str) -> usize {
 pub(super) fn active_table_frame_row(
     block_id: BlockId,
     depth: usize,
-    collapsed: bool,
+    prefix: BlockPrefix,
     kind: ActiveTableFrameRowKind,
     width: usize,
     style: BorderStyle,
@@ -263,7 +266,7 @@ pub(super) fn active_table_frame_row(
         inline_images: Vec::new(),
         kind: VisualRowKind::Content,
         selected: false,
-        collapsed,
+        prefix,
         parent_focus_connector,
         quote_kind: QuoteRowKind::None,
         task_table: None,
@@ -409,7 +412,7 @@ mod tests {
         let top = active_table_frame_row(
             block_id,
             0,
-            false,
+            BlockPrefix::for_block(false, &Default::default()),
             ActiveTableFrameRowKind::Top,
             8,
             BorderStyle::Rounded,
@@ -418,7 +421,7 @@ mod tests {
         let bottom = active_table_frame_row(
             block_id,
             0,
-            false,
+            BlockPrefix::for_block(false, &Default::default()),
             ActiveTableFrameRowKind::Bottom,
             8,
             BorderStyle::Rounded,

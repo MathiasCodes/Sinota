@@ -24,7 +24,7 @@ change. A command switches numbering on and off.
 
 | Task | Risk | Status | Commit |
 |---|---|---|---|
-| 194A One source for the block prefix | risky | open | — |
+| 194A One source for the block prefix | risky | done | see Git log |
 | 194B Numbered rendering | risky | open | — |
 | 194C Hidden numbering line | risky | open | — |
 | 194D Toggle command | risky | open | — |

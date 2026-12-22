@@ -13,6 +13,7 @@ mod helpers;
 mod highlight_cache;
 pub(crate) mod mermaid;
 pub(crate) mod page;
+mod prefix;
 mod stream;
 mod table;
 mod task_table;
@@ -30,6 +31,7 @@ pub use code_block::{
 #[allow(unused_imports)]
 pub use highlight_cache::SyntaxHighlightCache;
 pub use page::PageViewportWidget;
+pub use prefix::BlockPrefix;
 
 pub use stream::StreamViewportWidget;
 pub(crate) use table::fit_rendered_column_widths;

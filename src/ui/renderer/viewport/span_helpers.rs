@@ -10,6 +10,7 @@ use crate::core::format::SpanStyle;
 use crate::core::persistence::content_root_dir_for_page;
 use crate::core::query_block::analyze_query_block;
 use crate::render::wrap::{RenderMode, WrappedBlock};
+use crate::ui::renderer::BlockPrefix;
 use crate::ui::renderer::helpers::{
     clip_spans_to_row, clip_spans_to_row_display, span_style_to_style,
 };
@@ -31,7 +32,7 @@ impl<'a> ViewportRenderer<'a> {
         block_id: BlockId,
         depth: usize,
         selected: bool,
-        collapsed: bool,
+        prefix: BlockPrefix,
     ) -> VisualRow {
         let text = "─".repeat(self.wrap_width);
         let spans = self.build_horizontal_rule_spans(text.len());
@@ -49,7 +50,7 @@ impl<'a> ViewportRenderer<'a> {
             inline_images: Vec::new(),
             kind: VisualRowKind::HeadingSeparator,
             selected,
-            collapsed,
+            prefix,
             parent_focus_connector: Vec::new(),
             quote_kind: QuoteRowKind::None,
             task_table: None,
@@ -358,7 +359,7 @@ impl<'a> ViewportRenderer<'a> {
         &mut self,
         block_id: BlockId,
         depth: usize,
-        collapsed: bool,
+        prefix: &BlockPrefix,
         placements: &[crate::ui::renderer::types::InlineImagePlacement],
         parent_focus_connector: &[ParentFocusConnector],
     ) -> Vec<VisualRow> {
@@ -402,7 +403,7 @@ impl<'a> ViewportRenderer<'a> {
                     }],
                     kind: VisualRowKind::ImagePlaceholder,
                     selected: false,
-                    collapsed,
+                    prefix: prefix.clone(),
                     parent_focus_connector: parent_focus_connector.to_vec(),
                     quote_kind: QuoteRowKind::None,
                     task_table: None,

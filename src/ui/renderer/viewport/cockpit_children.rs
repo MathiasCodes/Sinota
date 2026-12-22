@@ -30,17 +30,9 @@ impl<'a> ViewportRenderer<'a> {
         block_id: &BlockId,
         relative_depth: usize,
     ) -> CockpitPrefix {
-        let collapsed = self
-            .document
-            .get_block(block_id)
-            .is_some_and(|block| block.collapsed);
-        let bullet = if collapsed {
-            self.config.collapsed_bullet.as_str()
-        } else {
-            self.config.standard_bullet.as_str()
-        };
+        let prefix = self.block_prefix_of(block_id);
         let (indent, bullet, width) =
-            calculate_indent_and_bullet(relative_depth, 0, bullet, self.config);
+            calculate_indent_and_bullet(relative_depth, 0, prefix.text(), self.config);
         CockpitPrefix {
             first: format!("{indent}{bullet}"),
             continuation: " ".repeat(width),

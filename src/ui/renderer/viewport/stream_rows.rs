@@ -6,6 +6,7 @@
 use crate::core::commands::EditorMode;
 use crate::core::view_mode::StreamCursorContext;
 use crate::render::wrap::RenderMode;
+use crate::ui::renderer::BlockPrefix;
 use crate::ui::renderer::helpers::{calculate_indent_and_bullet, terminal_safe_display_width};
 use crate::ui::renderer::types::{
     EMPTY_ROW_TEXT, QuoteRowKind, StreamVisualRow, VisualRow, VisualRowKind, VisualSpan,
@@ -130,7 +131,7 @@ impl<'a> ViewportRenderer<'a> {
                             block_id,
                             depth,
                             self.is_in_selected_subtree(block_id),
-                            block.collapsed,
+                            self.block_prefix(block),
                         )));
                         continue;
                     }
@@ -166,7 +167,7 @@ impl<'a> ViewportRenderer<'a> {
                             &render_source_text,
                             block_id,
                             depth,
-                            block.collapsed,
+                            &self.block_prefix(block),
                         );
                         // Derive the cursor from this post-splice occurrence.
                         // Never use a row index captured before replacement:
@@ -262,7 +263,7 @@ impl<'a> ViewportRenderer<'a> {
         source_text: &str,
         block_id: crate::core::document::BlockId,
         depth: usize,
-        collapsed: bool,
+        prefix: &BlockPrefix,
     ) -> bool {
         let mut occurrence_rows: Vec<VisualRow> = rows[start..]
             .iter()
@@ -297,7 +298,7 @@ impl<'a> ViewportRenderer<'a> {
             &resolved_refs,
             block_id,
             depth,
-            collapsed,
+            prefix,
             selected,
         );
         rows.splice(
@@ -328,6 +329,8 @@ impl<'a> ViewportRenderer<'a> {
             return;
         };
 
+        let prefix = self.block_prefix(block);
+
         // Add spacing above
         for _ in 0..cfg.above {
             let parent_focus_connector = self.parent_focus_connector_before_block_start(block_id);
@@ -345,7 +348,7 @@ impl<'a> ViewportRenderer<'a> {
                 inline_images: Vec::new(),
                 kind: VisualRowKind::Spacing,
                 selected: self.is_in_selected_subtree(block_id),
-                collapsed: block.collapsed,
+                prefix: prefix.clone(),
                 parent_focus_connector,
                 quote_kind: QuoteRowKind::None,
                 task_table: None,
@@ -354,13 +357,8 @@ impl<'a> ViewportRenderer<'a> {
 
         // Add separator above if enabled
         if cfg.separator_above.enabled {
-            let bullet_prefix = if block.collapsed {
-                self.config.collapsed_bullet.as_str()
-            } else {
-                self.config.standard_bullet.as_str()
-            };
             let (_, _, prefix_width) =
-                calculate_indent_and_bullet(depth, 1, bullet_prefix, self.config);
+                calculate_indent_and_bullet(depth, 1, prefix.text(), self.config);
             let separator_width = match cfg.separator_above.width {
                 crate::core::config::SeparatorWidth::Full => self.wrap_width + prefix_width,
                 crate::core::config::SeparatorWidth::Text => {
@@ -401,7 +399,7 @@ impl<'a> ViewportRenderer<'a> {
                 inline_images: Vec::new(),
                 kind: VisualRowKind::HeadingSeparator,
                 selected: self.is_in_selected_subtree(block_id),
-                collapsed: block.collapsed,
+                prefix: prefix.clone(),
                 parent_focus_connector: self.parent_focus_connector_before_block_start(block_id),
                 quote_kind: QuoteRowKind::None,
                 task_table: None,
@@ -435,7 +433,7 @@ impl<'a> ViewportRenderer<'a> {
                 wrapped,
                 block_id,
                 depth,
-                collapsed: block.collapsed,
+                prefix: self.block_prefix(block),
                 revision,
                 render_source_text: display_text,
                 parsed,
@@ -514,15 +512,12 @@ impl<'a> ViewportRenderer<'a> {
             return;
         };
 
+        let prefix = self.block_prefix(block);
+
         // Add separator below
         if cfg.separator_below.enabled {
-            let bullet_prefix = if block.collapsed {
-                self.config.collapsed_bullet.as_str()
-            } else {
-                self.config.standard_bullet.as_str()
-            };
             let (_, _, prefix_width) =
-                calculate_indent_and_bullet(depth, 1, bullet_prefix, self.config);
+                calculate_indent_and_bullet(depth, 1, prefix.text(), self.config);
             let separator_width = match cfg.separator_below.width {
                 crate::core::config::SeparatorWidth::Full => self.wrap_width + prefix_width,
                 crate::core::config::SeparatorWidth::Text => {
@@ -563,7 +558,7 @@ impl<'a> ViewportRenderer<'a> {
                 inline_images: Vec::new(),
                 kind: VisualRowKind::HeadingSeparator,
                 selected: self.is_in_selected_subtree(block_id),
-                collapsed: block.collapsed,
+                prefix: prefix.clone(),
                 parent_focus_connector: self.parent_focus_connector_for_row(block_id, usize::MAX),
                 quote_kind: QuoteRowKind::None,
                 task_table: None,
@@ -587,7 +582,7 @@ impl<'a> ViewportRenderer<'a> {
                 inline_images: Vec::new(),
                 kind: VisualRowKind::Spacing,
                 selected: self.is_in_selected_subtree(block_id),
-                collapsed: block.collapsed,
+                prefix: prefix.clone(),
                 parent_focus_connector,
                 quote_kind: QuoteRowKind::None,
                 task_table: None,

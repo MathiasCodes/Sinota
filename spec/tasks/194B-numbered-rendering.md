@@ -33,6 +33,10 @@ instead of bullets in every view that renders document blocks.
   and block-level invalidations for the same problem.
 - Cockpit: child rows build their prefix in
   `src/ui/renderer/viewport/cockpit_children.rs`; task rows keep bullets.
+  Since 194A both get it from `block_prefix` / `block_prefix_of`
+  (`viewport/block_rows.rs`), so the callers must be separated:
+  `cockpit_column_prefix` (used for both), `cockpit_compact_prefix_width` and
+  `render_single_block` for cockpit task rows.
 
 ## Acceptance Criteria
 
@@ -58,6 +62,8 @@ instead of bullets in every view that renders document blocks.
 - Click mapping on a numbered, wrapped item with wide characters.
 - One test each for Journal Stream, backlinks, block excerpt root and cockpit
   child rows.
+- From the 194A review: a prefix that is not two cells wide in the Journal
+  Stream (duration row, cursor, click) and for the position of an inline image.
 - A native v1 fixture page with a numbered list in
   `tests/fixtures/markdown-v1/`, listed in its README and asserted by
   `tests/markdown_v1_fixtures.rs`.

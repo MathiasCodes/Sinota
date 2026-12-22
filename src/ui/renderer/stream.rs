@@ -213,11 +213,7 @@ impl<'a> Widget for StreamViewportWidget<'a> {
                             continue;
                         }
                         VisualRowKind::ImagePlaceholder => {
-                            let bullet_prefix = if visual_row.collapsed {
-                                self.config.collapsed_bullet.as_str()
-                            } else {
-                                self.config.standard_bullet.as_str()
-                            };
+                            let bullet_prefix = visual_row.prefix.text();
                             let (indent, prefix, mut prefix_width) = calculate_indent_and_bullet(
                                 visual_row.depth,
                                 visual_row.line_index,
@@ -303,11 +299,7 @@ impl<'a> Widget for StreamViewportWidget<'a> {
                                     row_base_style,
                                 );
                             } else {
-                                let bullet_prefix = if visual_row.collapsed {
-                                    self.config.collapsed_bullet.as_str()
-                                } else {
-                                    self.config.standard_bullet.as_str()
-                                };
+                                let bullet_prefix = visual_row.prefix.text();
                                 let (indent, prefix, mut prefix_width) =
                                     calculate_indent_and_bullet(
                                         visual_row.depth,
@@ -359,8 +351,10 @@ impl<'a> Widget for StreamViewportWidget<'a> {
                             }
                         }
                         VisualRowKind::DerivedDuration => {
-                            let indent =
-                                " ".repeat(visual_row.depth * self.config.indent_width + 2);
+                            let indent = " ".repeat(
+                                visual_row.depth * self.config.indent_width
+                                    + visual_row.prefix.width(),
+                            );
                             let x = write_segment(buf, area.x, y, width, &indent, row_base_style);
                             write_text_with_spans(
                                 buf,
@@ -392,11 +386,7 @@ impl<'a> Widget for StreamViewportWidget<'a> {
                             } else {
                                 1
                             };
-                            let bullet_prefix = if visual_row.collapsed {
-                                self.config.collapsed_bullet.as_str()
-                            } else {
-                                self.config.standard_bullet.as_str()
-                            };
+                            let bullet_prefix = visual_row.prefix.text();
                             let (indent, prefix, mut prefix_width) = calculate_indent_and_bullet(
                                 visual_row.depth,
                                 line_index,

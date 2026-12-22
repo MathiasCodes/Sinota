@@ -13,11 +13,11 @@
 use crate::core::document::{Block, BlockId};
 use crate::core::format::{CalloutInfo, CalloutKind, ParsedBlock, ResolvedBlockRef};
 use crate::render::wrap::{RenderMode, WrappedBlock, WrappedRow};
-use crate::ui::renderer::CodeBlockRole;
 use crate::ui::renderer::table::TableRowRole;
 use crate::ui::renderer::types::{
     EMPTY_ROW_TEXT, QuoteRowKind, VisualRow, VisualRowKind, VisualSpan,
 };
+use crate::ui::renderer::{BlockPrefix, CodeBlockRole};
 use std::borrow::Cow;
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
@@ -34,7 +34,7 @@ pub(super) struct BlockRowSource<'b> {
     pub(super) wrapped: &'b WrappedBlock,
     pub(super) block_id: BlockId,
     pub(super) depth: usize,
-    pub(super) collapsed: bool,
+    pub(super) prefix: BlockPrefix,
     pub(super) revision: u64,
     /// Source text the rows are rendered from (non-focused display text in
     /// display mode, the raw display text otherwise).
@@ -136,6 +136,19 @@ fn wrap_derived_text(text: &str, width: usize) -> Vec<String> {
 }
 
 impl<'a> ViewportRenderer<'a> {
+    /// Prefix carried by every visual row of `block`.
+    pub(super) fn block_prefix(&self, block: &Block) -> BlockPrefix {
+        BlockPrefix::for_block(block.collapsed, self.config)
+    }
+
+    /// [`Self::block_prefix`] for a block known by its id.
+    pub(super) fn block_prefix_of(&self, block_id: &BlockId) -> BlockPrefix {
+        self.document.get_block(block_id).map_or_else(
+            || BlockPrefix::for_block(false, self.config),
+            |block| self.block_prefix(block),
+        )
+    }
+
     pub(super) fn derived_duration_rows(&mut self, block: &Block, depth: usize) -> Vec<VisualRow> {
         use crate::core::format::TimeTrackingState;
         let tracking =
@@ -188,9 +201,10 @@ impl<'a> ViewportRenderer<'a> {
                 (format!("{label}: {marker}{amount}"), color)
             }
         };
+        let prefix = self.block_prefix(block);
         let available = self
             .wrap_width
-            .saturating_sub(depth * self.config.indent_width + 2)
+            .saturating_sub(depth * self.config.indent_width + prefix.width())
             .max(1);
         wrap_derived_text(&text, available)
             .into_iter()
@@ -214,7 +228,7 @@ impl<'a> ViewportRenderer<'a> {
                 inline_images: Vec::new(),
                 kind: VisualRowKind::DerivedDuration,
                 selected: false,
-                collapsed: block.collapsed,
+                prefix: prefix.clone(),
                 parent_focus_connector: Vec::new(),
                 quote_kind: QuoteRowKind::None,
                 task_table: None,
@@ -283,7 +297,7 @@ impl<'a> ViewportRenderer<'a> {
         let wrapped = src.wrapped;
         let block_id = src.block_id;
         let depth = src.depth;
-        let collapsed = src.collapsed;
+        let prefix = &src.prefix;
         let is_display_mode = src.is_display_mode;
         let line_meta = src.layout.line_meta.as_slice();
         let display_to_raw = src.layout.display_to_raw;
@@ -383,7 +397,7 @@ impl<'a> ViewportRenderer<'a> {
                 rows.push(active_table_frame_row(
                     block_id,
                     depth,
-                    collapsed,
+                    prefix.clone(),
                     ActiveTableFrameRowKind::Top,
                     table_frame_width(&row_text),
                     self.config.table.border_style,
@@ -497,7 +511,7 @@ impl<'a> ViewportRenderer<'a> {
                         meta_line.map(|meta| meta.start),
                         meta_line.and_then(|meta| meta.table_row_role),
                     ),
-                    collapsed,
+                    prefix: prefix.clone(),
                     parent_focus_connector,
                     quote_kind,
                     task_table: None,
@@ -508,7 +522,7 @@ impl<'a> ViewportRenderer<'a> {
             rows.extend(self.build_image_placeholder_rows(
                 block_id,
                 depth,
-                collapsed,
+                prefix,
                 &row_inline_images,
                 &image_parent_focus_connector,
             ));
@@ -541,7 +555,7 @@ impl<'a> ViewportRenderer<'a> {
                 rows.push(active_table_frame_row(
                     block_id,
                     depth,
-                    collapsed,
+                    prefix.clone(),
                     ActiveTableFrameRowKind::Bottom,
                     table_frame_width(&row_text),
                     self.config.table.border_style,
@@ -573,7 +587,7 @@ impl<'a> ViewportRenderer<'a> {
             inline_images: Vec::new(),
             kind: VisualRowKind::Content,
             selected,
-            collapsed: src.collapsed,
+            prefix: src.prefix.clone(),
             parent_focus_connector: self.parent_focus_connector_for_row(src.block_id, usize::MAX),
             quote_kind: QuoteRowKind::None,
             task_table: None,
@@ -604,7 +618,7 @@ impl<'a> ViewportRenderer<'a> {
             inline_images: Vec::new(),
             kind: VisualRowKind::Content,
             selected,
-            collapsed: src.collapsed,
+            prefix: src.prefix.clone(),
             // The header is the block's first row (line 0); the footer is a
             // continuation row.
             parent_focus_connector: self.parent_focus_connector_for_row(

@@ -625,13 +625,8 @@ fn collect_placeholder_image_command(
     // image draws over that span. `image.start..image.end` covers the
     // full row text width. The row is rendered with indent + bullet
     // prefix on screen, so the image's screen-x is offset by that.
-    let bullet = if row.collapsed {
-        context.config.collapsed_bullet.as_str()
-    } else {
-        context.config.standard_bullet.as_str()
-    };
     let content_x_base =
-        area.x as usize + row.depth * context.config.indent_width + UnicodeWidthStr::width(bullet);
+        area.x as usize + row.depth * context.config.indent_width + row.prefix.width();
     let start_col = UnicodeWidthStr::width(row.text.get(0..image.start).unwrap_or_default());
     let end_col = UnicodeWidthStr::width(row.text.get(0..image.end).unwrap_or_default());
     let width_cols = end_col.saturating_sub(start_col).max(1);
@@ -1001,7 +996,7 @@ mod tests {
             }],
             kind: VisualRowKind::ImagePlaceholder,
             selected: false,
-            collapsed: false,
+            prefix: crate::ui::renderer::BlockPrefix::for_block(false, &Default::default()),
             parent_focus_connector: Default::default(),
             quote_kind: Default::default(),
             task_table: None,
@@ -1090,7 +1085,7 @@ mod tests {
             }],
             kind: VisualRowKind::ImagePlaceholder,
             selected: false,
-            collapsed: false,
+            prefix: crate::ui::renderer::BlockPrefix::for_block(false, &Default::default()),
             parent_focus_connector: Default::default(),
             quote_kind: Default::default(),
             task_table: None,
@@ -1150,7 +1145,7 @@ mod tests {
             }],
             kind: VisualRowKind::ImagePlaceholder,
             selected: false,
-            collapsed: false,
+            prefix: crate::ui::renderer::BlockPrefix::for_block(false, &Default::default()),
             parent_focus_connector: Default::default(),
             quote_kind: Default::default(),
             task_table: None,
@@ -1236,7 +1231,7 @@ mod tests {
             }],
             kind: VisualRowKind::ImagePlaceholder,
             selected: false,
-            collapsed: false,
+            prefix: crate::ui::renderer::BlockPrefix::for_block(false, &Default::default()),
             parent_focus_connector: Default::default(),
             quote_kind: Default::default(),
             task_table: None,

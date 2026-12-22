@@ -12,6 +12,7 @@ use crate::core::view_mode::{
     collect_property_key_rows, collect_property_value_rows, collect_tag_rows,
 };
 use crate::render::wrap::RenderMode;
+use crate::ui::renderer::BlockPrefix;
 use crate::ui::renderer::helpers::{calculate_indent_and_bullet, terminal_safe_display_width};
 use crate::ui::renderer::types::{
     EMPTY_ROW_TEXT, PageVisualRow, QuoteRowKind, VisualRow, VisualRowKind, VisualSpan,
@@ -1129,6 +1130,7 @@ impl<'a> ViewportRenderer<'a> {
                 )
                 .clone();
             let heading_level = parsed.heading.as_ref().map(|h| h.level);
+            let prefix = self.block_prefix(block);
 
             // Spacing above heading
             // Suppress spacing if this is the first block of the page
@@ -1155,7 +1157,7 @@ impl<'a> ViewportRenderer<'a> {
                         inline_images: Vec::new(),
                         kind: VisualRowKind::Spacing,
                         selected: self.is_visual_row_selected(block_id, None, None),
-                        collapsed: block.collapsed,
+                        prefix: prefix.clone(),
                         parent_focus_connector,
                         quote_kind: QuoteRowKind::None,
                         task_table: None,
@@ -1166,7 +1168,7 @@ impl<'a> ViewportRenderer<'a> {
                 if cfg.separator_above.enabled && !is_first_content_block {
                     self.add_heading_separator_above(
                         &mut rows,
-                        Self::heading_separator_meta(block_id, depth, selected, block.collapsed),
+                        Self::heading_separator_meta(block_id, depth, selected, prefix.clone()),
                         &cfg,
                         &wrapped,
                     );
@@ -1174,12 +1176,7 @@ impl<'a> ViewportRenderer<'a> {
             }
 
             if parsed.horizontal_rule && is_display_mode {
-                rows.push(self.build_horizontal_rule_row(
-                    block_id,
-                    depth,
-                    selected,
-                    block.collapsed,
-                ));
+                rows.push(self.build_horizontal_rule_row(block_id, depth, selected, prefix));
                 continue;
             }
 
@@ -1194,7 +1191,7 @@ impl<'a> ViewportRenderer<'a> {
                     wrapped: &wrapped,
                     block_id,
                     depth,
-                    collapsed: block.collapsed,
+                    prefix: prefix.clone(),
                     revision,
                     render_source_text: &render_source_text,
                     parsed: &parsed,
@@ -1219,7 +1216,7 @@ impl<'a> ViewportRenderer<'a> {
                     &layout.resolved_refs,
                     block_id,
                     depth,
-                    block.collapsed,
+                    &prefix,
                     selected,
                 );
             }
@@ -1231,7 +1228,7 @@ impl<'a> ViewportRenderer<'a> {
             {
                 self.add_heading_separator_below(
                     &mut rows,
-                    Self::heading_separator_meta(block_id, depth, selected, block.collapsed),
+                    Self::heading_separator_meta(block_id, depth, selected, prefix.clone()),
                     &cfg,
                     &wrapped,
                 );
@@ -1258,7 +1255,7 @@ impl<'a> ViewportRenderer<'a> {
                         inline_images: Vec::new(),
                         kind: VisualRowKind::Spacing,
                         selected,
-                        collapsed: block.collapsed,
+                        prefix: prefix.clone(),
                         parent_focus_connector,
                         quote_kind: QuoteRowKind::None,
                         task_table: None,
@@ -1282,7 +1279,7 @@ impl<'a> ViewportRenderer<'a> {
         resolved_refs: &[crate::core::format::ResolvedBlockRef],
         block_id: BlockId,
         depth: usize,
-        collapsed: bool,
+        prefix: &BlockPrefix,
         selected: bool,
     ) -> bool {
         // A callout shows Mermaid sources as plain text lines.
@@ -1365,7 +1362,7 @@ impl<'a> ViewportRenderer<'a> {
                             inline_images: Vec::new(),
                             kind: VisualRowKind::ErrorPlaceholder,
                             selected,
-                            collapsed,
+                            prefix: prefix.clone(),
                             parent_focus_connector: Vec::new(),
                             quote_kind: QuoteRowKind::None,
                             task_table: None,
@@ -1418,18 +1415,13 @@ impl<'a> ViewportRenderer<'a> {
                 })
                 .map(|index| start + index + 1)
                 .unwrap_or(start + 1);
-            let bullet = if collapsed {
-                self.config.collapsed_bullet.as_str()
-            } else {
-                self.config.standard_bullet.as_str()
-            };
             let continues_block = rows[block_rows_start..start]
                 .iter()
                 .any(|row| row.kind == VisualRowKind::Content);
             let (_, _, prefix_width) = calculate_indent_and_bullet(
                 depth,
                 usize::from(continues_block),
-                bullet,
+                prefix.text(),
                 self.config,
             );
             let width = self.wrap_width.saturating_sub(prefix_width).max(1);
@@ -1452,7 +1444,7 @@ impl<'a> ViewportRenderer<'a> {
                         inline_images: Vec::new(),
                         kind: VisualRowKind::ErrorPlaceholder,
                         selected,
-                        collapsed,
+                        prefix: prefix.clone(),
                         parent_focus_connector: Vec::new(),
                         quote_kind: QuoteRowKind::None,
                         task_table: None,
@@ -1476,7 +1468,7 @@ impl<'a> ViewportRenderer<'a> {
                         inline_images: Vec::new(),
                         kind: VisualRowKind::MermaidDiagram,
                         selected,
-                        collapsed,
+                        prefix: prefix.clone(),
                         parent_focus_connector: Vec::new(),
                         quote_kind: QuoteRowKind::None,
                         task_table: None,
@@ -1496,13 +1488,8 @@ impl<'a> ViewportRenderer<'a> {
         cfg: &crate::core::config::HeadingConfig,
         wrapped: &crate::render::wrap::WrappedBlock,
     ) {
-        let bullet_prefix = if meta.collapsed {
-            self.config.collapsed_bullet.as_str()
-        } else {
-            self.config.standard_bullet.as_str()
-        };
         let (_, _, prefix_width) =
-            calculate_indent_and_bullet(meta.depth, 1, bullet_prefix, self.config);
+            calculate_indent_and_bullet(meta.depth, 1, meta.prefix.text(), self.config);
         let separator_width = match cfg.separator_above.width {
             crate::core::config::SeparatorWidth::Full => self.wrap_width + prefix_width,
             crate::core::config::SeparatorWidth::Text => {
@@ -1546,7 +1533,7 @@ impl<'a> ViewportRenderer<'a> {
             inline_images: Vec::new(),
             kind: VisualRowKind::HeadingSeparator,
             selected: meta.selected,
-            collapsed: meta.collapsed,
+            prefix: meta.prefix,
             parent_focus_connector: self.parent_focus_connector_before_block_start(meta.block_id),
             quote_kind: QuoteRowKind::None,
             task_table: None,
@@ -1561,13 +1548,8 @@ impl<'a> ViewportRenderer<'a> {
         cfg: &crate::core::config::HeadingConfig,
         wrapped: &crate::render::wrap::WrappedBlock,
     ) {
-        let bullet_prefix = if meta.collapsed {
-            self.config.collapsed_bullet.as_str()
-        } else {
-            self.config.standard_bullet.as_str()
-        };
         let (_, _, prefix_width) =
-            calculate_indent_and_bullet(meta.depth, 1, bullet_prefix, self.config);
+            calculate_indent_and_bullet(meta.depth, 1, meta.prefix.text(), self.config);
         let separator_width = match cfg.separator_below.width {
             crate::core::config::SeparatorWidth::Full => self.wrap_width + prefix_width,
             crate::core::config::SeparatorWidth::Text => {
@@ -1609,7 +1591,7 @@ impl<'a> ViewportRenderer<'a> {
             inline_images: Vec::new(),
             kind: VisualRowKind::HeadingSeparator,
             selected: meta.selected,
-            collapsed: meta.collapsed,
+            prefix: meta.prefix,
             parent_focus_connector: self.parent_focus_connector_for_row(meta.block_id, usize::MAX),
             quote_kind: QuoteRowKind::None,
             task_table: None,
@@ -1620,23 +1602,22 @@ impl<'a> ViewportRenderer<'a> {
         block_id: crate::core::document::BlockId,
         depth: usize,
         selected: bool,
-        collapsed: bool,
+        prefix: BlockPrefix,
     ) -> HeadingSeparatorMeta {
         HeadingSeparatorMeta {
             block_id,
             depth,
             selected,
-            collapsed,
+            prefix,
         }
     }
 }
 
-#[derive(Clone, Copy)]
 struct HeadingSeparatorMeta {
     block_id: crate::core::document::BlockId,
     depth: usize,
     selected: bool,
-    collapsed: bool,
+    prefix: BlockPrefix,
 }
 
 fn push_source_page_header(
