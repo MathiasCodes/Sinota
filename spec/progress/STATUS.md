@@ -1,13 +1,14 @@
 # Project Status
 
-Version: `0.190.0`
+Version: `0.190.1`
 
 ## Current
 
 `0.190.0` (initiative 190, typographic quotes) is the first official release,
 published via the shared release-tools workflow (tag `v0.190.0`). Development
 runs in the public `Sinota` repository; `Sinota-Dev` remains a frozen private
-archive.
+archive. `0.190.1` offers Cycle Task Status on blocks without a task status
+(spec/20 §4.10); not yet released.
 
 ## Next
 

@@ -836,9 +836,6 @@ impl CommandListCapabilities {
             capabilities.add("page_property_source_block");
         }
         if let Some(block) = active_block {
-            if detect_task_status(&block.text.to_string()).is_some() {
-                capabilities.add("task_block");
-            }
             if !block.children.is_empty() {
                 capabilities.add("collapsible_block");
             }
@@ -862,6 +859,18 @@ impl CommandListCapabilities {
             };
             block_id.filter(|block_id| executor.is_active_editable_content_source(*block_id))
         };
+        // Mirrors the target guard of `execute_cycle_task_status`.
+        let cycle_task_status_target =
+            if matches!(executor.view_mode, ViewMode::TasksOverview { .. }) {
+                matches!(executor.editor_mode(), EditorMode::Select { .. })
+                    .then_some(tracking_source)
+                    .flatten()
+            } else {
+                tracking_source
+            };
+        if cycle_task_status_target.is_some_and(|id| executor.document.get_block(&id).is_some()) {
+            capabilities.add("cycle_task_status_target");
+        }
         if let Some(block) = tracking_source.and_then(|id| executor.document.get_block(&id)) {
             let text = block.text.to_string();
             let status = detect_task_status(&text).map(|task| task.status);
@@ -1926,7 +1935,7 @@ pub(crate) fn registry_requirement_available(
         | "selected_real_block"
         | "split_pane_open"
         | "structural_guards"
-        | "task_block"
+        | "cycle_task_status_target"
         | "start_task_tracking"
         | "pause_task_tracking"
         | "finish_task_tracking"

@@ -8077,3 +8077,99 @@ fn explicit_non_mutation_keyboard_success_preserves_inactive_pane_runtime_state(
         matches_before
     );
 }
+
+#[test]
+fn cycle_task_status_physical_sequence_works_on_plain_blocks() {
+    let cases = [
+        "Write docs",
+        "",
+        "# Heading",
+        "```rust\nlet x = 1;\n```",
+        "key:: value",
+    ];
+    for text in cases {
+        let (mut executor, mut runtime, config) = test_runtime_state_and_executor();
+        let page = PageKey::from_name("default");
+        let block = executor.document.create_block_with_text(text);
+        executor.document.add_root_block_to_page(&page, block);
+        crate::core::commands::test_helpers::set_cursor(&mut executor, block, 0);
+        let mut keymap = Keymap::arrow_first();
+        let mut autocomplete_ui = crate::ui::autocomplete::PageLinkAutocompleteUiState::new();
+
+        dispatch_crossterm_key_through_root_for_test(
+            crossterm::event::KeyEvent::new(
+                crossterm::event::KeyCode::Char('t'),
+                crossterm::event::KeyModifiers::CONTROL,
+            ),
+            &mut keymap,
+            &mut executor,
+            &mut runtime,
+            &mut autocomplete_ui,
+            &config,
+        );
+
+        assert_eq!(
+            executor.document.get_block(&block).unwrap().text_content(),
+            format!("TODO {text}"),
+            "case {text:?}"
+        );
+    }
+}
+
+#[test]
+fn cycle_task_status_physical_sequence_cycles_done_to_plain_to_todo() {
+    let (mut executor, mut runtime, config) = test_runtime_state_and_executor();
+    let page = PageKey::from_name("default");
+    let block = executor.document.create_block_with_text("DONE Write docs");
+    executor.document.add_root_block_to_page(&page, block);
+    crate::core::commands::test_helpers::set_cursor(&mut executor, block, 0);
+    let mut keymap = Keymap::arrow_first();
+    let mut autocomplete_ui = crate::ui::autocomplete::PageLinkAutocompleteUiState::new();
+
+    for _ in 0..2 {
+        dispatch_crossterm_key_through_root_for_test(
+            crossterm::event::KeyEvent::new(
+                crossterm::event::KeyCode::Char('t'),
+                crossterm::event::KeyModifiers::CONTROL,
+            ),
+            &mut keymap,
+            &mut executor,
+            &mut runtime,
+            &mut autocomplete_ui,
+            &config,
+        );
+    }
+
+    assert_eq!(
+        executor.document.get_block(&block).unwrap().text_content(),
+        "TODO Write docs"
+    );
+}
+
+#[test]
+fn cycle_task_status_physical_sequence_is_rejected_without_a_target() {
+    let (mut executor, mut runtime, config) = test_runtime_state_and_executor();
+    let page = PageKey::from_name("default");
+    let block = executor.document.create_block_with_text("Write docs");
+    executor.document.add_root_block_to_page(&page, block);
+    crate::core::commands::test_helpers::set_selected_block(&mut executor, None);
+    let mut keymap = Keymap::arrow_first();
+    let mut autocomplete_ui = crate::ui::autocomplete::PageLinkAutocompleteUiState::new();
+
+    dispatch_crossterm_key_through_root_for_test(
+        crossterm::event::KeyEvent::new(
+            crossterm::event::KeyCode::Char('t'),
+            crossterm::event::KeyModifiers::CONTROL,
+        ),
+        &mut keymap,
+        &mut executor,
+        &mut runtime,
+        &mut autocomplete_ui,
+        &config,
+    );
+
+    assert_eq!(
+        executor.document.get_block(&block).unwrap().text_content(),
+        "Write docs"
+    );
+}

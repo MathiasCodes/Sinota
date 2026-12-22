@@ -151,7 +151,7 @@ pub(super) const DECLARATIONS: &[RegistryDeclaration] = &[
             RegistryToken::new(RegistryDimension::Surface, "ordinary"),
             RegistryToken::new(RegistryDimension::Mode, "edit"),
             RegistryToken::new(RegistryDimension::Mode, "select"),
-            RegistryToken::new(RegistryDimension::Requires, "task_block"),
+            RegistryToken::new(RegistryDimension::Requires, "cycle_task_status_target"),
         ],
         command_list_visibility: CommandListVisibility::Executable,
         labels: LabelMetadata {

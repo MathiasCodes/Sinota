@@ -917,6 +917,14 @@ Selection-wrap extension:
   - `DONE `
 - Any other prefix is treated as plain text (no status).
 
+**Availability:**
+- The command is available for every active editable block, whatever its
+  current status or content: plain and empty blocks, headings, fenced code
+  blocks and blocks with `key:: value` properties. The Command List offers it
+  and `Ctrl+T` executes it there; it is not rejected as unavailable.
+- **Product decision 2026-12-22:** no block kind is excluded; a status inserted
+  before a fence or heading marker is plain text and can be undone.
+
 **Edit mode behavior:**
 - Applies cycle to `cursor.block_id`.
 - Only the leading status token and following single space are inserted/replaced/removed.
@@ -1191,6 +1199,10 @@ Shift+Tab (Edit or Select mode):
   - Given block text `DONE Write docs`, When `Ctrl+T`, Then block text becomes `Write docs` (no leading status marker).
 - A16 – CycleTaskStatus on plain block inserts TODO
   - Given block text `Write docs`, When `Ctrl+T`, Then block text becomes `TODO Write docs`.
+- A16a – CycleTaskStatus is offered on plain blocks and completes the cycle
+  - Given a plain block, Then the Command List offers Cycle Task Status. Given
+    block text `DONE Write docs`, When `Ctrl+T` twice, Then block text becomes
+    `TODO Write docs` without an unavailability message.
 - A17 – CycleTaskStatus in Select mode preserves selection
   - Given Select mode with block `DOING Review PR`, When `Ctrl+T`, Then text becomes `DONE Review PR`, mode remains Select, and the same block stays selected.
 - A18 – TasksOverview opens in Select mode

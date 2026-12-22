@@ -792,3 +792,48 @@ fn pck18d_dialog_capability_matches_only_live_dialog() {
         &base.with_dialog(KeymapDialog::MovePageToWorkspace)
     ));
 }
+
+#[test]
+fn cycle_task_status_command_list_offers_plain_blocks_only_with_a_target() {
+    let mut executor = executor();
+    let page = PageKey::from_name("default");
+    let plain = executor.document.create_block_with_text("Write docs");
+    executor.document.add_root_block_to_page(&page, plain);
+    executor.view_mode = ViewMode::single_page(page);
+    let keymap = Keymap::arrow_first();
+    let action = Some(KeyAction::Command(
+        crate::core::commands::Command::CycleTaskStatus,
+    ));
+
+    executor.set_editor_mode(EditorMode::Edit {
+        cursor: Cursor::new(plain, 0),
+        char_selection: None,
+    });
+    assert!(
+        start_tracking_entries(&executor, &keymap)
+            .iter()
+            .any(|row| row.action == action)
+    );
+
+    executor.set_editor_mode(EditorMode::Select {
+        selected_block: Some(plain),
+        multi_block_selection: None,
+        table_row_selection: None,
+    });
+    assert!(
+        start_tracking_entries(&executor, &keymap)
+            .iter()
+            .any(|row| row.action == action)
+    );
+
+    executor.set_editor_mode(EditorMode::Select {
+        selected_block: None,
+        multi_block_selection: None,
+        table_row_selection: None,
+    });
+    assert!(
+        !start_tracking_entries(&executor, &keymap)
+            .iter()
+            .any(|row| row.action == action)
+    );
+}

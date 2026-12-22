@@ -270,7 +270,7 @@ fn test_status_bar_prioritizes_cycle_task_status_for_task_blocks() {
     let hints = build_status_bar_hints(
         &keymap,
         &context,
-        &status_capabilities(&context, &["task_block"]),
+        &status_capabilities(&context, &["cycle_task_status_target"]),
     );
     assert!(!hints.is_empty(), "expected hints");
     assert_eq!(hints[0].key, "Ctrl+t");
@@ -289,14 +289,22 @@ fn test_status_bar_does_not_prioritize_cycle_task_status_for_plain_blocks() {
         view,
     );
 
-    let hints = build_status_bar_hints(&keymap, &context, &status_capabilities(&context, &[]));
+    let hints = build_status_bar_hints(
+        &keymap,
+        &context,
+        &status_capabilities(&context, &["cycle_task_status_target"]),
+    );
     let quick_open_index = hints
         .iter()
         .position(|hint| hint.label == "QuickOpen")
         .expect("search hint present");
+    let cycle_index = hints
+        .iter()
+        .position(|hint| hint.label == "Cycle Task Status")
+        .expect("cycle hint present");
 
-    assert!(!hints.iter().any(|hint| hint.label == "Cycle Task Status"));
-    assert!(quick_open_index > 0);
+    assert_ne!(cycle_index, 0);
+    assert!(quick_open_index < cycle_index);
 }
 
 #[test]
@@ -424,7 +432,7 @@ fn test_status_bar_prioritizes_open_source_in_tasks_overview() {
     let hints = build_status_bar_hints(
         &keymap,
         &context,
-        &status_capabilities(&context, &["task_source", "task_block"]),
+        &status_capabilities(&context, &["task_source", "cycle_task_status_target"]),
     );
     assert!(hints.len() >= 3, "expected multiple hints");
     assert_eq!(hints[0].key, "Enter");
