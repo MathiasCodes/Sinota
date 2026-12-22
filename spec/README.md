@@ -18,7 +18,7 @@ initiative that introduced it), and `testing` (test infrastructure).
 | [41-rendering-error-handling.md](41-rendering-error-handling.md) | feature | Rendering error recovery, logging and user notification | — | — |
 | [42-page-header-display.md](42-page-header-display.md) | feature | Page header display | — | — |
 | [50-command-model.md](50-command-model.md) | domain | Command layer, keymap abstraction, command execution contract | 20, 30, 40 | — |
-| [60-content-formatting.md](60-content-formatting.md) | domain | Block-level and inline markup, parsing boundaries, code block highlighting | 20, 30, 40, 50 | — |
+| [60-content-formatting.md](60-content-formatting.md) | domain | Block-level and inline markup, callout blocks, parsing boundaries, code block highlighting | 20, 30, 40, 50 | — |
 | [61-indexing-links-backlinks.md](61-indexing-links-backlinks.md) | domain | Link indexing, links and backlinks | 10, 20, 30, 60 | — |
 | [65-link-navigation.md](65-link-navigation.md) | domain | Following page links, block references, HTTP and Markdown links | 20, 50, 60, 61, 90 | — |
 | [66-page-link-autocomplete.md](66-page-link-autocomplete.md) | domain | Edit-mode autocomplete for page links typed as `[[` | 20, 40, 50, 65 | — |

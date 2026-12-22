@@ -589,6 +589,176 @@ Rationale:
 
 ---
 
+### 3.4B Callout Blocks
+
+Callout blocks mark a block as a note, tip, important remark, warning or
+caution with a plain-text keyword.
+
+#### 3.4B.1 Syntax and Recognition
+
+```markdown
+- NOTE: Dieser Vorgang kann lange dauern
+- WARNING: Dieser Vorgang kann nicht rückgängig gemacht werden
+```
+
+Rules:
+- A block is a callout block when its stored text starts at byte offset `0`
+  with one of the five fixed markers `NOTE: `, `TIP: `, `IMPORTANT: `,
+  `WARNING: ` or `CAUTION: ` (keyword, `:`, one space).
+- Keywords are exact and uppercase. `Note: see agenda`, `NOTE:text` and
+  `NOTE:: value` are not callouts.
+- The marker may be followed by any text, including none (`WARNING: ` alone is
+  an empty callout).
+- The set of kinds is fixed; configuration cannot add kinds.
+- The whole block, including all further logical lines, is the callout. Child
+  blocks are ordinary blocks and receive no callout rendering.
+- Only offset `0` counts, so `TODO WARNING: …` is a task (§4.5), not a
+  callout, and `WARNING: TODO …` is a callout, not a task. A callout block is
+  never also a heading, quote, query or horizontal-rule block, because each of
+  those requires a different prefix at offset `0`.
+- The marker is stored text. Callout rendering is visual only and never
+  changes stored text.
+
+#### 3.4B.2 Bar Rendering (Default)
+
+With `border_style = "None"` (the default), a callout shows a coloured bar in
+place of the block bullet:
+
+```
+▎ ⚠ Warnung: Dieser Vorgang kann nicht rückgängig gemacht werden
+▎ eine zweite Zeile desselben Blocks
+```
+
+- The bar glyph `▎` replaces the standard bullet glyph on every visual row of
+  the block, including soft-wrapped rows and further logical lines. The bar
+  prefix is padded to the display width of `visual.standard_bullet`, so the
+  wrap width of the block does not change.
+- When the block is collapsed, its first visual row keeps the collapsed
+  bullet (`visual.collapsed_bullet`) in the callout colour so the collapsed
+  state stays visible; the remaining rows show the bar.
+- The bar is shown in both focused and non-focused rendering.
+- Non-focused block: the marker (`WARNING: `) is hidden and replaced by the
+  symbol, one space, the label, `:` and one space (`⚠ Warnung: `). An empty
+  symbol omits the symbol and its space. Symbol and label are inserted display
+  text, not stored text; they use the callout colour and bold. A click on them
+  maps to the first raw byte after the marker.
+- Focused block: the raw text, including the marker, is shown unchanged; only
+  the bullet is replaced by the bar.
+- Text after the marker uses `text_color`, or the normal text colour when unset.
+  Inline markup (§4) keeps working; link, tag and emphasis styles are applied
+  on top of the callout text style.
+- Fenced code snippets (§3.4, including Mermaid sources), tables (§3.5) and
+  inline images (§4.4.4) inside a callout block are rendered as plain text
+  lines: no code frame, table grid, diagram or reserved image rows. Copy
+  commands keep using stored source (`spec/70-clipboard-integration.md`).
+- Deleting or breaking the marker removes the callout rendering on the next
+  render.
+
+#### 3.4B.3 Frame Rendering
+
+With `border_style = "Single"`, `"Double"` or `"Rounded"`, the callout is
+framed like a bordered code block (§3.4.4) instead of showing a bar:
+
+```
+╭─ ⚠ Warnung ────────────────────────────────────────╮
+│ Dieser Vorgang kann nicht rückgängig gemacht werden │
+╰─────────────────────────────────────────────────────╯
+```
+
+- The frame occupies the block's content area after indentation and bullet
+  prefix; the block keeps its normal bullet, which appears on the header row.
+- The header row carries symbol and label in the top border; the footer row
+  closes the frame. Both are synthetic rows that follow the code-block rules
+  for synthetic rows, viewport clipping and blank rows (§3.4.4).
+- Non-focused block: the marker is hidden; content rows show the text after
+  the marker without an inline label.
+- Focused block: the frame stays; content rows show the raw text including
+  the marker.
+- Frame glyphs and the header label use the callout colour.
+- All other rules of §3.4B.2 apply, except those about the bar glyph.
+
+#### 3.4B.4 Views
+
+Callout rendering applies wherever document blocks are rendered: single page,
+Journal Stream, backlinks sections, block excerpt view and both Split View
+panes. One-line result lists (Quick Open, task cockpit, query results) show
+the stored text unchanged.
+
+#### 3.4B.5 Configuration
+
+Each kind is configured under `[visual.callouts.<kind>]`, with `<kind>` one of
+`note`, `tip`, `important`, `warning`, `caution`:
+
+```rust
+pub struct CalloutsConfig {
+    pub note: CalloutConfig,
+    pub tip: CalloutConfig,
+    pub important: CalloutConfig,
+    pub warning: CalloutConfig,
+    pub caution: CalloutConfig,
+}
+
+pub struct CalloutConfig {
+    /// Label text; `None` uses the localised default label.
+    pub label: Option<String>,
+    /// Symbol before the label; empty string for none.
+    pub symbol: String,
+    /// Colour of bar, frame, symbol and label.
+    pub color: Color,
+    /// Colour of the callout text; `None` uses the normal text colour.
+    pub text_color: Option<Color>,
+    /// `None` renders the bar; other styles render a frame.
+    pub border_style: BorderStyle,
+}
+```
+
+Defaults:
+
+| Kind | Label (en / de) | Symbol | `color` |
+|---|---|---|---|
+| `note` | Note / Hinweis | `ℹ` | `[100, 150, 255]` |
+| `tip` | Tip / Tipp | `💡` | `[100, 200, 100]` |
+| `important` | Important / Wichtig | `❗` | `[170, 120, 255]` |
+| `warning` | Warning / Warnung | `⚠` | `[230, 180, 60]` |
+| `caution` | Caution / Vorsicht | `⛔` | `[240, 90, 90]` |
+
+For every kind: `label` unset, `text_color` unset, `border_style = "None"`.
+Default labels follow `locale.language` (`spec/98-internationalization.md`);
+a configured `label` is shown verbatim in every language. `color` and
+`text_color` are colour fields and may be overridden by the theme file
+(`spec/15-configuration.md` §3.6).
+
+TOML example:
+
+```toml
+[visual.callouts.warning]
+label = "Achtung"
+symbol = "⚠"
+color = [230, 180, 60]
+text_color = "Default"
+border_style = "Rounded"
+```
+
+#### 3.4B.6 Acceptance Criteria
+
+- CO-A1: `WARNING: Text` in a non-focused block renders as bar, symbol, label
+  and text; the marker is not visible.
+- CO-A2: The same block focused shows the bar and the raw text `WARNING: Text`.
+- CO-A3: `Note: Text`, `NOTE:Text`, `NOTE:: x` and `TODO WARNING: Text` are not
+  callouts.
+- CO-A4: A multi-line or soft-wrapped callout shows the bar on every visual row;
+  its child blocks show no bar.
+- CO-A5: With `locale.language = "de"` the default label is `Warnung`; a
+  configured `label` overrides it; `symbol = ""` shows no symbol.
+- CO-A6: With a frame style, a callout renders header, content and footer rows
+  like a bordered code block, in both focus modes.
+- CO-A7: A fenced code snippet or table inside a callout block renders as
+  plain text lines.
+- CO-A8: Cursor movement, selection and mouse clicks on callout rows map to
+  correct raw offsets in both focus modes.
+
+---
+
 ### 3.5 Tables
 
 Markdown pipe tables are supported with block-local rendering and configurable styles.
@@ -1698,7 +1868,8 @@ Parsing occurs in two phases:
 - Check if first logical line starts with heading prefix (`# `, `## `, `### `, `#### `)
 - If heading detected, record level and content start offset
 - Check if block starts with task status keyword (`TODO `, `DOING `, `DONE `)
-- Return `BlockFormat { heading: Option<HeadingInfo>, task_status: Option<TaskStatus> }`
+- Check if block starts with a callout marker (§3.4B.1)
+- Return `BlockFormat { heading: Option<HeadingInfo>, task_status: Option<TaskStatus>, callout: Option<CalloutKind> }`
 
 **Phase 2: Inline Markup Scan**
 - One-pass, left-to-right scan of block text

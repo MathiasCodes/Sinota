@@ -1,19 +1,21 @@
 # Project Status
 
-Version: `0.192.1`
+Version: `0.193.0-initiative`
 
 ## Current
 
-Initiative 192 (child subtrees and collapse in the task cockpit,
-`spec/180-task-cockpit.md` §3.5) is complete as `0.192.0` and merged into
-`main`; the user's manual test passed. Bugfix `0.192.1`: a mouse click that
-expands nothing no longer marks a page dirty. `0.190.0` is the first official
-release (tag `v0.190.0`); `0.190.1` to `0.192.1` are not yet released. Development runs in the public `Sinota` repository; `Sinota-Dev`
-remains a frozen private archive.
+Initiative 193 (callout blocks `NOTE:`/`WARNING:` …,
+`spec/60-content-formatting.md` §3.4B) on branch
+`feature/init-193-callout-blocks`; tasks 193A–193C, see
+`spec/tasks/INIT-193-callout-blocks.md`. `0.190.0` is the first official
+release (tag `v0.190.0`); `0.190.1` to `0.192.1` are not yet released.
+Development runs in the public `Sinota` repository; `Sinota-Dev` remains a
+frozen private archive. The numbered-lists concept lies unmerged on
+`feature/numbered-lists`.
 
 ## Next
 
-No initiative in progress; choose the next one with the user.
+193A (detection and configuration), then 193B and 193C.
 
 Later: Undo of a cockpit fold or `Ctrl+T` also restores block text
 changed meanwhile by non-undoable commands such as page rename; Redo of a text

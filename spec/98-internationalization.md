@@ -53,8 +53,12 @@
 - Command descriptions (short for status bar, long for ? dialog)
 - Modifier key labels (e.g., "Ctrl", "Alt", "Shift")
 - Workspace-switcher help text, empty-state text, and confirmation prompts
+- Default callout labels (`spec/60-content-formatting.md` §3.4B.5), unless
+  `visual.callouts.<kind>.label` is configured
 
 **Not Translatable (Invariant):**
+- Callout keywords in stored text (`NOTE`, `TIP`, `IMPORTANT`, `WARNING`,
+  `CAUTION`)
 - Keyboard shortcut keys (e.g., "O", "Esc", "P" - the actual keys)
 - Modifier key symbols in shortcuts (e.g., "^" for Ctrl remains "^")
 - Technical symbols (e.g., "*", "↑", "↓", " · ")

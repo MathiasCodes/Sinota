@@ -45,7 +45,8 @@ pub struct AppConfig {
 Controls visual appearance and rendering behaviour. `VisualConfig` contains
 the current settings for date and page headers, text and selection colours,
 split-view styling, heading levels, code blocks, tables, overlays, inline code
-and images, task status, horizontal rules, parent-focus connectors, link and
+and images, task status, callout blocks, horizontal rules, parent-focus
+connectors, link and
 tag styling, backlinks, info boxes, and video prefixes. Link scheme symbols
 live in `links` (`spec/15-configuration.md` §3.12). See
 `spec/81-journal-date-header.md` for date-header details and `config.example.toml`
@@ -183,6 +184,9 @@ feature specifications for their detailed fields.
   H1/H2 are bold blue/green with separators above and below (H1), or below
   only (H2); H3 is bold green with no separators; H4 is bold default-colour
   with no separators. Detailed styling is in `config.example.toml`.
+- `callouts`: per kind (`note`, `tip`, `important`, `warning`, `caution`) a
+  localised default label, symbol, colour, no text colour and the bar style
+  (`border_style = "None"`); see `spec/60-content-formatting.md` §3.4B.5.
 
 ### 3.2 Editor Defaults
 - `auto_save_idle_seconds`: `5`
