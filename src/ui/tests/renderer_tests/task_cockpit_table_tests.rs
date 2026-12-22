@@ -10,6 +10,8 @@ use crate::ui::test_utils::get_buffer_line;
 
 const WIDTH: usize = 80;
 const DUE_WIDTH: usize = 10;
+/// Width of the standard bullet `"* "` of [`config`].
+const BULLET_WIDTH: usize = 2;
 
 pub(super) fn config() -> VisualConfig {
     let mut config = VisualConfig::test_default();
@@ -50,6 +52,13 @@ impl Cockpit {
     }
     pub(super) fn task_x(&self) -> usize {
         self.status_x() + self.status_width + 1
+    }
+    /// Start of the task text: after the bullet `"* "` of the test config.
+    pub(super) fn text_x(&self) -> usize {
+        self.task_x() + BULLET_WIDTH
+    }
+    pub(super) fn text_width(&self) -> usize {
+        self.task_width - BULLET_WIDTH
     }
     pub(super) fn due_x(&self) -> usize {
         self.task_x() + self.task_width + 1
@@ -293,10 +302,12 @@ fn task_rows_show_priority_status_task_due_and_source_columns() {
                 "{line:?}"
             );
             assert_eq!(
-                cells(&buffer, y, cockpit.task_x(), cockpit.task_width).trim_end(),
+                cells(&buffer, y, cockpit.text_x(), cockpit.text_width()).trim_end(),
                 task,
                 "{line:?}"
             );
+            // The Task column starts with the standard bullet.
+            assert_eq!(cells(&buffer, y, cockpit.task_x(), BULLET_WIDTH), "* ");
             assert_eq!(cells(&buffer, y, cockpit.due_x() - 1, 1), " ");
             assert_eq!(
                 cells(&buffer, y, cockpit.due_x(), DUE_WIDTH).trim_end(),
@@ -309,12 +320,12 @@ fn task_rows_show_priority_status_task_due_and_source_columns() {
                 source,
                 "{line:?}"
             );
-            // No bullet and no secondary detail line.
-            assert!(!line.contains('*') && !line.contains(">>"), "{line:?}");
+            // No collapsed bullet and no secondary detail line.
+            assert!(!line.contains(">>"), "{line:?}");
             // Only invalid property lines stay visible, on continuation rows.
             let continuation: Vec<String> = row_indices(&cockpit.rows, block)[1..]
                 .iter()
-                .map(|&y| cells(&buffer, y, cockpit.task_x(), cockpit.task_width))
+                .map(|&y| cells(&buffer, y, cockpit.text_x(), cockpit.text_width()))
                 .map(|text| text.trim_end().to_string())
                 .collect();
             let expected_continuation: &[&str] = if block == fixture.bad_priority {
@@ -639,15 +650,16 @@ fn wrapped_task_text_stays_inside_the_task_column() {
     );
     let mut text = String::new();
     for &y in &indices {
-        let task = cells(&buffer, y, cockpit.task_x(), cockpit.task_width);
+        let task = cells(&buffer, y, cockpit.text_x(), cockpit.text_width());
         assert!(task.starts_with("word"), "row {y}: {task:?}");
         text.push_str(task.trim_end());
         text.push(' ');
         if y == first {
             continue;
         }
-        // Continuation rows leave every other column blank.
-        assert_eq!(cells(&buffer, y, 0, cockpit.task_x()).trim(), "");
+        // Continuation rows leave every other column blank, the bullet
+        // included: wrapped text aligns with the text after the bullet.
+        assert_eq!(cells(&buffer, y, 0, cockpit.text_x()).trim(), "");
         assert_eq!(
             cells(&buffer, y, cockpit.due_x() - 1, WIDTH - cockpit.due_x() + 1).trim(),
             ""
@@ -786,7 +798,7 @@ fn column_header_is_not_selectable_and_task_rows_map_to_their_source_block() {
         match row {
             PageVisualRow::Content(content) => {
                 assert_eq!(hit, Some(index));
-                let task_x = cockpit.task_x() as u16;
+                let task_x = cockpit.text_x() as u16;
                 assert_eq!(
                     page_visual_row_to_document_position(row, task_x + 3, &config),
                     Some((content.block_id, content.line_index, 3))
@@ -860,9 +872,10 @@ fn task_with_empty_task_text_is_still_listed_with_its_cells() {
     assert_eq!(cells(&buffer, y, cockpit.priority_x(), 1), "↑");
     assert_eq!(cells(&buffer, y, cockpit.status_x(), 4), "TODO");
     assert_eq!(
-        cells(&buffer, y, cockpit.task_x(), cockpit.task_width).trim(),
+        cells(&buffer, y, cockpit.text_x(), cockpit.text_width()).trim(),
         ""
     );
+    assert_eq!(cells(&buffer, y, cockpit.task_x(), BULLET_WIDTH), "* ");
     assert_eq!(cells(&buffer, y, cockpit.due_x(), DUE_WIDTH), "2026-10-27");
     assert_eq!(cells(&buffer, y, cockpit.source_x(), 4), "Work");
 }
@@ -952,7 +965,7 @@ fn wide_and_zero_width_characters_never_overwrite_due_or_source_cells() {
     // Wide characters: the painted Task column holds the complete task text.
     let mut wide_text = String::new();
     for y in row_indices(&cockpit.rows, wide) {
-        let task = cells(&buffer, y, cockpit.task_x(), cockpit.task_width);
+        let task = cells(&buffer, y, cockpit.text_x(), cockpit.text_width());
         wide_text.push_str(&task.split_whitespace().collect::<String>());
     }
     assert_eq!(wide_text, "漢字".repeat(30));
@@ -988,7 +1001,7 @@ fn error_row_keeps_its_cells_and_confines_the_error_to_the_task_column() {
 
     assert_eq!(cells(&buffer, index, cockpit.priority_x(), 1), "↑");
     assert_eq!(cells(&buffer, index, cockpit.status_x(), 4), "TODO");
-    let task = cells(&buffer, index, cockpit.task_x(), cockpit.task_width);
+    let task = cells(&buffer, index, cockpit.text_x(), cockpit.text_width());
     assert!(task.starts_with("render error"), "{task:?}");
     assert_eq!(cells(&buffer, index, cockpit.due_x() - 1, 1), " ");
     assert_eq!(
@@ -1015,11 +1028,335 @@ due:: 2026-10-27",
     assert_eq!(indices.len(), 1, "{:?}", cockpit.rows);
     let buffer = paint(&cockpit.rows, &config, None, WIDTH as u16, WIDTH as u16);
     assert_eq!(
-        cells(&buffer, indices[0], cockpit.task_x(), cockpit.task_width).trim_end(),
+        cells(&buffer, indices[0], cockpit.text_x(), cockpit.text_width()).trim_end(),
         "x"
     );
     assert_eq!(
         cells(&buffer, indices[0], cockpit.due_x(), DUE_WIDTH),
         "2026-10-27"
     );
+}
+
+// Child subtrees and bullets (spec/180-task-cockpit.md §3.4/§3.5, TC-25, TC-26,
+// TC-28).
+
+struct Subtree {
+    doc: Document,
+    parent: BlockId,
+    child: BlockId,
+    grandchild: BlockId,
+    nested: BlockId,
+    nested_child: BlockId,
+    image: BlockId,
+    folded: BlockId,
+    folded_child: BlockId,
+}
+
+fn subtree_fixture() -> Subtree {
+    let mut doc = Document::new();
+    let page = PageKey::from_name("Work");
+    doc.get_or_create_page("Work".to_string());
+    let parent = doc.create_block_with_text("TODO Parent task\ndue:: 2026-10-27\npriority:: high");
+    let child = doc.create_block_with_text("Child note\nowner:: ann");
+    let grandchild = doc.create_block_with_text("Grandchild");
+    let nested = doc.create_block_with_text("TODO Nested task\ndue:: 2026-10-30\npriority:: low");
+    let nested_child = doc.create_block_with_text("Below nested");
+    let image = doc.create_block_with_text("![Diagram](x.png) after image");
+    let folded = doc.create_block_with_text("TODO Folded task\ndue:: 2026-11-02");
+    let folded_child = doc.create_block_with_text("Hidden child");
+    doc.add_root_block_to_page(&page, parent);
+    doc.add_root_block_to_page(&page, folded);
+    doc.set_parent(&child, Some(parent));
+    doc.set_parent(&grandchild, Some(child));
+    doc.set_parent(&nested, Some(parent));
+    doc.set_parent(&nested_child, Some(nested));
+    doc.set_parent(&image, Some(parent));
+    doc.set_parent(&folded_child, Some(folded));
+    doc.get_block_mut(&folded).unwrap().collapsed = true;
+    Subtree {
+        doc,
+        parent,
+        child,
+        grandchild,
+        nested,
+        nested_child,
+        image,
+        folded,
+        folded_child,
+    }
+}
+
+fn is_child(row: &PageVisualRow) -> bool {
+    matches!(row, PageVisualRow::Content(content) if content.is_cockpit_child_row())
+}
+
+/// Indices of the task rows (not child rows) of `block`.
+fn task_row_indices(rows: &[PageVisualRow], block: BlockId) -> Vec<usize> {
+    row_indices(rows, block)
+        .into_iter()
+        .filter(|&index| !is_child(&rows[index]))
+        .collect()
+}
+
+fn child_row_indices(rows: &[PageVisualRow], block: BlockId) -> Vec<usize> {
+    row_indices(rows, block)
+        .into_iter()
+        .filter(|&index| is_child(&rows[index]))
+        .collect()
+}
+
+#[test]
+fn table_task_shows_its_subtree_in_the_task_column_with_blank_cells() {
+    let fixture = subtree_fixture();
+    let config = config();
+    let cockpit = build(
+        &fixture.doc,
+        &config,
+        TasksOverviewGrouping::Date,
+        None,
+        WIDTH,
+    );
+    assert!(matches!(cockpit.layout, CockpitLayout::Table(_)));
+    let buffer = paint(&cockpit.rows, &config, None, WIDTH as u16, WIDTH as u16);
+    let column = |y: usize| cells(&buffer, y, cockpit.task_x(), cockpit.task_width);
+
+    // The task row starts with the bullet and keeps its cells.
+    let parent_rows = task_row_indices(&cockpit.rows, fixture.parent);
+    assert_eq!(parent_rows.len(), 1, "valid due/priority lines are hidden");
+    assert_eq!(column(parent_rows[0]).trim_end(), "* Parent task");
+    assert_eq!(cells(&buffer, parent_rows[0], cockpit.priority_x(), 1), "↑");
+
+    // Descendants follow in document order, one level deeper per depth.
+    let child_rows = child_row_indices(&cockpit.rows, fixture.child);
+    assert_eq!(child_rows.len(), 2, "text row and property line");
+    assert_eq!(column(child_rows[0]).trim_end(), "  * Child note");
+    // Property lines of children stay visible, aligned after the bullet.
+    assert_eq!(column(child_rows[1]).trim_end(), "    owner:: ann");
+    let grandchild_rows = child_row_indices(&cockpit.rows, fixture.grandchild);
+    assert_eq!(column(grandchild_rows[0]).trim_end(), "    * Grandchild");
+    let order: Vec<BlockId> = cockpit
+        .rows
+        .iter()
+        .filter_map(|row| match row {
+            PageVisualRow::Content(content) if content.is_cockpit_child_row() => {
+                Some(content.block_id)
+            }
+            _ => None,
+        })
+        .collect();
+    let position = |block| order.iter().position(|&id| id == block).unwrap();
+    assert!(position(fixture.child) < position(fixture.grandchild));
+    assert!(position(fixture.grandchild) < position(fixture.nested));
+    assert!(position(fixture.nested) < position(fixture.nested_child));
+    assert!(position(fixture.nested_child) < position(fixture.image));
+
+    // Priority, Status, Due and Source stay blank on child rows, and the rows
+    // sit directly below the task text.
+    for &y in child_rows.iter().chain(&grandchild_rows) {
+        assert_eq!(cells(&buffer, y, 0, cockpit.task_x()).trim(), "", "row {y}");
+        assert_eq!(
+            cells(&buffer, y, cockpit.due_x() - 1, WIDTH - cockpit.due_x() + 1).trim(),
+            "",
+            "row {y}"
+        );
+    }
+    assert_eq!(child_rows[0], parent_rows[0] + 1);
+}
+
+#[test]
+fn child_task_properties_are_visible_and_a_nested_task_appears_twice() {
+    let fixture = subtree_fixture();
+    let config = config();
+    let cockpit = build(
+        &fixture.doc,
+        &config,
+        TasksOverviewGrouping::Date,
+        None,
+        WIDTH,
+    );
+    let buffer = paint(&cockpit.rows, &config, None, WIDTH as u16, WIDTH as u16);
+    let column = |y: usize| cells(&buffer, y, cockpit.task_x(), cockpit.task_width);
+
+    // As a child row the nested task keeps its status keyword and shows its
+    // own due and priority lines.
+    let child_rows = child_row_indices(&cockpit.rows, fixture.nested);
+    assert_eq!(column(child_rows[0]).trim_end(), "  * TODO Nested task");
+    assert_eq!(column(child_rows[1]).trim_end(), "    due:: 2026-10-30");
+    assert_eq!(column(child_rows[2]).trim_end(), "    priority:: low");
+    let below = child_row_indices(&cockpit.rows, fixture.nested_child);
+    assert_eq!(
+        column(below[0]).trim_end(),
+        "    * Below nested",
+        "its own descendants follow"
+    );
+    assert_eq!(
+        cells(&buffer, child_rows[0], cockpit.status_x(), 5).trim(),
+        ""
+    );
+
+    // As a task of its own it has a row with cells and hidden valid lines.
+    let own_rows = task_row_indices(&cockpit.rows, fixture.nested);
+    assert_eq!(own_rows.len(), 1);
+    assert_eq!(column(own_rows[0]).trim_end(), "* Nested task");
+    assert_eq!(cells(&buffer, own_rows[0], cockpit.status_x(), 4), "TODO");
+    assert_eq!(cells(&buffer, own_rows[0], cockpit.priority_x(), 1), "↓");
+    assert_eq!(
+        cells(&buffer, own_rows[0], cockpit.due_x(), DUE_WIDTH),
+        "2026-10-30"
+    );
+}
+
+#[test]
+fn collapsed_task_shows_no_children_and_a_collapsed_descendant_no_descendants() {
+    let mut fixture = subtree_fixture();
+    // Collapse the nested task below the parent as well.
+    fixture
+        .doc
+        .get_block_mut(&fixture.nested)
+        .unwrap()
+        .collapsed = true;
+    let config = config();
+    let cockpit = build(
+        &fixture.doc,
+        &config,
+        TasksOverviewGrouping::Date,
+        None,
+        WIDTH,
+    );
+    let buffer = paint(&cockpit.rows, &config, None, WIDTH as u16, WIDTH as u16);
+    let column = |y: usize| cells(&buffer, y, cockpit.task_x(), cockpit.task_width);
+
+    let folded = task_row_indices(&cockpit.rows, fixture.folded);
+    assert_eq!(column(folded[0]).trim_end(), ">> Folded task");
+    assert!(row_indices(&cockpit.rows, fixture.folded_child).is_empty());
+
+    // The collapsed descendant shows the collapsed bullet, but not its child.
+    let child_rows = child_row_indices(&cockpit.rows, fixture.nested);
+    assert_eq!(column(child_rows[0]).trim_end(), "  >> TODO Nested task");
+    assert!(row_indices(&cockpit.rows, fixture.nested_child).is_empty());
+    // The nested task's own row also shows the collapsed bullet.
+    let own = task_row_indices(&cockpit.rows, fixture.nested);
+    assert_eq!(column(own[0]).trim_end(), ">> Nested task");
+}
+
+#[test]
+fn child_image_embeds_are_text_placeholders() {
+    let fixture = subtree_fixture();
+    let config = config();
+    let cockpit = build(
+        &fixture.doc,
+        &config,
+        TasksOverviewGrouping::Date,
+        None,
+        WIDTH,
+    );
+    let buffer = paint(&cockpit.rows, &config, None, WIDTH as u16, WIDTH as u16);
+    let rows = row_indices(&cockpit.rows, fixture.image);
+    assert_eq!(rows.len(), 1, "no blank image rows: {rows:?}");
+    let line = cells(&buffer, rows[0], cockpit.task_x(), cockpit.task_width);
+    assert!(
+        line.contains("Diagram") && line.contains("after image"),
+        "{line:?}"
+    );
+    for row in &cockpit.rows {
+        if let PageVisualRow::Content(content) = row {
+            assert_ne!(content.kind, VisualRowKind::ImagePlaceholder);
+            assert!(content.inline_images.is_empty());
+        }
+    }
+}
+
+#[test]
+fn cursor_and_highlight_use_the_task_row_of_a_nested_task_only() {
+    let fixture = subtree_fixture();
+    let config = config();
+    let cockpit = build(
+        &fixture.doc,
+        &config,
+        TasksOverviewGrouping::Date,
+        Some(fixture.nested),
+        WIDTH,
+    );
+    // The nested task's child row (in the parent's subtree) comes first.
+    let child_rows = child_row_indices(&cockpit.rows, fixture.nested);
+    let own_rows = task_row_indices(&cockpit.rows, fixture.nested);
+    assert!(child_rows[0] < own_rows[0]);
+    assert_eq!(cockpit.cursor, Some((own_rows[0], 0)));
+
+    let buffer = paint(
+        &cockpit.rows,
+        &config,
+        Some(fixture.nested),
+        WIDTH as u16,
+        WIDTH as u16,
+    );
+    for &y in &child_rows {
+        assert_ne!(
+            buffer[(cockpit.task_x() as u16, y as u16)].bg,
+            config.selection_bg,
+            "child row {y} must not be highlighted"
+        );
+    }
+    for &y in &own_rows {
+        assert_eq!(
+            buffer[(cockpit.task_x() as u16, y as u16)].bg,
+            config.selection_bg
+        );
+    }
+    // Selecting the parent never highlights its subtree rows.
+    let buffer = paint(
+        &cockpit.rows,
+        &config,
+        Some(fixture.parent),
+        WIDTH as u16,
+        WIDTH as u16,
+    );
+    for y in child_row_indices(&cockpit.rows, fixture.child) {
+        assert_ne!(
+            buffer[(cockpit.task_x() as u16, y as u16)].bg,
+            config.selection_bg
+        );
+    }
+}
+
+#[test]
+fn compact_layout_shows_the_subtree_below_the_detail_line_one_level_deeper() {
+    let fixture = subtree_fixture();
+    let config = config();
+    let cockpit = build(&fixture.doc, &config, TasksOverviewGrouping::Date, None, 30);
+    assert_eq!(cockpit.layout, CockpitLayout::Compact);
+    let buffer = paint(&cockpit.rows, &config, None, 30, 30);
+
+    let parent_rows = task_row_indices(&cockpit.rows, fixture.parent);
+    assert_eq!(parent_rows.len(), 1);
+    let detail = parent_rows[0] + 1;
+    assert!(matches!(
+        cockpit.rows[detail],
+        PageVisualRow::StyledBacklinksHeader { .. }
+    ));
+    let child = child_row_indices(&cockpit.rows, fixture.child);
+    assert!(child[0] > detail);
+    let line = |y: usize| get_buffer_line(&buffer, y as u16);
+    // The task text sits at the presentation indentation; the subtree one
+    // level deeper, with its own bullets.
+    assert_eq!(line(parent_rows[0]).trim_end(), "  * TODO Parent task");
+    assert_eq!(line(child[0]).trim_end(), "    * Child note");
+    assert_eq!(line(child[1]).trim_end(), "      owner:: ann");
+    let grandchild = child_row_indices(&cockpit.rows, fixture.grandchild);
+    assert_eq!(line(grandchild[0]).trim_end(), "      * Grandchild");
+
+    // A nested task keeps its own plain task row with a bullet even when its
+    // child row comes directly before it.
+    let own = task_row_indices(&cockpit.rows, fixture.nested);
+    assert_eq!(own.len(), 1);
+    assert!(line(own[0]).trim_end().starts_with("  * TODO Nested task"));
+
+    // A collapsed task shows no children.
+    let folded = task_row_indices(&cockpit.rows, fixture.folded);
+    assert!(
+        line(folded[0])
+            .trim_end()
+            .starts_with("  >> TODO Folded task")
+    );
+    assert!(row_indices(&cockpit.rows, fixture.folded_child).is_empty());
 }

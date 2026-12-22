@@ -107,6 +107,11 @@ pub(super) fn set_visible_page_duration_targets(
         .take(height)
         .filter_map(|row| {
             let (block_id, source_duration_row, task_table, compact_detail) = match row {
+                crate::ui::renderer::PageVisualRow::Content(content)
+                    if content.is_cockpit_child_row() =>
+                {
+                    return None;
+                }
                 crate::ui::renderer::PageVisualRow::Content(content) => (
                     content.block_id,
                     content.kind == crate::ui::renderer::VisualRowKind::DerivedDuration,
@@ -726,7 +731,11 @@ pub(crate) fn render_viewport_content(
                 for (row_index, row) in page_rows.iter_mut().enumerate() {
                     if let crate::ui::renderer::PageVisualRow::Content(visual_row) = row {
                         visual_row.selected = false;
-                        block_rows.entry(visual_row.block_id).or_insert(row_index);
+                        // Only task rows map a block to its row; a child row can
+                        // carry the same block id before the task's own row.
+                        if !visual_row.is_cockpit_child_row() {
+                            block_rows.entry(visual_row.block_id).or_insert(row_index);
+                        }
                     }
                 }
                 let block_rows = Rc::new(block_rows);
@@ -778,9 +787,11 @@ pub(crate) fn render_viewport_content(
                                         row
                                     {
                                         visual_row.selected = false;
-                                        variant_block_rows
-                                            .entry(visual_row.block_id)
-                                            .or_insert(row_index);
+                                        if !visual_row.is_cockpit_child_row() {
+                                            variant_block_rows
+                                                .entry(visual_row.block_id)
+                                                .or_insert(row_index);
+                                        }
                                     }
                                 }
                                 let variant_key =
@@ -811,7 +822,7 @@ pub(crate) fn render_viewport_content(
                     matches!(
                         row,
                         crate::ui::renderer::PageVisualRow::Content(content)
-                            if content.task_table.is_some()
+                            if content.task_table.as_deref().is_some_and(|columns| !columns.is_child())
                     )
                 })
             {
@@ -840,7 +851,9 @@ pub(crate) fn render_viewport_content(
                         renderer.build_tasks_overview_visual_rows(page_title, &projection);
                     let mut rebuilt_block_rows = std::collections::HashMap::new();
                     for (row_index, row) in rows.iter().enumerate() {
-                        if let crate::ui::renderer::PageVisualRow::Content(content) = row {
+                        if let crate::ui::renderer::PageVisualRow::Content(content) = row
+                            && !content.is_cockpit_child_row()
+                        {
                             rebuilt_block_rows
                                 .entry(content.block_id)
                                 .or_insert(row_index);
@@ -935,6 +948,10 @@ pub(crate) fn render_viewport_content(
                     let crate::ui::renderer::PageVisualRow::Content(content) = row else {
                         return None;
                     };
+                    // A nested task's child row must not take its Time value.
+                    if content.is_cockpit_child_row() {
+                        return None;
+                    }
                     if !duration_target_owners.insert(content.block_id) {
                         return None;
                     }

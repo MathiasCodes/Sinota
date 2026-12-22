@@ -192,7 +192,7 @@ pub(super) fn calculate_cursor_x_position(
 
     let indent_width = row.depth * config.indent_width;
     if let Some(columns) = row.task_table.as_deref() {
-        return Some(indent_width + columns.leading_width() + cursor_col);
+        return Some(indent_width + columns.leading_width() + columns.prefix_width() + cursor_col);
     }
     let bullet_prefix = if row.collapsed {
         config.collapsed_bullet.as_str()

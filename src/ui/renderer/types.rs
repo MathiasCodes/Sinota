@@ -100,9 +100,27 @@ pub struct TaskTableColumns {
     /// Width of the Task column in terminal cells.
     pub task_width: usize,
     pub trailing: Vec<TaskTableCell>,
+    /// Text painted at the start of the Task column before the row text: the
+    /// presentation indentation and bullet of the first row of a block, or
+    /// blanks of the same width on its continuation rows.
+    pub prefix: String,
+    /// `Some(task)` when the row belongs to the child subtree of `task`
+    /// (`spec/180-task-cockpit.md` §3.5) instead of being a task row itself.
+    /// Child rows carry blank cells and are never selectable.
+    pub child_of: Option<BlockId>,
 }
 
 impl TaskTableColumns {
+    /// Terminal cells taken by [`Self::prefix`].
+    pub fn prefix_width(&self) -> usize {
+        unicode_width::UnicodeWidthStr::width(self.prefix.as_str())
+    }
+
+    /// Whether the row belongs to a task's child subtree.
+    pub fn is_child(&self) -> bool {
+        self.child_of.is_some()
+    }
+
     /// Cells from the end of the indentation to the start of the Task column.
     pub fn leading_width(&self) -> usize {
         self.leading.iter().map(|cell| cell.width + 1).sum()
@@ -111,6 +129,26 @@ impl TaskTableColumns {
     /// Cells from the end of the Task column to the end of the row.
     pub fn trailing_width(&self) -> usize {
         self.trailing.iter().map(|cell| 1 + cell.width).sum()
+    }
+}
+
+impl VisualRow {
+    /// Whether the row is part of a cockpit task's child subtree. Such rows
+    /// carry the child block's identity but are never selectable and never
+    /// own cockpit cells.
+    pub fn is_cockpit_child_row(&self) -> bool {
+        self.task_table
+            .as_deref()
+            .is_some_and(|columns| columns.is_child())
+    }
+
+    /// The task a click on this cockpit row selects: the owner of a child
+    /// row, otherwise the row's own block.
+    pub fn cockpit_click_target(&self) -> BlockId {
+        self.task_table
+            .as_deref()
+            .and_then(|columns| columns.child_of)
+            .unwrap_or(self.block_id)
     }
 }
 

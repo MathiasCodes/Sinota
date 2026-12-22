@@ -207,7 +207,7 @@ fn refresh_running_cockpit_duration(
                 matches!(
                     row,
                     crate::ui::renderer::PageVisualRow::Content(content)
-                        if content.task_table.is_some()
+                        if content.task_table.as_deref().is_some_and(|columns| !columns.is_child())
                 )
             })
         };
@@ -2275,6 +2275,8 @@ mod tests {
         });
         let mut config = AppConfig::default();
         config.reload.enabled = false;
+        // An ASCII bullet keeps byte and cell offsets of painted rows equal.
+        config.visual.standard_bullet = "* ".to_string();
         let mut state =
             AppRuntimeState::new(&config, config.visual.clone(), Path::new("/tmp"), &executor);
         state.workspace_ready = true;
@@ -2702,13 +2704,15 @@ mod tests {
         });
         let mut config = AppConfig::default();
         config.reload.enabled = false;
+        // An ASCII bullet keeps byte and cell offsets of painted rows equal.
+        config.visual.standard_bullet = "* ".to_string();
         config.visual.time_tracking.running_color = ratatui::style::Color::Magenta;
         let mut state =
             AppRuntimeState::new(&config, config.visual.clone(), Path::new("/tmp"), &executor);
         state.workspace_ready = true;
         state.render_clock_override = Some(running_duration_before());
         let mut terminal =
-            ratatui::Terminal::new(ratatui::backend::TestBackend::new(47, 20)).unwrap();
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(49, 20)).unwrap();
         let draw_config = config.clone();
         let draw_with_height = |terminal: &mut ratatui::Terminal<ratatui::backend::TestBackend>,
                                 executor: &mut CommandExecutor,
@@ -2718,11 +2722,11 @@ mod tests {
                 .draw(|frame| {
                     let _ = crate::app::runtime::render_cycle::test_render_viewport_content(
                         frame,
-                        ratatui::layout::Rect::new(0, 0, 47, height),
+                        ratatui::layout::Rect::new(0, 0, 49, height),
                         crate::app::runtime::render_cycle::TestViewportRenderContext {
                             config: &draw_config,
                             workspace_dir: Path::new("/tmp"),
-                            current_wrap_width: 47,
+                            current_wrap_width: 49,
                             allow_prepared_rows_reuse: false,
                             source_reveal_block: None,
                             inline_image_machine: &InlineImageRenderMachine::Disabled,
@@ -2749,7 +2753,7 @@ mod tests {
         let painted_text_has_fg = |terminal: &ratatui::Terminal<ratatui::backend::TestBackend>,
                                    fragment: &str,
                                    color: ratatui::style::Color| {
-            terminal.backend().buffer().content().chunks(47).any(|row| {
+            terminal.backend().buffer().content().chunks(49).any(|row| {
                 let text = row.iter().map(|cell| cell.symbol()).collect::<String>();
                 text.find(fragment).is_some_and(|start| {
                     let cell_start = text[..start].chars().count();
@@ -2786,7 +2790,7 @@ mod tests {
             .backend()
             .buffer()
             .content()
-            .chunks(47)
+            .chunks(49)
             .collect::<Vec<_>>();
         let row_text = |row: &[ratatui::buffer::Cell]| {
             row.iter().map(|cell| cell.symbol()).collect::<String>()
@@ -2804,13 +2808,16 @@ mod tests {
             .iter()
             .find(|row| row_text(row).contains("boundary-filling"))
             .expect("painted task continuation");
+        // The task text starts after the bullet of the Task column.
+        let bullet_width =
+            unicode_width::UnicodeWidthStr::width(config.visual.standard_bullet.as_str());
         assert_eq!(
             row_text(first_task_row).find("Compare"),
-            Some(header_task_x)
+            Some(header_task_x + bullet_width)
         );
         assert_eq!(
             row_text(continuation_row).find("boundary-filling"),
-            Some(header_task_x)
+            Some(header_task_x + bullet_width)
         );
         assert!(
             state.running_duration_targets.len() >= 2,
@@ -3297,6 +3304,8 @@ mod tests {
 
         let mut config = AppConfig::default();
         config.reload.enabled = false;
+        // An ASCII bullet keeps byte and cell offsets of painted rows equal.
+        config.visual.standard_bullet = "* ".to_string();
         let mut state =
             AppRuntimeState::new(&config, config.visual.clone(), Path::new("/tmp"), &executor);
         state.workspace_ready = true;
@@ -3382,7 +3391,8 @@ mod tests {
                 .checked_sub(state.viewport.scroll_offset())
                 .expect("first task row is in viewport");
             let first_text = &painted[first_screen_row];
-            assert_eq!(first_text.find("This is a deliberately"), Some(task_x));
+            // The text follows the two-cell bullet of the Task column.
+            assert_eq!(first_text.find("This is a deliberately"), Some(task_x + 2));
             assert_eq!(
                 first_text.find(expected_time),
                 Some(time_x),

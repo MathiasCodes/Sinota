@@ -42,6 +42,7 @@ use std::path::{Path, PathBuf};
 
 mod block_rendering;
 mod block_rows;
+mod cockpit_children;
 mod cockpit_compact;
 pub(crate) use cockpit_compact::wrap_detail_with_spans;
 mod cockpit_table;

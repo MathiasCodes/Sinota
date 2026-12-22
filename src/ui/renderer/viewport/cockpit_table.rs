@@ -186,7 +186,10 @@ impl<'a> ViewportRenderer<'a> {
         >,
     ) -> Option<Vec<PageVisualRow>> {
         let columns = rows.iter().find_map(|row| match row {
-            PageVisualRow::Content(content) => content.task_table.as_deref(),
+            PageVisualRow::Content(content) => content
+                .task_table
+                .as_deref()
+                .filter(|columns| !columns.is_child()),
             _ => None,
         })?;
         let layout = CockpitTableLayout {
@@ -220,8 +223,8 @@ impl<'a> ViewportRenderer<'a> {
         };
         for row in rows {
             if let PageVisualRow::Content(content) = row
-                && content.task_table.is_some()
-                && terminal_safe_display_width(&content.text) > task_width
+                && let Some(columns) = content.task_table.as_deref()
+                && terminal_safe_display_width(&content.text) + columns.prefix_width() > task_width
             {
                 return None;
             }
@@ -238,6 +241,7 @@ impl<'a> ViewportRenderer<'a> {
                     let mut content = content.clone();
                     if let Some(columns) = content.task_table.as_deref() {
                         let mut columns = columns.clone();
+                        let is_child = columns.is_child();
                         columns.task_width = task_width;
                         if source_width.is_none() && columns.trailing.len() > 2 {
                             columns.trailing.pop();
@@ -245,6 +249,7 @@ impl<'a> ViewportRenderer<'a> {
                         if let Some(time) = columns.trailing.get_mut(1) {
                             time.width = required_time_width;
                             if content.line_index == 0
+                                && !is_child
                                 && let Some(value) = duration_overrides.get(&content.block_id)
                             {
                                 time.text = value.display.clone();
@@ -280,18 +285,27 @@ impl<'a> ViewportRenderer<'a> {
     ) -> Vec<VisualRow> {
         let cells =
             self.cockpit_task_cells(layout, status, metadata, source_page_key, source_block_id);
+        let prefix = self.cockpit_column_prefix(source_block_id, 0);
         let wrap_width = self.wrap_width;
-        self.wrap_width = layout.task_width;
+        self.wrap_width = layout.task_width.saturating_sub(prefix.width).max(1);
         let mut rows =
             self.render_cockpit_task_block(source_block_id, RenderTextVariant::TaskCockpit);
         self.wrap_width = wrap_width;
         for (index, row) in rows.iter_mut().enumerate() {
-            row.task_table = Some(Box::new(if index == 0 {
+            let mut columns = if index == 0 {
                 cells.first.clone()
             } else {
                 cells.continuation.clone()
-            }));
+            };
+            columns.prefix = if index == 0 {
+                prefix.first.clone()
+            } else {
+                prefix.continuation.clone()
+            };
+            row.task_table = Some(Box::new(columns));
         }
+        // The child subtree follows the task text with blank cells.
+        rows.extend(self.cockpit_child_rows(source_block_id, &cells.continuation));
         rows
     }
 
@@ -364,6 +378,8 @@ impl<'a> ViewportRenderer<'a> {
                 )
             }))
             .collect(),
+            prefix: String::new(),
+            child_of: None,
         };
         let continuation = TaskTableColumns {
             leading: first
@@ -377,6 +393,8 @@ impl<'a> ViewportRenderer<'a> {
                 .iter()
                 .map(|cell| TaskTableCell::blank(cell.width))
                 .collect(),
+            prefix: String::new(),
+            child_of: None,
         };
         CockpitTaskCells {
             first,

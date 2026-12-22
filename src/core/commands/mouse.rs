@@ -6,6 +6,7 @@
 use crate::core::commands::{CommandExecutor, CommandResult, InvalidationSet};
 use crate::core::cursor::Cursor;
 use crate::core::document::BlockId;
+use crate::core::view_mode::ViewMode;
 
 use super::types::EditorMode;
 
@@ -34,7 +35,11 @@ impl CommandExecutor {
         // Source-backed rows can resolve to a child below a collapsed ancestor.
         // Reveal it before installing the click target so the shared document
         // state and both panes remain coherent.
-        if self.expand_collapsed_ancestors_for_block(block_id) {
+        // The task cockpit shows tasks and their subtrees below collapsed
+        // ancestors as they are; selecting one never expands anything.
+        if !matches!(self.view_mode, ViewMode::TasksOverview { .. })
+            && self.expand_collapsed_ancestors_for_block(block_id)
+        {
             invalidations.add_viewport();
         }
 

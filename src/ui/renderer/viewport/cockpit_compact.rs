@@ -12,7 +12,7 @@ use crate::core::cache::RenderTextVariant;
 use crate::core::document::{BlockId, PageKey};
 use crate::core::format::{ParsedTaskMetadata, TaskPriority, TimeTrackingState};
 use crate::ui::renderer::helpers::{calculate_indent_and_bullet, terminal_safe_display_width};
-use crate::ui::renderer::types::{PageVisualRow, VisualRow, VisualSpan};
+use crate::ui::renderer::types::{PageVisualRow, TaskTableColumns, VisualRow, VisualSpan};
 use ratatui::style::{Color, Style};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -20,14 +20,15 @@ use super::ViewportRenderer;
 use super::cockpit_table::COCKPIT_TASK_DEPTH;
 
 impl<'a> ViewportRenderer<'a> {
-    /// Visual rows of one compact cockpit task: the task text rows, then the
-    /// non-selectable detail and warning rows.
+    /// Visual rows of one compact cockpit task: the task text rows, the
+    /// non-selectable detail and warning rows, and the child subtree rows
+    /// that follow them.
     pub(super) fn cockpit_compact_task_rows(
         &mut self,
         source_block_id: &BlockId,
         metadata: &ParsedTaskMetadata,
         source_page_key: &PageKey,
-    ) -> (Vec<VisualRow>, Vec<PageVisualRow>) {
+    ) -> (Vec<VisualRow>, Vec<PageVisualRow>, Vec<VisualRow>) {
         let task_prefix_width = self.cockpit_compact_prefix_width(source_block_id);
         let wrap_width = self.wrap_width;
         self.wrap_width = wrap_width.saturating_sub(task_prefix_width).max(1);
@@ -91,7 +92,20 @@ impl<'a> ViewportRenderer<'a> {
                 Style::default().fg(Color::Yellow),
             );
         }
-        (task_rows, detail_rows)
+        // The subtree sits one level deeper than the task text and uses the
+        // table painter with empty cells, confined to the width inside the
+        // presentation indentation.
+        let blank = TaskTableColumns {
+            leading: Vec::new(),
+            task_width: wrap_width
+                .saturating_sub(COCKPIT_TASK_DEPTH * self.config.indent_width)
+                .max(1),
+            trailing: Vec::new(),
+            prefix: String::new(),
+            child_of: None,
+        };
+        let child_rows = self.cockpit_child_rows(source_block_id, &blank);
+        (task_rows, detail_rows, child_rows)
     }
 
     /// Width of the painted prefix of a compact task row: the presentation

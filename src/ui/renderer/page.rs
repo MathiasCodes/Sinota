@@ -234,8 +234,11 @@ impl<'a> Widget for PageViewportWidget<'a> {
                     buf.set_string(area.x, y, &display_line, *style);
                 }
                 PageVisualRow::Content(visual_row) => {
-                    let selected =
-                        visual_row.selected || self.selected_block == Some(visual_row.block_id);
+                    // Cockpit child rows are never highlighted, even when a nested
+                    // task's own block is the selected one.
+                    let selected = visual_row.selected
+                        || (self.selected_block == Some(visual_row.block_id)
+                            && !visual_row.is_cockpit_child_row());
                     let mut row_base_style =
                         calculate_row_base_style(selected, visual_row.code_block_role, self.config);
                     if !selected {
@@ -313,16 +316,30 @@ impl<'a> Widget for PageViewportWidget<'a> {
                             // A cockpit row keeps its cells; the error stays in
                             // the Task column.
                             let (x, max_width) = match visual_row.task_table.as_deref() {
-                                Some(columns) => paint_task_table_leading(
-                                    buf,
-                                    area.x,
-                                    width,
-                                    y,
-                                    visual_row.depth,
-                                    columns,
-                                    row_base_style,
-                                    self.config,
-                                ),
+                                Some(columns) => {
+                                    let (task_x, task_width) = paint_task_table_leading(
+                                        buf,
+                                        area.x,
+                                        width,
+                                        y,
+                                        visual_row.depth,
+                                        columns,
+                                        row_base_style,
+                                        self.config,
+                                    );
+                                    let prefix_x = write_segment(
+                                        buf,
+                                        task_x,
+                                        y,
+                                        task_width,
+                                        &columns.prefix,
+                                        row_base_style,
+                                    );
+                                    (
+                                        prefix_x,
+                                        task_width.saturating_sub(usize::from(prefix_x - task_x)),
+                                    )
+                                }
                                 None => (area.x, width),
                             };
                             write_segment(buf, x, y, max_width, &visual_row.text, msg_style);
@@ -439,7 +456,12 @@ impl<'a> Widget for PageViewportWidget<'a> {
                         }
                         VisualRowKind::Content | VisualRowKind::MermaidDiagram => 'content: {
                             let is_first_row_of_block = last_block != Some(visual_row.block_id);
-                            last_block = Some(visual_row.block_id);
+                            // Cockpit table rows carry their own prefix; they must not
+                            // hide the bullet of a plain row of the same block that
+                            // follows (a nested task below its ancestor's subtree).
+                            if visual_row.task_table.is_none() {
+                                last_block = Some(visual_row.block_id);
+                            }
                             let outer_row_style = if should_confine_code_block_background(
                                 visual_row.code_block_role,
                                 self.config,
@@ -472,10 +494,21 @@ impl<'a> Widget for PageViewportWidget<'a> {
                                     outer_row_style,
                                     self.config,
                                 );
+                                // Bullet and subtree indentation of the Task column.
+                                let prefix_x = write_segment(
+                                    buf,
+                                    task_x,
+                                    y,
+                                    task_width,
+                                    &columns.prefix,
+                                    outer_row_style,
+                                );
+                                let task_width = task_width
+                                    .saturating_sub(usize::from(prefix_x.saturating_sub(task_x)));
                                 let padding =
                                     apply_quote_prefix_padding(&mut String::new(), visual_row)
                                         .min(task_width);
-                                (task_x + padding as u16, task_width - padding)
+                                (prefix_x + padding as u16, task_width - padding)
                             } else {
                                 let bullet_prefix = if visual_row.collapsed {
                                     self.config.collapsed_bullet.as_str()
@@ -703,6 +736,7 @@ impl<'a> Widget for PageViewportWidget<'a> {
                     if let Some(columns) = visual_row.task_table.as_deref() {
                         let mut columns = columns.clone();
                         if visual_row.line_index == 0
+                            && !columns.is_child()
                             && let Some(value) = self.duration_overrides.get(&visual_row.block_id)
                             && let Some(time) = columns.trailing.get_mut(1)
                         {

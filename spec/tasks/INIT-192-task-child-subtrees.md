@@ -27,7 +27,7 @@ and expand the selected task like everywhere else.
 
 | Task | Risk | Status | Commit |
 |---|---|---|---|
-| 192A Show child subtrees in cockpit rows | normal | open | — |
+| 192A Show child subtrees in cockpit rows | normal | done | see Git log |
 | 192B Collapse and expand tasks in the cockpit | risky | open | — |
 
 Status values: `open`, `in progress`, `review`, `done`.

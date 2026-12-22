@@ -323,6 +323,35 @@ fn dispatch_primary_click(
         return false;
     }
     let scroll_offset = runtime_state.viewport.scroll_offset();
+    if matches!(executor.view_mode, ViewMode::TasksOverview { .. }) {
+        // A click on a cockpit task row, or on a row of its child subtree,
+        // selects that task (spec 180 §3.5); child rows are never selected.
+        let target = crate::ui::renderer::screen_to_page_visual_row_index(
+            screen_row,
+            runtime_state.last_viewport_area,
+            scroll_offset,
+            &runtime_state.last_page_rows,
+        )
+        .and_then(|index| match &runtime_state.last_page_rows[index] {
+            crate::ui::renderer::PageVisualRow::Content(row)
+                if row.kind == crate::ui::renderer::VisualRowKind::Content =>
+            {
+                Some(row.cockpit_click_target())
+            }
+            _ => None,
+        });
+        if let Some(block_id) = target {
+            execute_mouse_command(
+                executor,
+                runtime_state,
+                Command::ClickToPosition {
+                    block_id,
+                    char_offset: 0,
+                },
+            );
+        }
+        return false;
+    }
     let (doc_position, stream_context, page_context) = match &executor.view_mode {
         ViewMode::SinglePage(_) => {
             let index = crate::ui::renderer::screen_to_page_visual_row_index(
@@ -2320,5 +2349,102 @@ mod tests {
             executor.pane_state.reference().unwrap().state.scroll_top,
             32
         );
+    }
+
+    /// Spec 180 §3.5, TC-28: a click on a cockpit child row selects the task
+    /// whose subtree contains it, never the child, and expands nothing.
+    #[test]
+    fn cockpit_click_on_a_child_row_selects_its_task_without_expanding() {
+        let mut document = crate::core::document::Document::new();
+        let page = PageKey::from_name("tasks");
+        document.get_or_create_page("tasks".to_string());
+        let first = document.create_block_with_text("TODO first task");
+        let second = document.create_block_with_text("TODO second task");
+        let folded = document.create_block_with_text("folded child");
+        let hidden = document.create_block_with_text("hidden grandchild");
+        document.add_root_block_to_page(&page, first);
+        document.add_root_block_to_page(&page, second);
+        document.set_parent(&folded, Some(second));
+        document.set_parent(&hidden, Some(folded));
+        document.get_block_mut(&folded).unwrap().collapsed = true;
+        let mut executor = CommandExecutor::with_document_and_cursor(
+            document,
+            crate::core::cursor::Cursor::new(first, 0),
+            Rc::new(RefCell::new(LinkIndex::new())),
+            1000,
+        );
+        assert!(executor.execute(Command::OpenTasksOverview).success);
+        assert_eq!(executor.selected_block(), Some(first));
+
+        let config = AppConfig::default();
+        let mut runtime_state = AppRuntimeState::new_with_workspace_watch(
+            &config,
+            config.visual.clone(),
+            Path::new("/tmp"),
+            &executor,
+            false,
+        );
+        runtime_state.workspace_ready = true;
+        let link_index = Rc::new(RefCell::new(LinkIndex::new()));
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 20)).unwrap();
+        terminal
+            .draw(|frame| {
+                let _ = crate::app::runtime::render_cycle::test_render_viewport_content(
+                    frame,
+                    Rect::new(0, 0, 100, 20),
+                    crate::app::runtime::render_cycle::TestViewportRenderContext {
+                        config: &config,
+                        workspace_dir: Path::new("/tmp"),
+                        current_wrap_width: 100,
+                        allow_prepared_rows_reuse: false,
+                        source_reveal_block: None,
+                        inline_image_machine:
+                            &crate::ui::inline_images::InlineImageRenderMachine::Disabled,
+                        link_index: &link_index,
+                        executor: &mut executor,
+                        runtime_state: &mut runtime_state,
+                    },
+                );
+            })
+            .unwrap();
+
+        let row_of = |runtime_state: &AppRuntimeState, block: crate::core::document::BlockId| {
+            runtime_state
+                .last_page_rows
+                .iter()
+                .position(|row| {
+                    matches!(row, crate::ui::renderer::PageVisualRow::Content(content)
+                        if content.block_id == block)
+                })
+                .map(|index| index as u16)
+                .expect("row of block")
+        };
+        let child_row = row_of(&runtime_state, folded);
+        assert!(runtime_state.last_page_rows.iter().any(|row| matches!(
+            row,
+            crate::ui::renderer::PageVisualRow::Content(content)
+                if content.block_id == folded && content.is_cockpit_child_row()
+        )));
+        assert!(
+            !runtime_state.last_page_rows.iter().any(|row| matches!(
+                row,
+                crate::ui::renderer::PageVisualRow::Content(content)
+                    if content.block_id == hidden
+            )),
+            "a collapsed descendant shows no descendants"
+        );
+
+        dispatch_primary_click(&mut executor, &mut runtime_state, &config, 20, child_row);
+        assert_eq!(executor.selected_block(), Some(second));
+        assert!(executor.document.get_block(&folded).unwrap().collapsed);
+        assert!(!executor.document.get_block(&second).unwrap().collapsed);
+
+        // A click on a task row selects that task; one on a header does nothing.
+        let first_row = row_of(&runtime_state, first);
+        dispatch_primary_click(&mut executor, &mut runtime_state, &config, 20, first_row);
+        assert_eq!(executor.selected_block(), Some(first));
+        dispatch_primary_click(&mut executor, &mut runtime_state, &config, 20, 0);
+        assert_eq!(executor.selected_block(), Some(first));
     }
 }

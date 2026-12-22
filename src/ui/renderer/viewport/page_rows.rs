@@ -661,7 +661,7 @@ impl<'a> ViewportRenderer<'a> {
                     status,
                     metadata,
                 } => {
-                    let (block_rows, detail_rows) = match &layout {
+                    let (block_rows, detail_rows, child_rows) = match &layout {
                         CockpitLayout::Table(table) => (
                             self.cockpit_table_task_rows(
                                 table,
@@ -671,6 +671,7 @@ impl<'a> ViewportRenderer<'a> {
                                 source_block_id,
                             ),
                             Vec::new(),
+                            Vec::new(),
                         ),
                         CockpitLayout::Compact => self.cockpit_compact_task_rows(
                             source_block_id,
@@ -678,15 +679,20 @@ impl<'a> ViewportRenderer<'a> {
                             source_page_key,
                         ),
                     };
+                    // The row order is: task rows (table layout: followed by the
+                    // child subtree), detail rows, child subtree (compact layout).
                     for mut visual_row in block_rows {
                         // Cockpit indentation is presentation-only and deliberately
                         // independent of the source block's tree depth.
                         visual_row.depth = COCKPIT_TASK_DEPTH;
                         let row_idx = rows.len();
+                        // Child rows are never selectable, even when a nested
+                        // task's own block appears in a subtree.
                         if cursor_pos.is_none()
                             && selected_block == Some(*source_block_id)
                             && visual_row.block_id == *source_block_id
                             && visual_row.line_index == 0
+                            && !visual_row.is_cockpit_child_row()
                         {
                             cursor_pos = Some((row_idx, 0));
                         }
@@ -696,6 +702,13 @@ impl<'a> ViewportRenderer<'a> {
                         rows.push(PageVisualRow::Content(visual_row));
                     }
                     rows.extend(detail_rows);
+                    for mut visual_row in child_rows {
+                        visual_row.depth = COCKPIT_TASK_DEPTH;
+                        if matches!(visual_row.kind, VisualRowKind::ErrorPlaceholder) {
+                            had_error = true;
+                        }
+                        rows.push(PageVisualRow::Content(visual_row));
+                    }
                 }
             }
         }

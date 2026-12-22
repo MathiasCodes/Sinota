@@ -711,3 +711,106 @@ fn narrow_active_source_paints_wrapped_duration_once_across_quiet_poll() {
     assert_eq!(executor.undo_stack_len(), undo);
     assert!(executor.document.pages().all(|page| !page.dirty));
 }
+
+/// Spec 180 §3.5: a running nested task appears as a child row of its ancestor
+/// before its own task row; only the task row takes the block-wide Time value.
+#[test]
+fn running_duration_override_skips_the_child_row_of_a_nested_task() {
+    let link_index = Rc::new(RefCell::new(crate::core::index::LinkIndex::new()));
+    let mut executor = crate::core::commands::CommandExecutor::new(Rc::clone(&link_index), 1000);
+    executor.set_clock_for_tests(
+        running_duration_before,
+        chrono::FixedOffset::east_opt(0).unwrap(),
+    );
+    executor.set_tasks_overview_timezone_for_tests(utc_offset);
+    let page = crate::core::document::PageKey::from_name("Nested running");
+    executor
+        .document
+        .get_or_create_page("Nested running".into());
+    let parent = executor.document.create_block_with_text("TODO ancestor");
+    let nested = executor
+        .document
+        .create_block_with_text("DOING nested\ntime:: 2026-11-11T09:59:00+00:00");
+    executor.document.add_root_block_to_page(&page, parent);
+    executor.document.set_parent(&nested, Some(parent));
+    executor.document.clear_all_dirty_flags();
+    assert!(
+        executor
+            .execute(crate::core::commands::Command::OpenTasksOverview)
+            .success
+    );
+    let mut config = crate::core::config::AppConfig::default();
+    config.reload.enabled = false;
+    config.visual.standard_bullet = "* ".to_string();
+    let mut state = crate::app::runtime::state::AppRuntimeState::new(
+        &config,
+        config.visual.clone(),
+        Path::new("/tmp"),
+        &executor,
+    );
+    state.workspace_ready = true;
+    state.render_clock_override = Some(running_duration_before());
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 12)).unwrap();
+    let draw_config = config.clone();
+    terminal
+        .draw(|frame| {
+            let _ = crate::app::runtime::render_cycle::test_render_viewport_content(
+                frame,
+                ratatui::layout::Rect::new(0, 0, 100, 12),
+                crate::app::runtime::render_cycle::TestViewportRenderContext {
+                    config: &draw_config,
+                    workspace_dir: Path::new("/tmp"),
+                    current_wrap_width: 100,
+                    allow_prepared_rows_reuse: false,
+                    source_reveal_block: None,
+                    inline_image_machine: &InlineImageRenderMachine::Disabled,
+                    link_index: &link_index,
+                    executor: &mut executor,
+                    runtime_state: &mut state,
+                },
+            );
+        })
+        .unwrap();
+
+    let rows = &state.last_page_rows;
+    let child = rows
+        .iter()
+        .position(|row| {
+            matches!(row, crate::ui::renderer::PageVisualRow::Content(content)
+                if content.block_id == nested && content.is_cockpit_child_row())
+        })
+        .expect("child row of the nested task");
+    let own = rows
+        .iter()
+        .position(|row| {
+            matches!(row, crate::ui::renderer::PageVisualRow::Content(content)
+                if content.block_id == nested && !content.is_cockpit_child_row())
+        })
+        .expect("task row of the nested task");
+    assert!(child < own, "the child row comes first");
+
+    // The Time cell value belongs to the task row alone.
+    let target = state
+        .running_duration_targets
+        .iter()
+        .find(|target| target.block_id == nested)
+        .expect("running target of the nested task");
+    assert_eq!(
+        state
+            .running_duration_targets
+            .iter()
+            .filter(|target| target.block_id == nested)
+            .count(),
+        1
+    );
+    let lines = painted_lines(&terminal);
+    let value_lines: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| line.contains(&target.display))
+        .map(|(index, _)| index)
+        .collect();
+    let own_line = own.saturating_sub(state.viewport.scroll_offset());
+    assert_eq!(value_lines, vec![own_line], "{lines:?}");
+    assert!(lines[child].contains("DOING nested"), "{lines:?}");
+}

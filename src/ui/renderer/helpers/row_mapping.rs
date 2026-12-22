@@ -122,15 +122,16 @@ pub(super) fn visual_column_to_char_offset(
 
 /// Text offset under `visual_col` in `row`, skipping the painted prefix.
 ///
-/// Task cockpit table rows have no bullet; their text starts in the Task
-/// column after the indentation and the leading cells
-/// (`spec/180-task-cockpit.md` §3.4).
+/// Task cockpit table rows have their own prefix (bullet and subtree
+/// indentation); their text starts in the Task column after the indentation,
+/// the leading cells and that prefix (`spec/180-task-cockpit.md` §3.4).
 fn row_char_offset(visual_col: u16, row: &VisualRow, config: &VisualConfig) -> usize {
     if let Some(columns) = row.task_table.as_deref() {
-        let task_x = row.depth * config.indent_width + columns.leading_width();
+        let text_x =
+            row.depth * config.indent_width + columns.leading_width() + columns.prefix_width();
         return (visual_col as usize)
-            .saturating_sub(task_x)
-            .min(columns.task_width);
+            .saturating_sub(text_x)
+            .min(columns.task_width.saturating_sub(columns.prefix_width()));
     }
     visual_column_to_char_offset(
         visual_col,

@@ -2462,3 +2462,86 @@ fn tasks_overview_reprojects_template_ancestry_after_indent_undo_and_redo() {
     assert!(!rows.iter().any(|row| row.source_block_id() == Some(task)));
     assert!(executor.document.get_block(&task).is_some());
 }
+
+/// Two tasks on one page; the first has a long subtree of ordinary blocks and
+/// a nested task (spec 180 §3.5, TC-28).
+fn executor_with_subtree_tasks() -> (CommandExecutor, BlockId, BlockId, BlockId, Vec<BlockId>) {
+    let mut document = Document::new();
+    let page = PageKey::from_name("subtree");
+    document.get_or_create_page("subtree".to_string());
+    let outer = document.create_block_with_text("TODO outer");
+    let nested = document.create_block_with_text("TODO nested");
+    let last = document.create_block_with_text("TODO last");
+    document.add_root_block_to_page(&page, outer);
+    document.add_root_block_to_page(&page, last);
+    let mut children = Vec::new();
+    for index in 0..12 {
+        let child = document.create_block_with_text(&format!("child {index}"));
+        document.set_parent(&child, Some(outer));
+        children.push(child);
+    }
+    document.set_parent(&nested, Some(outer));
+    let executor = CommandExecutor::with_document_and_cursor(
+        document,
+        Cursor::new(outer, 0),
+        Rc::new(RefCell::new(LinkIndex::new())),
+        1000,
+    );
+    (executor, outer, nested, last, children)
+}
+
+#[test]
+fn tasks_overview_navigation_skips_subtree_rows_and_keeps_boundaries() {
+    let (mut executor, outer, nested, last, children) = executor_with_subtree_tasks();
+    assert!(executor.execute(Command::OpenTasksOverview).success);
+    assert_eq!(executor.selected_block(), Some(outer));
+
+    for expected in [nested, last, last, last] {
+        assert!(executor.execute(Command::SelectNextBlock).success);
+        assert_eq!(executor.selected_block(), Some(expected));
+        assert!(!children.contains(&executor.selected_block().unwrap()));
+    }
+    for expected in [nested, outer, outer, outer] {
+        assert!(executor.execute(Command::SelectPrevBlock).success);
+        assert_eq!(executor.selected_block(), Some(expected));
+    }
+}
+
+#[test]
+fn tasks_overview_page_jump_selects_only_task_rows() {
+    let (mut executor, outer, nested, last, children) = executor_with_subtree_tasks();
+    assert!(executor.execute(Command::OpenTasksOverview).success);
+    // A viewport much taller than the task list, filled mostly by the subtree.
+    executor.set_selection_jump_viewport_rows(14);
+    assert!(executor.execute(Command::SelectPageDown).success);
+    assert_eq!(executor.selected_block(), Some(last));
+    assert!(executor.execute(Command::SelectPageUp).success);
+    assert_eq!(executor.selected_block(), Some(outer));
+    executor.set_selection_jump_viewport_rows(1);
+    assert!(executor.execute(Command::SelectPageDown).success);
+    assert_eq!(executor.selected_block(), Some(nested));
+    assert!(!children.contains(&nested));
+}
+
+#[test]
+fn clicking_a_task_in_the_overview_selects_it_without_expanding_ancestors() {
+    let (mut executor, outer, nested, last, children) = executor_with_subtree_tasks();
+    assert!(executor.execute(Command::OpenTasksOverview).success);
+    executor.document.get_block_mut(&outer).unwrap().collapsed = true;
+    // The nested task sits below a collapsed ancestor; selecting it from the
+    // cockpit must not reveal it in the source.
+    let result = executor.execute(Command::ClickToPosition {
+        block_id: nested,
+        char_offset: 0,
+    });
+    assert!(result.success);
+    assert_eq!(executor.selected_block(), Some(nested));
+    assert!(executor.document.get_block(&outer).unwrap().collapsed);
+    let result = executor.execute(Command::ClickToPosition {
+        block_id: last,
+        char_offset: 0,
+    });
+    assert!(result.success);
+    assert_eq!(executor.selected_block(), Some(last));
+    assert!(!children.contains(&last));
+}
