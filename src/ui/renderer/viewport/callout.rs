@@ -1,6 +1,6 @@
 //! Callout block rendering support (`spec/60-content-formatting.md` §3.4B).
 //!
-//! A callout block shows a coloured bar in the bullet column. Non-focused, its
+//! A callout block shows a coloured bar between bullet and text. Non-focused, its
 //! marker (`WARNING: `) is replaced by inserted display text (symbol and
 //! label). Fenced snippets, tables and inline images inside the block render
 //! as plain text lines.
@@ -8,7 +8,7 @@
 use super::ViewportRenderer;
 use super::line_meta::LineMeta;
 use crate::core::cache::RenderTextVariant;
-use crate::core::config::CALLOUT_FRAME_INSET;
+use crate::core::config::{CALLOUT_FRAME_INSET, callout_bar_width};
 use crate::core::format::{CalloutInfo, CalloutKind, DisplayMapping, ParsedBlock, detect_callout};
 use crate::ui::callout_label::callout_label;
 use crate::ui::renderer::code_block::analyze_code_snippets;
@@ -31,12 +31,13 @@ impl<'a> ViewportRenderer<'a> {
         self.config.callouts.is_framed(kind)
     }
 
-    /// Columns the frame of a framed callout takes from the wrap width of a
+    /// Columns the frame or bar of a callout takes from the wrap width of a
     /// block with stored `text`; `0` for other blocks.
-    pub(super) fn callout_frame_inset(&self, text: &str) -> usize {
+    pub(super) fn callout_text_inset(&self, text: &str) -> usize {
         match self.callout_of(text) {
             Some(info) if self.callout_is_framed(info.kind) => CALLOUT_FRAME_INSET,
-            _ => 0,
+            Some(_) => callout_bar_width(&self.config.standard_bullet),
+            None => 0,
         }
     }
 

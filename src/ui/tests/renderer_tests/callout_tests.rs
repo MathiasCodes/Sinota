@@ -1,5 +1,5 @@
-// Callout block rendering (`spec/60-content-formatting.md` §3.4B.2): bar in the
-// bullet column, inserted symbol and label, plain text lines, offset mapping.
+// Callout block rendering (`spec/60-content-formatting.md` §3.4B.2): bar after
+// the bullet, inserted symbol and label, plain text lines, offset mapping.
 
 use super::*;
 use crate::core::commands::types::CharSelection;
@@ -137,17 +137,19 @@ fn non_focused_callout_shows_bar_symbol_and_label() {
     let mut caches = Caches::new();
     let (rows, _) = render(&doc, &page, &SELECT, &config, 40, "de", &mut caches);
 
-    assert_eq!(lines(&rows, &config, ids[0]), ["▎ ⚠ Warnung: Text"]);
+    assert_eq!(lines(&rows, &config, ids[0]), ["• ▎ ⚠ Warnung: Text"]);
     let (index, row) = block_rows(&rows, ids[0]).remove(0);
     assert_eq!(row.text, "⚠ Warnung: Text");
     let buffer = paint(&rows, &config, 40);
-    // Bar in the bullet column, symbol and label bold in the callout colour.
-    assert_eq!(buffer[(0, index as u16)].fg, WARNING);
+    // The bullet keeps the normal colour; the bar follows it in the callout
+    // colour; symbol and label are bold in the callout colour.
+    assert_eq!(buffer[(0, index as u16)].fg, Color::Reset);
     assert_eq!(buffer[(2, index as u16)].fg, WARNING);
-    assert!(buffer[(2, index as u16)].modifier.contains(Modifier::BOLD));
-    assert_eq!(buffer[(5, index as u16)].fg, WARNING);
+    assert_eq!(buffer[(4, index as u16)].fg, WARNING);
+    assert!(buffer[(4, index as u16)].modifier.contains(Modifier::BOLD));
+    assert_eq!(buffer[(7, index as u16)].fg, WARNING);
     // Text keeps the normal text colour.
-    let text_x = 2 + UnicodeWidthStr::width("⚠ Warnung: ") as u16;
+    let text_x = 4 + UnicodeWidthStr::width("⚠ Warnung: ") as u16;
     assert_eq!(buffer[(text_x, index as u16)].symbol(), "T");
     assert_eq!(buffer[(text_x, index as u16)].fg, Color::Reset);
     assert!(
@@ -194,9 +196,9 @@ fn configured_label_and_empty_symbol() {
     config.callouts.warning.symbol = String::new();
     let mut caches = Caches::new();
     let (rows, _) = render(&doc, &page, &SELECT, &config, 40, "en", &mut caches);
-    assert_eq!(lines(&rows, &config, ids[0]), ["▎ Achtung: Text"]);
+    assert_eq!(lines(&rows, &config, ids[0]), ["• ▎ Achtung: Text"]);
     // Other kinds keep their symbol and localised default label.
-    assert_eq!(lines(&rows, &config, ids[1]), ["▎ 💡 Tip: other"]);
+    assert_eq!(lines(&rows, &config, ids[1]), ["• ▎ 💡 Tip: other"]);
 }
 
 #[test]
@@ -214,10 +216,12 @@ fn focused_callout_shows_bar_and_raw_text() {
         &mut caches,
     );
 
-    assert_eq!(lines(&rows, &config, ids[0]), ["▎ WARNING: Text"]);
+    assert_eq!(lines(&rows, &config, ids[0]), ["• ▎ WARNING: Text"]);
     let (index, row) = block_rows(&rows, ids[0]).remove(0);
     assert_eq!(row.text, "WARNING: Text");
-    assert_eq!(paint(&rows, &config, 40)[(0, index as u16)].fg, WARNING);
+    let buffer = paint(&rows, &config, 40);
+    assert_eq!(buffer[(0, index as u16)].fg, Color::Reset);
+    assert_eq!(buffer[(2, index as u16)].fg, WARNING);
 }
 
 #[test]
@@ -231,21 +235,24 @@ fn bar_appears_on_every_wrapped_and_logical_row_but_not_on_children() {
 
     let callout_lines = lines(&rows, &config, ids[0]);
     assert!(callout_lines.len() >= 4, "{callout_lines:?}");
+    // The bullet stands on the first row only; the bar on every row.
+    assert!(callout_lines[0].starts_with("• ▎ ⚠ Warning: aaa"));
     assert!(
-        callout_lines.iter().all(|line| line.starts_with("▎ ")),
+        callout_lines[1..]
+            .iter()
+            .all(|line| line.starts_with("  ▎ ")),
         "{callout_lines:?}"
     );
-    assert!(callout_lines[0].starts_with("▎ ⚠ Warning: aaa"));
-    // The bar takes the width of the bullet, so the wrap width is unchanged.
+    // The bar segment takes two columns from the wrap width.
     for (_, row) in block_rows(&rows, ids[0]) {
-        assert!(UnicodeWidthStr::width(row.text.as_ref()) <= 16, "{row:?}");
+        assert!(UnicodeWidthStr::width(row.text.as_ref()) <= 14, "{row:?}");
     }
     // The child block is an ordinary block with its own bullet.
     assert_eq!(lines(&rows, &config, child), ["  • child text"]);
 }
 
 #[test]
-fn collapsed_callout_keeps_collapsed_bullet_in_callout_colour() {
+fn collapsed_callout_keeps_the_normal_collapsed_bullet() {
     let (mut doc, page, ids) = page_with(&["CAUTION: aaa bbb\nsecond line"]);
     doc.get_block_mut(&ids[0]).unwrap().collapsed = true;
     let config = config();
@@ -254,13 +261,51 @@ fn collapsed_callout_keeps_collapsed_bullet_in_callout_colour() {
 
     let callout_lines = lines(&rows, &config, ids[0]);
     assert_eq!(callout_lines.len(), 2);
-    assert!(callout_lines[0].starts_with("▶ "), "{callout_lines:?}");
-    assert!(callout_lines[1].starts_with("▎ "), "{callout_lines:?}");
+    assert!(callout_lines[0].starts_with("▶ ▎ "), "{callout_lines:?}");
+    assert!(callout_lines[1].starts_with("  ▎ "), "{callout_lines:?}");
     let buffer = paint(&rows, &config, 40);
     let positions = block_rows(&rows, ids[0]);
     let caution = Color::Rgb(240, 90, 90);
-    assert_eq!(buffer[(0, positions[0].0 as u16)].fg, caution);
-    assert_eq!(buffer[(0, positions[1].0 as u16)].fg, caution);
+    // Normal bullet colour, callout-coloured bar on both rows.
+    assert_eq!(buffer[(0, positions[0].0 as u16)].fg, Color::Reset);
+    assert_eq!(buffer[(2, positions[0].0 as u16)].fg, caution);
+    assert_eq!(buffer[(2, positions[1].0 as u16)].fg, caution);
+}
+
+#[test]
+fn soft_wrapped_callout_wraps_at_the_width_minus_the_bar_segment() {
+    // "WARNING: aaa bb" (15 columns) fits one row at width 15 without a bar.
+    // The bar segment leaves 13 columns, so "bb" moves to the next row.
+    let (doc, page, ids) = page_with(&["WARNING: aaa bb"]);
+    let config = config();
+    let mut caches = Caches::new();
+    let (rows, _) = render(
+        &doc,
+        &page,
+        &edit(ids[0], 0),
+        &config,
+        15,
+        "en",
+        &mut caches,
+    );
+    let texts: Vec<_> = block_rows(&rows, ids[0])
+        .into_iter()
+        .map(|(_, row)| row.text.to_string())
+        .collect();
+    assert_eq!(texts, ["WARNING: aaa", "bb"]);
+}
+
+#[test]
+fn bar_gap_follows_a_wider_standard_bullet() {
+    let (doc, page, ids) = page_with(&["NOTE: first\nsecond"]);
+    let mut config = config();
+    config.standard_bullet = "-   ".to_string();
+    let mut caches = Caches::new();
+    let (rows, _) = render(&doc, &page, &SELECT, &config, 40, "en", &mut caches);
+    assert_eq!(
+        lines(&rows, &config, ids[0]),
+        ["-   ▎   ℹ Note: first", "    ▎   second"]
+    );
 }
 
 #[test]
@@ -277,7 +322,7 @@ fn inline_markup_is_styled_on_top_of_callout_text_style() {
     let y = index as u16;
     let x_of = |needle: &str| {
         let offset = row.text.find(needle).unwrap();
-        2 + UnicodeWidthStr::width(&row.text[..offset]) as u16
+        4 + UnicodeWidthStr::width(&row.text[..offset]) as u16
     };
 
     let plain = &buffer[(x_of("plain"), y)];
@@ -289,7 +334,7 @@ fn inline_markup_is_styled_on_top_of_callout_text_style() {
     assert_ne!(link.fg, text_color);
     assert_ne!(link.fg, Color::Reset);
     // Symbol and label keep the callout colour.
-    assert_eq!(buffer[(2, y)].fg, NOTE);
+    assert_eq!(buffer[(4, y)].fg, NOTE);
 }
 
 #[test]
@@ -326,8 +371,9 @@ fn fence_mermaid_and_table_render_as_plain_text_lines() {
         assert_eq!(row.quote_kind, QuoteRowKind::Callout(CalloutKind::Warning));
     }
     let painted = lines(&rows, &config, ids[0]);
-    assert!(painted.iter().all(|line| line.starts_with("▎ ")));
-    assert_eq!(painted[1], "▎ ```rust");
+    assert!(painted[0].starts_with("• ▎ "));
+    assert!(painted[1..].iter().all(|line| line.starts_with("  ▎ ")));
+    assert_eq!(painted[1], "  ▎ ```rust");
 }
 
 #[test]
@@ -392,10 +438,13 @@ fn clicks_on_symbol_and_label_map_to_first_byte_after_the_marker() {
             .visual_pos_to_byte_offset(line_index, offset)
             .unwrap()
     };
-    let text_x = 2 + UnicodeWidthStr::width("⚠ Warnung: ") as u16;
-    // Symbol, label and the space after the colon.
+    let text_x = 4 + UnicodeWidthStr::width("⚠ Warnung: ") as u16;
+    // The bar segment maps like the first text column.
     assert_eq!(click(2), 9);
-    assert_eq!(click(5), 9);
+    assert_eq!(click(3), 9);
+    // Symbol, label and the space after the colon.
+    assert_eq!(click(4), 9);
+    assert_eq!(click(7), 9);
     assert_eq!(click(text_x - 1), 9);
     // Text after the label: raw offsets include the hidden marker.
     assert_eq!(click(text_x), 9);
@@ -430,8 +479,10 @@ fn clicks_in_focused_callout_map_to_raw_offsets() {
             .unwrap()
     };
     assert_eq!(click(2), 0);
-    assert_eq!(click(2 + 9), 9);
-    assert_eq!(click(2 + 11), 11);
+    assert_eq!(click(3), 0);
+    assert_eq!(click(4), 0);
+    assert_eq!(click(4 + 9), 9);
+    assert_eq!(click(4 + 11), 11);
 }
 
 #[test]
@@ -450,12 +501,12 @@ fn focused_cursor_and_selection_use_raw_offsets_after_the_bar() {
     );
     let (index, _) = block_rows(&rows, ids[0]).remove(0);
     assert_eq!(cursor, Some((index, 11)));
-    // The cursor column adds the bullet-column width, which the bar keeps.
+    // The cursor column adds the bullet and the bar segment width.
     let area = Rect::new(0, 0, 40, rows.len() as u16);
     let mut buffer = Buffer::empty(area);
     PageViewportWidget::new(rows.clone(), cursor, true, &config, 0).render(area, &mut buffer);
-    assert_eq!(buffer[(2 + 11, index as u16)].symbol(), "x");
-    assert_eq!(buffer[(2 + 11, index as u16)].bg, Color::White);
+    assert_eq!(buffer[(4 + 11, index as u16)].symbol(), "x");
+    assert_eq!(buffer[(4 + 11, index as u16)].bg, Color::White);
 
     let mode = EditorMode::Edit {
         cursor: Cursor::new(ids[0], 12),
@@ -509,8 +560,8 @@ fn journal_stream_renders_callout_bar_and_label() {
         .iter()
         .position(|row| matches!(row, StreamVisualRow::Content(row) if row.block_id == ids[0]))
         .unwrap();
-    assert_eq!(line(&buffer, index), "▎ ⚠ Warnung: Text");
-    assert_eq!(buffer[(0, index as u16)].fg, WARNING);
+    assert_eq!(line(&buffer, index), "• ▎ ⚠ Warnung: Text");
+    assert_eq!(buffer[(2, index as u16)].fg, WARNING);
 }
 
 #[test]
@@ -544,37 +595,5 @@ fn backlinks_section_renders_callout_bar_and_label() {
     let backlink = block_rows(&rows, source);
     assert_eq!(backlink.len(), 1, "{backlink:?}");
     let buffer = paint(&rows, &config, 40);
-    assert_eq!(line(&buffer, backlink[0].0), "▎ ℹ Note: see Callouts");
-}
-
-#[test]
-fn bar_prefix_has_the_display_width_of_the_standard_bullet() {
-    for bullet in ["→", "🔸 "] {
-        let width = UnicodeWidthStr::width(bullet);
-        let (doc, page, ids) = page_with(&["NOTE: first\nsecond", "plain first\nsecond"]);
-        let mut config = config();
-        config.standard_bullet = bullet.to_string();
-        let mut caches = Caches::new();
-        let (rows, _) = render(&doc, &page, &SELECT, &config, 40, "en", &mut caches);
-        let buffer = paint(&rows, &config, 40);
-
-        // Column at which the continuation row "second" starts.
-        let start_of_second = |id: BlockId| {
-            let (index, _) = block_rows(&rows, id)[1];
-            let text = line(&buffer, index);
-            let offset = text.find("second").unwrap();
-            (UnicodeWidthStr::width(&text[..offset]), text)
-        };
-        let (callout_col, callout_line) = start_of_second(ids[0]);
-        let (plain_col, _) = start_of_second(ids[1]);
-        assert_eq!(callout_col, width, "{bullet:?}: {callout_line:?}");
-        assert_eq!(callout_col, plain_col, "{bullet:?}");
-
-        // The first row carries the bar in the same column span.
-        let (index, _) = block_rows(&rows, ids[0]).remove(0);
-        let first = line(&buffer, index);
-        assert!(first.starts_with('▎'), "{bullet:?}: {first:?}");
-        let symbol_x = UnicodeWidthStr::width(&first[..first.find('ℹ').unwrap()]);
-        assert_eq!(symbol_x, width, "{bullet:?}: {first:?}");
-    }
+    assert_eq!(line(&buffer, backlink[0].0), "• ▎ ℹ Note: see Callouts");
 }

@@ -866,36 +866,57 @@ pub(super) fn calculate_cursor_x_position(
     code_block::calculate_cursor_x_position(cursor_col, row, config)
 }
 
-/// Glyph that replaces the bullet on every row of a callout block.
+/// Glyph of the bar of a bar-style callout block.
 const CALLOUT_BAR: char = '▎';
 
-/// Replace the bullet-column `prefix` of a callout row with the callout bar,
-/// padded to the width of the bullet it replaces, and return the style of the
-/// prefix. A collapsed block keeps its collapsed bullet on its first row, in
-/// the callout colour. Other rows are returned `base_style` unchanged.
-pub(super) fn apply_callout_bar(
-    prefix: &mut String,
+/// Bar segment of a bar-style callout row and its style: the bar glyph in the
+/// callout colour plus the gap that separates bullet and text. It follows the
+/// bullet column on every row. `None` for other rows and framed callouts.
+pub(super) fn callout_bar_segment(
     row: &VisualRow,
-    is_first_row: bool,
     config: &VisualConfig,
     base_style: Style,
-) -> Style {
+) -> Option<(String, Style)> {
     let QuoteRowKind::Callout(kind) = row.quote_kind else {
-        return base_style;
+        return None;
     };
-    // A framed callout keeps its bullet on the header row and shows no bar.
     if row.callout_frame_kind().is_some() {
-        return base_style;
+        return None;
     }
-    let style = base_style.fg(config.callouts.get(kind).color);
-    if is_first_row && row.collapsed {
-        return style;
+    let gap = crate::core::config::callout_bar_gap(&config.standard_bullet);
+    Some((
+        format!("{CALLOUT_BAR}{gap}"),
+        base_style.fg(config.callouts.get(kind).color),
+    ))
+}
+
+/// Display width of the bar segment of `row`; `0` without a bar.
+pub(super) fn callout_bar_width_of(row: &VisualRow, config: &VisualConfig) -> usize {
+    callout_bar_segment(row, config, Style::default())
+        .map_or(0, |(segment, _)| UnicodeWidthStr::width(segment.as_str()))
+}
+
+/// Write the bar segment of `row` at `x` (when it has one) and return the next
+/// column and the segment's display width.
+pub(super) fn write_callout_bar(
+    buf: &mut Buffer,
+    x: u16,
+    y: u16,
+    width: usize,
+    row: &VisualRow,
+    config: &VisualConfig,
+    base_style: Style,
+) -> (u16, usize) {
+    match callout_bar_segment(row, config, base_style) {
+        Some((segment, style)) => {
+            let segment_width = UnicodeWidthStr::width(segment.as_str());
+            (
+                write_segment(buf, x, y, width, &segment, style),
+                segment_width,
+            )
+        }
+        None => (x, 0),
     }
-    let width = UnicodeWidthStr::width(prefix.as_str());
-    if width > 0 {
-        *prefix = format!("{CALLOUT_BAR}{}", " ".repeat(width - 1));
-    }
-    style
 }
 
 /// Write the text of a content row. Callout rows lay their inline spans over

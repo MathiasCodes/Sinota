@@ -264,7 +264,13 @@ pub(super) fn calculate_cursor_x_position(
     };
     let prefix_width = UnicodeWidthStr::width(bullet_prefix);
 
-    Some(indent_width + prefix_width + callout_frame_content_offset(row) + cursor_col)
+    Some(
+        indent_width
+            + prefix_width
+            + super::callout_bar_width_of(row, config)
+            + callout_frame_content_offset(row)
+            + cursor_col,
+    )
 }
 
 pub(super) fn apply_parent_focus_connector(

@@ -7,7 +7,8 @@ Version: `0.193.0-initiative`
 Initiative 193 (callout blocks `NOTE:`/`WARNING:` …,
 `spec/60-content-formatting.md` §3.4B) on branch
 `feature/init-193-callout-blocks`; tasks 193A–193C and the final review are
-done, see `spec/tasks/INIT-193-callout-blocks.md`. `0.190.0` is the first official
+done; 193D (bar beside the bullet, from manual-test feedback) is done, see
+`spec/tasks/INIT-193-callout-blocks.md`. `0.190.0` is the first official
 release (tag `v0.190.0`); `0.190.1` to `0.192.1` are not yet released.
 Development runs in the public `Sinota` repository; `Sinota-Dev` remains a
 frozen private archive. The numbered-lists concept lies unmerged on
@@ -15,7 +16,8 @@ frozen private archive. The numbered-lists concept lies unmerged on
 
 ## Next
 
-Manual test of Initiative 193 by the user (list in the initiative file), then
+Repeat the manual test of Initiative 193 by the user (list in the initiative
+file), then
 complete as `0.193.0` and merge into `main`.
 
 Later: Undo of a cockpit fold or `Ctrl+T` also restores block text

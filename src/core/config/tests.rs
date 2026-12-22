@@ -2158,14 +2158,21 @@ page_title = "Inbox"
 }
 
 #[test]
-fn test_callout_frame_inset_applies_to_framed_callouts_only() {
+fn test_callout_text_inset_is_frame_or_bar_width() {
     let mut callouts = AppConfig::default().visual.callouts;
-    assert_eq!(callouts.frame_inset("WARNING: Text"), 0);
+    assert_eq!(callouts.text_inset("WARNING: Text", 2), 2);
     callouts.warning.border_style = BorderStyle::Rounded;
-    assert_eq!(callouts.frame_inset("WARNING: Text"), CALLOUT_FRAME_INSET);
-    assert_eq!(callouts.frame_inset("NOTE: Text"), 0);
-    assert_eq!(callouts.frame_inset("Warning: Text"), 0);
-    assert_eq!(callouts.frame_inset("plain"), 0);
+    assert_eq!(callouts.text_inset("WARNING: Text", 2), CALLOUT_FRAME_INSET);
+    assert_eq!(callouts.text_inset("NOTE: Text", 3), 3);
+    assert_eq!(callouts.text_inset("Warning: Text", 2), 0);
+    assert_eq!(callouts.text_inset("plain", 2), 0);
+}
+
+#[test]
+fn test_callout_bar_width_follows_the_bullet_gap() {
+    assert_eq!(callout_bar_width("• "), 2);
+    assert_eq!(callout_bar_width("-   "), 4);
+    assert_eq!(callout_bar_width("*"), 1);
 }
 
 #[test]

@@ -1655,18 +1655,32 @@ pub struct CalloutsConfig {
 /// one space and right border (`spec/60-content-formatting.md` §3.4B.3).
 pub const CALLOUT_FRAME_INSET: usize = 4;
 
+/// Gap after the bar of a bar-style callout: the trailing whitespace of
+/// `standard_bullet`, i.e. the gap between bullet and block text.
+pub fn callout_bar_gap(standard_bullet: &str) -> &str {
+    &standard_bullet[standard_bullet.trim_end().len()..]
+}
+
+/// Display width of the bar segment of a bar-style callout: the bar glyph plus
+/// the gap of [`callout_bar_gap`] (`spec/60-content-formatting.md` §3.4B.2).
+pub fn callout_bar_width(standard_bullet: &str) -> usize {
+    1 + unicode_width::UnicodeWidthStr::width(callout_bar_gap(standard_bullet))
+}
+
 impl CalloutsConfig {
     /// Whether callouts of `kind` render inside a frame instead of a bar.
     pub fn is_framed(&self, kind: crate::core::format::CalloutKind) -> bool {
         self.get(kind).border_style != BorderStyle::None
     }
 
-    /// Columns the frame takes from the text width of a block with stored
-    /// `text`: [`CALLOUT_FRAME_INSET`] for a framed callout, otherwise `0`.
-    pub fn frame_inset(&self, text: &str) -> usize {
+    /// Columns a callout takes from the text width of a block with stored
+    /// `text`: [`CALLOUT_FRAME_INSET`] for a framed callout, `bar_width` (see
+    /// [`callout_bar_width`]) for a bar-style callout, otherwise `0`.
+    pub fn text_inset(&self, text: &str, bar_width: usize) -> usize {
         match crate::core::format::detect_callout(text) {
             Some(info) if self.is_framed(info.kind) => CALLOUT_FRAME_INSET,
-            _ => 0,
+            Some(_) => bar_width,
+            None => 0,
         }
     }
 

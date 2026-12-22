@@ -192,6 +192,9 @@ pub struct CommandExecutor {
     pub(in crate::core::commands) link_schemes: Rc<LinkSchemeTable>,
     /// Callout configuration; framed callouts wrap narrower (fixed per run).
     pub(in crate::core::commands) callouts: CalloutsConfig,
+    /// Display width of the bar segment of a bar-style callout (bar glyph and
+    /// the gap of `visual.standard_bullet`); bar-style callouts wrap narrower.
+    pub(in crate::core::commands) callout_bar_width: usize,
     /// Latest viewport height in rows for Select-mode page jumps.
     pub(in crate::core::commands) selection_jump_viewport_rows: usize,
     /// One-step guard that prevents immediate re-entry into table-row navigation
@@ -330,6 +333,9 @@ impl CommandExecutor {
             tasks_overview_metadata_collection_count: std::cell::Cell::new(0),
             link_schemes: Rc::new(LinkSchemeTable::default()),
             callouts: CalloutsConfig::default(),
+            callout_bar_width: crate::core::config::callout_bar_width(
+                &crate::core::config::VisualConfig::default().standard_bullet,
+            ),
             selection_jump_viewport_rows: 0,
             table_row_boundary_exit: None,
             auto_indent_after_heading_enter: true,
@@ -549,11 +555,14 @@ impl CommandExecutor {
             .rebuild_from_document_with_schemes(&self.document, &self.link_schemes);
     }
 
-    /// Set the callout configuration (`VisualConfig::callouts`). Framed
-    /// callouts reserve their frame columns when commands wrap a block.
-    pub fn set_callouts_config(&mut self, callouts: CalloutsConfig) {
-        if self.callouts != callouts {
+    /// Set the callout configuration (`VisualConfig::callouts`) and the
+    /// standard bullet (`VisualConfig::standard_bullet`). Callouts reserve
+    /// their frame or bar columns when commands wrap a block.
+    pub fn set_callouts_config(&mut self, callouts: CalloutsConfig, standard_bullet: &str) {
+        let bar_width = crate::core::config::callout_bar_width(standard_bullet);
+        if self.callouts != callouts || self.callout_bar_width != bar_width {
             self.callouts = callouts;
+            self.callout_bar_width = bar_width;
             self.wrap_cache.clear();
         }
     }

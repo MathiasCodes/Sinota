@@ -621,30 +621,35 @@ Rules:
 
 #### 3.4B.2 Bar Rendering (Default)
 
-With `border_style = "None"` (the default), a callout shows a coloured bar in
-place of the block bullet:
+With `border_style = "None"` (the default), a callout shows a coloured bar
+between the block bullet and the block text:
 
 ```
-▎ ⚠ Warnung: Dieser Vorgang kann nicht rückgängig gemacht werden
-▎ eine zweite Zeile desselben Blocks
+• ▎ ⚠ Warnung: Dieser Vorgang kann nicht rückgängig gemacht werden
+  ▎ eine zweite Zeile desselben Blocks
 ```
 
-- The bar glyph `▎` replaces the standard bullet glyph on every visual row of
-  the block, including soft-wrapped rows and further logical lines. The bar
-  prefix is padded to the display width of the bullet column it replaces
-  (`visual.standard_bullet`, or `visual.collapsed_bullet` for a collapsed
-  block), so the wrap width of the block does not change.
-- When the block is collapsed, its first visual row keeps the collapsed
-  bullet (`visual.collapsed_bullet`) in the callout colour so the collapsed
-  state stays visible; the remaining rows show the bar.
+- The block bullet is rendered exactly as for an ordinary block: standard or
+  collapsed bullet, normal bullet colour, on the first visual row only.
+- The bar segment is the bar glyph `▎` followed by the same gap that separates
+  the bullet from the block text, that is the trailing whitespace of
+  `visual.standard_bullet` (one space for the default `"• "`). It stands at the
+  column where the block text of an ordinary block starts, on every visual row
+  of the block, including soft-wrapped rows and further logical lines. The
+  text follows after the bar segment.
+- The bar segment takes its display width from the block's wrap width, like
+  the frame inset (§3.4B.3), so the renderer and cursor movement wrap the
+  callout text at the same width.
+- The bar segment is decoration. A click on it maps like a click on the first
+  text column of the same visual row.
 - The bar is shown in both focused and non-focused rendering.
 - Non-focused block: the marker (`WARNING: `) is hidden and replaced by the
   symbol, one space, the label, `:` and one space (`⚠ Warnung: `). An empty
   symbol omits the symbol and its space. Symbol and label are inserted display
   text, not stored text; they use the callout colour and bold. A click on them
   maps to the first raw byte after the marker.
-- Focused block: the raw text, including the marker, is shown unchanged; only
-  the bullet is replaced by the bar.
+- Focused block: the raw text, including the marker, is shown unchanged after
+  the bar segment.
 - Text after the marker uses `text_color`, or the normal text colour when unset.
   Inline markup (§4) keeps working; link, tag and emphasis styles are applied
   on top of the callout text style.
@@ -676,7 +681,7 @@ framed like a bordered code block (§3.4.4) instead of showing a bar:
 - Focused block: the frame stays; content rows show the raw text including
   the marker.
 - Frame glyphs and the header label use the callout colour.
-- All other rules of §3.4B.2 apply, except those about the bar glyph.
+- All other rules of §3.4B.2 apply, except those about the bar segment.
 
 #### 3.4B.4 Views
 
@@ -742,9 +747,10 @@ border_style = "Rounded"
 
 #### 3.4B.6 Acceptance Criteria
 
-- CO-A1: `WARNING: Text` in a non-focused block renders as bar, symbol, label
-  and text; the marker is not visible.
-- CO-A2: The same block focused shows the bar and the raw text `WARNING: Text`.
+- CO-A1: `WARNING: Text` in a non-focused block renders as normal bullet, bar,
+  symbol, label and text; the marker is not visible.
+- CO-A2: The same block focused shows the normal bullet, the bar and the raw
+  text `WARNING: Text`.
 - CO-A3: `Note: Text`, `NOTE:Text`, `NOTE:: x` and `TODO WARNING: Text` are not
   callouts.
 - CO-A4: A multi-line or soft-wrapped callout shows the bar on every visual row;

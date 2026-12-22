@@ -1,14 +1,14 @@
 // Stream viewport widget for journal stream mode
 
 use super::helpers::{
-    apply_callout_bar, apply_parent_focus_connector, apply_quote_accent,
-    apply_quote_prefix_padding, calculate_cursor_x_position, calculate_indent_and_bullet,
-    calculate_row_base_style, fill_code_block_inner_background, get_border_chars, get_border_style,
+    apply_parent_focus_connector, apply_quote_accent, apply_quote_prefix_padding,
+    calculate_cursor_x_position, calculate_indent_and_bullet, calculate_row_base_style,
+    fill_code_block_inner_background, get_border_chars, get_border_style,
     paint_parent_focus_connector, quote_base_style, quote_row_text_and_spans,
     render_callout_header, render_code_block_footer, render_code_block_header, render_cursor_at,
     render_language_label, render_line_numbers, scroll_to_cursor_generic,
-    should_confine_code_block_background, write_diagram_text, write_row_text, write_segment,
-    write_text_with_spans,
+    should_confine_code_block_background, write_callout_bar, write_diagram_text, write_row_text,
+    write_segment, write_text_with_spans,
 };
 use super::types::{DateHeaderRow, StreamVisualRow, VisualRowKind};
 use crate::core::config::{BorderStyle, VisualConfig};
@@ -405,13 +405,6 @@ impl<'a> Widget for StreamViewportWidget<'a> {
                             );
                             let mut indent = indent;
                             let mut prefix = prefix;
-                            let prefix_style = apply_callout_bar(
-                                &mut prefix,
-                                visual_row,
-                                line_index == 0,
-                                self.config,
-                                outer_row_style,
-                            );
                             apply_parent_focus_connector(
                                 &mut indent,
                                 &mut prefix,
@@ -424,7 +417,18 @@ impl<'a> Widget for StreamViewportWidget<'a> {
 
                             let mut x = area.x;
                             x = write_segment(buf, x, y, width, &indent, outer_row_style);
-                            x = write_segment(buf, x, y, width, prefix.as_str(), prefix_style);
+                            x = write_segment(buf, x, y, width, prefix.as_str(), outer_row_style);
+                            let (bar_x, bar_width) = write_callout_bar(
+                                buf,
+                                x,
+                                y,
+                                width,
+                                visual_row,
+                                self.config,
+                                outer_row_style,
+                            );
+                            x = bar_x;
+                            prefix_width += bar_width;
                             paint_parent_focus_connector(
                                 buf,
                                 area.x,

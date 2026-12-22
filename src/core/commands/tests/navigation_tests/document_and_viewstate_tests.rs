@@ -656,20 +656,56 @@ fn test_move_down_in_framed_callout_wraps_with_the_frame_inset() {
     );
     executor.set_wrap_width(14);
 
-    // Unframed: the first row holds "NOTE: aaa bbb", the second "cc".
+    // Bar-style callout: two columns go to the bar segment, so the first row
+    // holds "NOTE: aaa " and the second "bbb cc".
     let wrapped = executor.wrap_block_for(block_id).unwrap();
     assert_eq!(wrapped.rows.len(), 2);
-    assert_eq!(wrapped.rows[1].start_byte, 14);
+    assert_eq!(wrapped.rows[1].start_byte, 10);
 
-    // Framed: four columns go to the frame, so the second row is "bbb cc".
+    // Framed: four columns go to the frame, the second row is still "bbb cc".
     let mut callouts = CalloutsConfig::default();
     callouts.note.border_style = BorderStyle::Single;
-    executor.set_callouts_config(callouts);
+    executor.set_callouts_config(callouts, "• ");
     let wrapped = executor.wrap_block_for(block_id).unwrap();
     assert_eq!(wrapped.rows[1].start_byte, 10);
 
     assert!(executor.execute(Command::MoveDown).success);
     assert_eq!(cursor_byte_offset(&executor), 12);
+}
+
+#[test]
+fn test_move_down_in_bar_callout_wraps_with_the_bar_width() {
+    use crate::core::config::CalloutsConfig;
+
+    let mut document = Document::new();
+    document.get_or_create_page("page".to_string());
+    let page_key = PageKey::from_name("page");
+    let block_id = document.create_block_with_text("NOTE: aaa bbb cc");
+    document.add_root_block_to_page(&page_key, block_id);
+
+    let mut executor = CommandExecutor::with_document_and_cursor(
+        document,
+        Cursor::new(block_id, 2),
+        Rc::new(RefCell::new(LinkIndex::new())),
+        1000,
+    );
+    executor.set_wrap_width(14);
+
+    // Default bullet "• ": the bar segment takes two columns.
+    let wrapped = executor.wrap_block_for(block_id).unwrap();
+    assert_eq!(wrapped.rows[1].start_byte, 10);
+
+    // Bullet "-   ": the bar segment takes four columns, so "NOTE: aaa" wraps
+    // before "bbb".
+    executor.set_callouts_config(CalloutsConfig::default(), "-   ");
+    let wrapped = executor.wrap_block_for(block_id).unwrap();
+    assert_eq!(wrapped.rows[1].start_byte, 10);
+    executor.set_wrap_width(12);
+    let wrapped = executor.wrap_block_for(block_id).unwrap();
+    assert_eq!(wrapped.rows[1].start_byte, 6);
+
+    assert!(executor.execute(Command::MoveDown).success);
+    assert_eq!(cursor_byte_offset(&executor), 8);
 }
 
 #[test]

@@ -26,6 +26,7 @@ per kind.
 | 193A Callout detection and configuration | normal | done | see Git log |
 | 193B Callout bar rendering | risky | done | see Git log |
 | 193C Callout frame rendering | risky | done | see Git log |
+| 193D Callout bar beside the bullet | risky | done | see Git log |
 
 Status values: `open`, `in progress`, `review`, `done`.
 
@@ -42,8 +43,11 @@ Status values: `open`, `in progress`, `review`, `done`.
   confirmed).
 - 2026-12-22 (Product Owner, not asked): labels follow `locale.language` with a
   per-kind override; code snippets, tables and inline images inside a callout
-  render as plain text; `TODO WARNING:` is a task; a collapsed callout keeps the
-  collapsed bullet on its first row so the collapsed state stays visible.
+  render as plain text; `TODO WARNING:` is a task.
+- 2026-12-22 (manual test): the bar does not replace the bullet. The bullet
+  renders normally; the bar stands at the text start column, followed by the
+  bullet's gap, and narrows the wrap width. Supersedes the collapsed-bullet
+  decision above.
 
 ## Open Questions
 
@@ -52,11 +56,12 @@ Status values: `open`, `in progress`, `review`, `done`.
 ## Manual Test
 
 - Type `WARNING: Dieser Vorgang kann nicht rückgängig gemacht werden`, leave
-  the block: bar, `⚠ Warnung:` and text appear; enter the block: bar stays,
-  raw text with `WARNING:` is shown.
+  the block: bullet, bar, `⚠ Warnung:` and text appear; enter the block:
+  bullet and bar stay, raw text with `WARNING:` is shown.
 - Try all five kinds; check colours and symbols in your terminal.
 - A long, soft-wrapped callout and one with Shift+Enter lines show the bar on
-  every row; child blocks show no bar; a collapsed callout shows `▶`.
+  every row; Up/Down moves through the wrapped rows correctly; child blocks
+  show no bar; a collapsed callout shows the normal `▶`.
 - `Note: x`, `NOTE:x` and `TODO WARNING: x` stay ordinary.
 - Set `[visual.callouts.warning] border_style = "Rounded"` and a custom
   `label`: frame with label in the top border.

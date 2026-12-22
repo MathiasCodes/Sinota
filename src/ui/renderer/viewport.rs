@@ -4,9 +4,9 @@
 // Viewport rendering implementation
 
 use super::helpers::{
-    apply_callout_bar, apply_parent_focus_connector, calculate_cursor_x_position,
-    calculate_indent_and_bullet, calculate_row_base_style, paint_parent_focus_connector,
-    render_cursor_at, write_row_text, write_segment, write_text_with_spans,
+    apply_parent_focus_connector, calculate_cursor_x_position, calculate_indent_and_bullet,
+    calculate_row_base_style, paint_parent_focus_connector, render_cursor_at, write_callout_bar,
+    write_row_text, write_segment, write_text_with_spans,
 };
 use super::highlight_cache::{CachedHighlightLine, SyntaxHighlightCache};
 use super::table::TableRowRole;
@@ -668,12 +668,12 @@ impl<'a> ViewportRenderer<'a> {
         let wrapped = if render_mode == RenderMode::FocusedRaw {
             #[cfg(feature = "perf")]
             let _wrap_timer = RenderWrapTimer::new();
-            // A focused framed callout keeps its frame and wraps narrower.
+            // A focused callout keeps its frame or bar and wraps narrower.
             WrappedBlock::from_text_inset(
                 block_id,
                 revision,
                 self.wrap_width,
-                self.callout_frame_inset(&text),
+                self.callout_text_inset(&text),
                 render_mode,
                 &text,
                 None,
@@ -746,9 +746,9 @@ impl<'a> ViewportRenderer<'a> {
                 self.calculate_code_block_decoration_width(&resolved_text)
             };
             let adjusted_wrap_width = self.wrap_width.saturating_sub(decoration_width);
-            // A framed callout reserves its frame columns; it keeps the
+            // A callout reserves its frame or bar columns; it keeps the
             // unadjusted cache width so clicks find the entry.
-            let frame_inset = self.callout_frame_inset(&text);
+            let frame_inset = self.callout_text_inset(&text);
 
             #[cfg(feature = "perf")]
             let _wrap_timer = RenderWrapTimer::new();
@@ -992,13 +992,6 @@ impl<'a> Widget for ViewportWidget<'a> {
                     );
                     let mut indent = indent;
                     let mut prefix = prefix;
-                    let prefix_style = apply_callout_bar(
-                        &mut prefix,
-                        visual_row,
-                        visual_row.line_index == 0,
-                        self.config,
-                        row_base_style,
-                    );
                     apply_parent_focus_connector(
                         &mut indent,
                         &mut prefix,
@@ -1007,10 +1000,22 @@ impl<'a> Widget for ViewportWidget<'a> {
                         self.config,
                     );
 
-                    // Render indent + prefix with default style
+                    // Render indent + prefix with default style, then the bar
+                    // of a bar-style callout.
                     let mut x = area.x;
                     x = write_segment(buf, x, y, width, &indent, row_base_style);
-                    x = write_segment(buf, x, y, width, prefix.as_str(), prefix_style);
+                    x = write_segment(buf, x, y, width, prefix.as_str(), row_base_style);
+                    let (bar_x, bar_width) = write_callout_bar(
+                        buf,
+                        x,
+                        y,
+                        width,
+                        visual_row,
+                        self.config,
+                        row_base_style,
+                    );
+                    x = bar_x;
+                    let prefix_width = prefix_width + bar_width;
                     paint_parent_focus_connector(
                         buf,
                         area.x,

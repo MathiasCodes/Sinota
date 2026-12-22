@@ -38,9 +38,9 @@ impl CommandExecutor {
         }
 
         let text = block.text.to_string();
-        // A framed callout keeps its frame while focused, so its text wraps
+        // A callout keeps its frame or bar while focused, so its text wraps
         // narrower exactly as the renderer wraps it.
-        let inset = self.callouts.frame_inset(&text);
+        let inset = self.callouts.text_inset(&text, self.callout_bar_width);
         let wrapped = WrappedBlock::from_text_inset(
             block_id,
             revision,

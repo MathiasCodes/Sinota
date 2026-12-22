@@ -149,6 +149,9 @@ fn row_char_offset(visual_col: u16, row: &VisualRow, config: &VisualConfig) -> u
         row.code_total_lines,
         config,
     )
+    // A click on the bar segment of a bar-style callout maps to the first text
+    // column.
+    .saturating_sub(super::callout_bar_width_of(row, config))
     .saturating_sub(super::code_block::callout_frame_content_offset(row))
 }
 
