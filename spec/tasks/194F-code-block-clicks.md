@@ -26,14 +26,16 @@ clicked character. Today the click does nothing.
 
 ## Acceptance Criteria
 
-1. A click on a code row of a non-focused block enters Edit mode at the clicked
-   character, with and without border and line numbers, also in a numbered item
+1. In Edit mode, a click on a code row of a non-focused block places the cursor
+   at the clicked character (`spec/20-editor-interaction.md` AC-M1; in Select
+   mode a click only selects, AC-M2), with and without border and line numbers, also in a numbered item
    and on a soft-wrapped code line.
 2. Clicks on the border, line numbers and text outside the snippet follow
    `spec/40-rendering-pipeline.md` §17.
 3. The renderer reuses its cached rows for an unchanged code block and never
    reuses rows wrapped for another decoration width.
-4. Rendering is otherwise unchanged.
+4. Rendering is otherwise unchanged. In particular, a block with a block
+   reference is rewrapped when the referenced text changes.
 5. `./check.sh` passes.
 
 ## Tests
@@ -46,4 +48,7 @@ clicked character. Today the click does nothing.
 ## Out of Scope
 
 - The hidden numbering line (194C).
+- Clicks behind a block reference `((id))`: they map to an offset in the
+  resolved text instead of the stored text in every kind of block. Older
+  defect, noted in `STATUS.md` as a separate bugfix.
 - Appearance of code blocks.

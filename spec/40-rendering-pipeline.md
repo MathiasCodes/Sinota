@@ -1840,7 +1840,9 @@ Mouse interaction requires bidirectional mapping between screen coordinates and 
 - **Click on indent/bullet:** Treat as offset 0 of that visual line
 - **Click right of text:** Treat as end of visual line
 - **Click on wrapped line:** Accumulate offsets from previous visual lines
-- **Click on code block border:** Treat as offset 0 of that line
+- **Click on code block border:** Treat as offset 0 of that line. The top and
+  bottom border rows hold no line; they stand for the start of the adjacent
+  code row
 - **Click on empty block:** Return offset 0
 
 ### 17.4 Widget Refactoring for Coordinate Mapping

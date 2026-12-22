@@ -14,8 +14,12 @@ frozen private archive.
 
 ## Next
 
-194F (clicks on displayed code blocks), then 194C to 194E in order. 194A and
-194B are done.
+194C (hidden numbering line), then 194D and 194E. 194A, 194B and 194F are done.
+
+Next bugfix after 194: clicks behind a block reference `((id))` use an offset in
+the resolved text as an offset in the stored text (`ClickToPosition` does not
+check it), so the cursor lands wrongly and possibly inside a UTF-8 character;
+found by reading in the 194F review, not reproduced.
 
 Later: Undo of a cockpit fold or `Ctrl+T` also restores block text
 changed meanwhile by non-undoable commands such as page rename; Redo of a text
@@ -26,7 +30,13 @@ browser; check the 30-minute CI timeout; test the `check-docker.sh` cargo-deny
 install; neutralise "Logseq" in `src/core` comments; spec question on line
 breaks in table-cell links (`spec/70` §3.1); Quick Open block word boundaries
 recognise only ASCII punctuation; no TQ8 regression test for the table editor
-and dialogs. No push, tag or release without an explicit request.
+and dialogs; from 194F, read in the code but not tested: clicks on non-focused
+query blocks probably do nothing (freshness stamp missing in the click lookup),
+the borderless `[lang]` label is not reserved in the wrap width, and several
+snippets in one block share the line-number width of the first; syntax colours
+of a code block behind a block reference can be shifted after the referenced
+text changes (highlight cache in `span_helpers.rs`); URL-launcher
+timing tests in `open_first_link_tests.rs` failed once and passed on later runs. No push, tag or release without an explicit request.
 
 ## Blockers
 

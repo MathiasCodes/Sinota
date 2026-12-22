@@ -172,6 +172,17 @@ impl VisualRow {
         }
     }
 
+    /// For the top or bottom border of a code block, the step to the code row
+    /// next to it, which a click on the border addresses; `None` for every
+    /// other row.
+    pub fn code_border_step(&self) -> Option<isize> {
+        match self.code_style_role()? {
+            crate::ui::renderer::CodeBlockRole::Header => Some(1),
+            crate::ui::renderer::CodeBlockRole::Footer => Some(-1),
+            crate::ui::renderer::CodeBlockRole::Content => None,
+        }
+    }
+
     /// Code-block role for code-block styling: `None` for callout frame rows,
     /// which share the role only to place header, content and footer rows.
     pub fn code_style_role(&self) -> Option<crate::ui::renderer::CodeBlockRole> {

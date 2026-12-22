@@ -591,17 +591,23 @@ impl<'a> ViewportRenderer<'a> {
         raw_text.trim_start().starts_with("{{query")
     }
 
-    /// Calculate the width consumed by code block decorations (borders, line numbers)
-    /// in NonFocusedDisplay mode.
-    ///
-    /// Returns 0 if the text doesn't contain code blocks or if borders are disabled.
-    fn calculate_code_block_decoration_width(&self, text: &str) -> usize {
+    /// Line count of the first code snippet in `text`, which sizes the
+    /// line-number gutter; `None` if `text` has no code line.
+    fn code_snippet_total_lines(text: &str) -> Option<usize> {
         use super::code_block::analyze_code_snippets;
 
-        let analysis = analyze_code_snippets(text);
-        if analysis.content_lines.is_empty() {
+        analyze_code_snippets(text)
+            .content_lines
+            .first()
+            .map(|line| line.total_lines)
+    }
+
+    /// Columns taken by the decorations (borders, line numbers) of a
+    /// non-focused code block with a snippet of `total_lines` lines.
+    fn code_decoration_width(&self, total_lines: Option<usize>) -> usize {
+        let Some(total) = total_lines else {
             return 0; // Not a code block
-        }
+        };
 
         let mut width = 0;
 
@@ -611,17 +617,17 @@ impl<'a> ViewportRenderer<'a> {
         }
 
         // Line numbers: "{num} │ " where num width depends on total lines
-        if self.config.code_block.show_line_numbers
-            && let Some(first_line) = analysis.content_lines.first()
-        {
-            let total = first_line.total_lines;
-            if total > 0 {
-                let num_width = total.to_string().len().max(1);
-                width += num_width + 3; // number + " │ "
-            }
+        if self.config.code_block.show_line_numbers && total > 0 {
+            width += total.to_string().len() + 3; // number + " │ "
         }
 
         width
+    }
+
+    fn text_hash(text: &str) -> u64 {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        text.hash(&mut hasher);
+        hasher.finish()
     }
 
     /// Get wrapped block from cache or compute it, using focus-aware render mode
@@ -673,7 +679,16 @@ impl<'a> ViewportRenderer<'a> {
             render_mode,
             freshness,
             self.text_variant,
-        ) && cached.inset == inset
+        ) && cached.inset == inset + self.code_decoration_width(cached.code_total_lines)
+            && cached.resolved_text_hash.is_none_or(|hash| {
+                let shown = self.get_non_focused_display_text(block_id, revision, &text);
+                let (resolved, _) = resolve_block_refs_in_text_with_visibility(
+                    &shown,
+                    |id| self.document.resolve_block_text(id),
+                    &self.config.links.markers,
+                );
+                Self::text_hash(&resolved) == hash
+            })
         {
             return Ok(cached.clone());
         }
@@ -749,29 +764,32 @@ impl<'a> ViewportRenderer<'a> {
             }
             let display_text = mapping.display_text.clone();
 
-            // Calculate adjusted wrap width for code blocks
-            // Code blocks in NonFocusedDisplay mode have decorations (borders, line numbers)
-            // that reduce the available width for text content
-            let decoration_width = if callout.is_some() {
-                0
+            // Decorations of code blocks (borders, line numbers) reduce the
+            // width available for text. Like every inset they are not part of
+            // the cache width, so lookups with the viewport width find the
+            // entry.
+            let code_total_lines = if callout.is_some() {
+                None
             } else {
-                self.calculate_code_block_decoration_width(&resolved_text)
+                Self::code_snippet_total_lines(&resolved_text)
             };
-            let adjusted_wrap_width = self.wrap_width.saturating_sub(decoration_width);
-            // The inset is not part of the cache width, so lookups with the
-            // viewport width find the entry. That does not hold for code
-            // blocks, whose entry is stored under `adjusted_wrap_width`.
+            let resolved_text_hash = text.contains("((").then(|| Self::text_hash(&resolved_text));
             #[cfg(feature = "perf")]
             let _wrap_timer = RenderWrapTimer::new();
             WrappedBlock::from_text_inset(
                 block_id,
                 revision,
-                adjusted_wrap_width,
-                inset,
+                self.wrap_width,
+                inset + self.code_decoration_width(code_total_lines),
                 render_mode,
                 &display_text,
                 Some(mapping),
             )
+            .map(|wrapped| WrappedBlock {
+                code_total_lines,
+                resolved_text_hash,
+                ..wrapped
+            })
         }?;
         self.wrap_cache
             .insert_with_freshness(wrapped.clone(), freshness, self.text_variant);

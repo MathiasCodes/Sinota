@@ -29,7 +29,7 @@ change. A command switches numbering on and off.
 | 194C Hidden numbering line | risky | open | — |
 | 194D Toggle command | risky | open | — |
 | 194E Enter and merging keep the line | risky | open | — |
-| 194F Clicks on displayed code blocks | risky | open | — |
+| 194F Clicks on displayed code blocks | risky | done | see Git log |
 
 Status values: `open`, `in progress`, `review`, `done`.
 
@@ -88,3 +88,5 @@ function of B. F comes before C, because C needs working clicks on code blocks.
 - Check Journal Stream, backlinks, block excerpt, Split View and the task
   cockpit.
 - Try a task, a heading, a code block and a callout as list items.
+- In Edit mode, click into the code of another block, with and without
+  numbering: the cursor lands on the clicked character.

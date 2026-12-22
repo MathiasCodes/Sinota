@@ -33,7 +33,9 @@ A non-focused block does not show its effective `list:: numbered` line.
 3. With several `list::` lines only the effective one is hidden.
 4. In the cockpit the line is hidden in the task row (table and compact layout)
    and in child rows.
-5. A click behind the hidden line enters Edit mode at the clicked character.
+5. In Edit mode, a click behind the hidden line of another block places the
+   cursor at the clicked character (`spec/20-editor-interaction.md` AC-M1; in
+   Select mode a click only selects, AC-M2).
 6. Raw text, search results and saved files are unchanged.
 7. `./check.sh` passes.
 

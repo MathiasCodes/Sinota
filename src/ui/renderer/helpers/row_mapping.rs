@@ -82,7 +82,7 @@ pub(super) fn visual_column_to_char_offset(
     _line_index: usize,
     bullet_prefix: &str,
     code_block_role: Option<CodeBlockRole>,
-    code_line_number: Option<usize>,
+    _code_line_number: Option<usize>,
     code_total_lines: Option<usize>,
     config: &VisualConfig,
 ) -> usize {
@@ -95,25 +95,19 @@ pub(super) fn visual_column_to_char_offset(
     col = col.saturating_sub(bullet_width);
 
     if matches!(code_block_role, Some(CodeBlockRole::Content)) {
+        // Continuation rows of a wrapped code line have a blank gutter.
         if config.code_block.show_line_numbers
-            && let (Some(line_no), Some(total)) = (code_line_number, code_total_lines)
+            && let Some(total) = code_total_lines
         {
             let num_width = total.to_string().len().max(1);
-            let number_str = format!("{:>width$} │ ", line_no, width = num_width);
-            let line_number_width = UnicodeWidthStr::width(number_str.as_str());
-            col = col.saturating_sub(line_number_width);
+            col = col.saturating_sub(num_width + 3); // number + " │ "
         }
-
-        // Note: Language label rendering for borderless code blocks is handled
-        // during the rendering phase, not during column mapping. This condition
-        // was retained during refactoring for potential future offset adjustments
-        // but currently requires no action.
 
         if !matches!(
             config.code_block.border_style,
             crate::core::config::BorderStyle::None
         ) {
-            col = col.saturating_sub(1);
+            col = col.saturating_sub(2); // "│ "
         }
     }
 
@@ -149,6 +143,23 @@ fn row_char_offset(visual_col: u16, row: &VisualRow, config: &VisualConfig) -> u
     // column.
     .saturating_sub(super::callout_bar_width_of(row, config))
     .saturating_sub(super::code_block::callout_frame_content_offset(row))
+    .saturating_sub(language_label_width(row, config))
+}
+
+/// Columns of the language label that a borderless code block paints before
+/// the text of its first code line.
+fn language_label_width(row: &VisualRow, config: &VisualConfig) -> usize {
+    let painted = config.code_block.show_language_label
+        && matches!(
+            config.code_block.border_style,
+            crate::core::config::BorderStyle::None
+        )
+        && row.code_line_number == Some(1)
+        && matches!(row.code_style_role(), Some(CodeBlockRole::Content));
+    match &row.code_block_language {
+        Some(language) if painted => UnicodeWidthStr::width(language.as_str()) + 3, // "[lang] "
+        _ => 0,
+    }
 }
 
 pub(super) fn screen_to_page_visual_row_index(

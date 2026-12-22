@@ -708,8 +708,8 @@ fn test_visual_column_to_char_offset_code_block() {
         Some(10),
         &config,
     );
-    // 20 - 0 (indent) - 2 (bullet) - 5 (line number: " 1 │ ") - 1 (border) = 12
-    assert_eq!(offset, 12);
+    // 20 - 0 (indent) - 2 (bullet) - 5 (line number: " 1 │ ") - 2 (border: "│ ") = 11
+    assert_eq!(offset, 11);
 
     // Code block content with line numbers (total_lines=100, so width=3)
     let offset = visual_column_to_char_offset(
@@ -722,8 +722,8 @@ fn test_visual_column_to_char_offset_code_block() {
         Some(100),
         &config,
     );
-    // 20 - 0 (indent) - 2 (bullet) - 6 (line number: "  1 │ ") - 1 (border) = 11
-    assert_eq!(offset, 11);
+    // 20 - 0 (indent) - 2 (bullet) - 6 (line number: "  1 │ ") - 2 (border: "│ ") = 10
+    assert_eq!(offset, 10);
 }
 
 #[test]

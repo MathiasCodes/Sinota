@@ -205,6 +205,20 @@ fn wrapped_block_for_click<'a>(
         .get(block_id, wrap_width, revision, render_mode)
 }
 
+/// Row and viewport column a click addresses: the top and bottom border of a
+/// code block stand for the start of the adjacent code row
+/// (`spec/40-rendering-pipeline.md` §17.3).
+fn code_border_target<'a>(
+    index: usize,
+    column: u16,
+    row_at: impl Fn(usize) -> Option<&'a crate::ui::renderer::VisualRow>,
+) -> Option<(usize, u16)> {
+    match row_at(index).and_then(crate::ui::renderer::VisualRow::code_border_step) {
+        Some(step) => Some((index.checked_add_signed(step)?, 0)),
+        None => Some((index, column)),
+    }
+}
+
 fn activate_pointer_pane_on_primary_click(
     executor: &mut crate::core::commands::CommandExecutor,
     runtime_state: &mut crate::app::runtime::state::AppRuntimeState,
@@ -363,13 +377,22 @@ fn dispatch_primary_click(
             let context = index.and_then(|i| {
                 crate::ui::renderer::page_visual_row_context(i, &runtime_state.last_page_rows)
             });
-            let position = index.and_then(|i| {
-                crate::ui::renderer::page_visual_row_to_document_position(
-                    &runtime_state.last_page_rows[i],
-                    screen_col.saturating_sub(runtime_state.last_viewport_area.x),
-                    &config.visual,
-                )
-            });
+            let rows = &runtime_state.last_page_rows;
+            let column = screen_col.saturating_sub(runtime_state.last_viewport_area.x);
+            let position = index
+                .and_then(|i| {
+                    code_border_target(i, column, |i| match rows.get(i) {
+                        Some(crate::ui::renderer::PageVisualRow::Content(row)) => Some(row),
+                        _ => None,
+                    })
+                })
+                .and_then(|(i, column)| {
+                    crate::ui::renderer::page_visual_row_to_document_position(
+                        rows.get(i)?,
+                        column,
+                        &config.visual,
+                    )
+                });
             (position, None, context)
         }
         ViewMode::JournalStream { .. } => {
@@ -382,13 +405,22 @@ fn dispatch_primary_click(
             let context = index.and_then(|i| {
                 crate::ui::renderer::stream_visual_row_context(i, &runtime_state.last_stream_rows)
             });
-            let position = index.and_then(|i| {
-                crate::ui::renderer::stream_visual_row_to_document_position(
-                    &runtime_state.last_stream_rows[i],
-                    screen_col.saturating_sub(runtime_state.last_viewport_area.x),
-                    &config.visual,
-                )
-            });
+            let rows = &runtime_state.last_stream_rows;
+            let column = screen_col.saturating_sub(runtime_state.last_viewport_area.x);
+            let position = index
+                .and_then(|i| {
+                    code_border_target(i, column, |i| match rows.get(i) {
+                        Some(crate::ui::renderer::StreamVisualRow::Content(row)) => Some(row),
+                        _ => None,
+                    })
+                })
+                .and_then(|(i, column)| {
+                    crate::ui::renderer::stream_visual_row_to_document_position(
+                        rows.get(i)?,
+                        column,
+                        &config.visual,
+                    )
+                });
             (position, context, None)
         }
         ViewMode::TasksOverview { .. }
@@ -1076,6 +1108,9 @@ fn pane_under_pointer(
         None
     }
 }
+
+#[cfg(test)]
+mod code_block_click_tests;
 
 #[cfg(test)]
 mod tests {

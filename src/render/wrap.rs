@@ -56,6 +56,15 @@ pub struct WrappedBlock {
     /// cache key, so whoever reuses cached rows compares it.
     pub inset: usize,
 
+    /// Line count of the code snippet whose decoration is part of `inset`.
+    /// Whoever reuses cached rows derives the expected decoration from it.
+    pub code_total_lines: Option<usize>,
+
+    /// Hash of the display text with block references resolved; `None` for
+    /// text without references. Referenced blocks change without a new
+    /// revision of this one, so whoever reuses cached rows compares it.
+    pub resolved_text_hash: Option<u64>,
+
     /// Render mode (raw vs display)
     pub render_mode: RenderMode,
 
@@ -165,6 +174,8 @@ impl WrappedBlock {
             revision,
             wrap_width,
             inset: 0,
+            code_total_lines: None,
+            resolved_text_hash: None,
             render_mode,
             text: String::new(),
             display_mapping: None,
@@ -190,6 +201,8 @@ impl WrappedBlock {
             revision,
             wrap_width,
             inset: 0,
+            code_total_lines: None,
+            resolved_text_hash: None,
             render_mode,
             text: text.to_string(),
             display_mapping,
@@ -198,8 +211,9 @@ impl WrappedBlock {
     }
 
     /// Wrap `text` narrower by `inset` columns while keeping `wrap_width` as
-    /// the cache width. Callouts and numbered items reserve their columns this
-    /// way, so renderer, commands and click mapping find the same cache entry.
+    /// the cache width. Callouts, numbered items and code-block decorations
+    /// reserve their columns this way, so renderer, commands and click mapping
+    /// find the same cache entry.
     pub fn from_text_inset(
         block_id: BlockId,
         revision: u64,
