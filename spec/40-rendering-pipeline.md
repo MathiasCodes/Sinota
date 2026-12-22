@@ -1009,6 +1009,8 @@ cluster of width 1.
   - Use `visual.standard_bullet` for non-collapsed blocks.
   - Use `visual.collapsed_bullet` for collapsed blocks.
   - Bullet width contributes to `prefix_width` for wrap and coordinate mapping.
+  - Items of a numbered list show a number instead; its prefix, wrap width and
+    coordinate mapping follow `spec/194-numbered-lists.md` §4.
 - Behavior is identical in Single Page and Journal Stream modes.
 
 ### 4.9 Inline Image Reserved Rows

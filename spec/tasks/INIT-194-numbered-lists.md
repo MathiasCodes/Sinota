@@ -1,0 +1,83 @@
+# Initiative 194 — Numbered Lists
+
+Version: `0.194.0-initiative` · Started: 2026-12-22 · Start commit: 94d3e0a
+
+Branch: `feature/init-194-numbered-lists`
+
+## Goal
+
+The user marks a list of blocks as numbered with `list:: numbered`. Its items
+show `1.`, `2.`, … instead of bullets, and the numbers follow every structural
+change. A command switches numbering on and off.
+
+## Specs
+
+- `spec/194-numbered-lists.md` (new)
+- Adjusted: `spec/20-editor-interaction.md` §4.1, §4.9a;
+  `spec/40-rendering-pipeline.md` §4.8; `spec/60-content-formatting.md` §10;
+  `spec/95-persistence.md` §3.3; `spec/180-task-cockpit.md` §3.4;
+  `docs/markdown-format.md` §5, §6
+- Relied on: `spec/60-content-formatting.md` §3.4B (callout bar and frame),
+  `spec/144-block-excerpt-view.md` §7
+
+## Tasks
+
+| Task | Risk | Status | Commit |
+|---|---|---|---|
+| 194A One source for the block prefix | risky | open | — |
+| 194B Numbered rendering | risky | open | — |
+| 194C Hidden numbering line | risky | open | — |
+| 194D Toggle command | risky | open | — |
+| 194E Enter and merging keep the line | risky | open | — |
+
+Status values: `open`, `in progress`, `review`, `done`.
+
+Order: A, B, then C, D and E one after another; D and E use the recognition
+function of B.
+
+## Decisions
+
+- 2026-12-22: Ordinary text property instead of reserved metadata: no format
+  change, editable and searchable.
+- 2026-12-22: Name `list:: numbered`, one line at the list's owner.
+- 2026-12-22: The line is hidden in non-focused display.
+- 2026-12-22: A collapsed item shows `2▶`.
+- 2026-12-22: Each level counts independently, decimal only.
+- 2026-12-22: Command List only, no default key.
+- 2026-12-22: No export as `1.` Markdown.
+- 2026-12-22 (Product Owner, not asked): key and value are case-insensitive
+  and the last `list::` line decides; numbers are right-aligned; cockpit task
+  rows keep bullets; with several selected blocks the first one decides.
+- 2026-12-22 (Product Owner, not asked; found while planning): Enter and
+  merging keep the line at the list's owner. Otherwise Enter at the end of the
+  title would move the line into the new block and end the numbering.
+- 2026-12-22 (Product Owner, not asked; found while planning): child blocks
+  keep the ordinary indentation, so below a `10. ` item they start left of the
+  item's text.
+- 2026-12-22 (Product Owner, not asked; found while planning): on the root of a
+  block excerpt the command is a no-op, like other edits across the excerpt
+  boundary.
+
+## Open Questions
+
+- None.
+
+## Manual Test
+
+- Create `Einkaufsliste` with a few children, select a child, run "Nummerierte
+  Liste umschalten" from the Command List: numbers appear, the property line is
+  not visible. Run it again: bullets return.
+- Edit `Einkaufsliste`: `list:: numbered` is visible and can be deleted and
+  typed again.
+- Put the cursor at the end of the title and press Enter: a new first child
+  appears and the list stays numbered. Press Delete there: the first child is
+  merged into the title and the list stays numbered.
+- Move, indent, outdent, insert and delete items; undo and redo.
+- A list with more than 9 items: numbers align. Collapse an item: `2▶`, the text
+  does not move. Long wrapped items: Up/Down and mouse clicks hit the right
+  position.
+- Run the command on a root block: all root blocks of the page are numbered and
+  the page properties contain the line.
+- Check Journal Stream, backlinks, block excerpt, Split View and the task
+  cockpit.
+- Try a task, a heading, a code block and a callout as list items.

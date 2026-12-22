@@ -2550,7 +2550,8 @@ Tag markup introduces lightweight block classification independent of page hiera
 ## 10. Explicitly Unsupported Markup
 
 - Heading levels beyond 4 (`#####` etc.)
-- Lists (`-`, `*` semantics beyond prefix)
+- Lists inside block text (`-`, `*` or `1.` lines); numbered lists of blocks
+  are specified in `spec/194-numbered-lists.md`
 - HTML
 - Nested formatting (`***bold italic***`)
 - Strikethrough (`~~text~~`)

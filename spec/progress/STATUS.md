@@ -1,20 +1,20 @@
 # Project Status
 
-Version: `0.193.0`
+Version: `0.194.0-initiative`
 
 ## Current
 
-No initiative is running; Initiative 193 (callout blocks,
-`spec/60-content-formatting.md` §3.4B) is merged into `main` as `0.193.0`.
+Initiative 194 (numbered lists, `spec/194-numbered-lists.md`) on branch
+`feature/init-194-numbered-lists`; tasks 194A–194E, see
+`spec/tasks/INIT-194-numbered-lists.md`.
 `0.190.0` was the first official release; the latest release tag is
 `v0.193.0`.
 Development runs in the public `Sinota` repository; `Sinota-Dev` remains a
-frozen private archive. The numbered-lists concept lies unmerged on
-`feature/numbered-lists`.
+frozen private archive.
 
 ## Next
 
-Next initiative as decided with the user.
+194A (one source for the block prefix), then 194B to 194E in order.
 
 Later: Undo of a cockpit fold or `Ctrl+T` also restores block text
 changed meanwhile by non-undoable commands such as page rename; Redo of a text

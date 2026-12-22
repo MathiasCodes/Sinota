@@ -241,7 +241,7 @@ reserved metadata keys and remain ordinary text.
 
 - Every other `key:: value` continuation line, even if an application
   interprets it for display or querying, remains ordinary editable
-  block text. This includes `due::`, `priority::`, `template::`
+  block text. This includes `due::`, `priority::`, `template::`, `list::`
   and unknown keys. Their order relative to other text matters.
 - Inside code fences, metadata-looking lines are plain text.
 - Duplicate or malformed metadata has parser-specific tolerant handling;
@@ -271,6 +271,11 @@ A page rename may update recognised link targets according to
 Template metadata `template::` remains an ordinary block-text line
 subject to the template feature's interpretation; it does not introduce
 an independent file format.
+
+The line `list:: numbered` displays the children of its block, or in
+frontmatter the root blocks of the page, with numbers instead of bullets.
+Numbers are never stored: every block is still written as a `- ` bullet, and
+a `1. ` line is not a block.
 
 Task source blocks use an exact beginning-of-text prefix:
 `TODO `, `DOING ` or `DONE `. Their metadata remains normal

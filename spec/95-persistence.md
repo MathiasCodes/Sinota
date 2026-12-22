@@ -293,6 +293,9 @@ a property line, because `::` is not followed by a space.
 - `time::` — Ordinary non-metadata block text, optionally interpreted as
   intervals on tasks and completed intervals on other content blocks under
   `spec/184-task-time-tracking.md`; repeated lines remain distinct text lines
+- `list::` — Ordinary non-metadata block text; the value `numbered` displays
+  the block's children, or in frontmatter the page's root blocks, with numbers
+  (`spec/194-numbered-lists.md`); no file-format migration
 
 ### 3.4 Unknown Properties
 

@@ -732,6 +732,10 @@ Enter at start of block:
 - If the current block is **not empty**: cursor moves to the new block
 - If the current block is **empty**: cursor remains in the current block
 
+A `list:: numbered` line at the end of a block stays with that block when it is
+split (Enter) or merged with a following block (§4.3, §4.4); see
+`spec/194-numbered-lists.md` §6.
+
 ### 4.2 Hard Line Breaks
 
 - Shift+Enter inserts \n into block text
@@ -904,6 +908,11 @@ Selection-wrap extension:
   MUST NOT remap it to a collapsed source-page ancestor just because that source
   instance is hidden in main content.
 - **Scope:** Works identically in Single Page and Journal Stream modes.
+
+### 4.9a Numbered Lists (Select + Edit)
+- **Command:** `ToggleNumberedList`, no default keybinding. It adds or removes
+  the `list:: numbered` line of the list that contains the current block;
+  behaviour and availability: `spec/194-numbered-lists.md` §5.
 
 ### 4.10 Task Status Cycle (TODO -> DOING -> DONE)
 - **Command:** `CycleTaskStatus`
