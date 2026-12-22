@@ -1,5 +1,6 @@
 use crate::core::commands::helpers::structure::outdent_block_one_level_line_stable;
 use crate::core::document::BlockId;
+use crate::core::format::end_before_numbering_line;
 use crate::core::text::TextBuffer;
 use crate::core::view_mode::ViewMode;
 
@@ -31,16 +32,27 @@ impl CommandExecutor {
             (cursor.block_id, cursor.byte_offset)
         };
 
+        // With the cursor before a trailing numbering line, Enter splits the
+        // body as if the line were absent; the line stays with this block
+        // (`spec/194-numbered-lists.md` §6).
+        let (body, numbering_suffix) = match self.document.get_block(&current_block_id) {
+            Some(block) => {
+                let mut body = block.text_content();
+                let end = end_before_numbering_line(&body);
+                let suffix = if byte_offset <= end {
+                    body.split_off(end)
+                } else {
+                    String::new()
+                };
+                (body, suffix)
+            }
+            None => return CommandResult::failure(),
+        };
+
         // TBL-7: Enter inside a recognized table segment should insert a
         // line break in the same block instead of splitting block structure.
-        let split_inside_table_segment =
-            if let Some(block) = self.document.get_block(&current_block_id) {
-                let block_text = block.text_content();
-                looks_like_markdown_table_candidate(&block_text)
-                    && is_cursor_inside_markdown_table_segment(&block_text, byte_offset)
-            } else {
-                false
-            };
+        let split_inside_table_segment = looks_like_markdown_table_candidate(&body)
+            && is_cursor_inside_markdown_table_segment(&body, byte_offset);
 
         // Save state for transaction BEFORE making any changes
         let before_state = self.document.clone();
@@ -84,9 +96,9 @@ impl CommandExecutor {
                 None => return CommandResult::failure(),
             };
             let is_property = block.is_property_block();
-            let is_heading = crate::core::format::detect_heading(&block.text.to_string()).is_some();
-            let is_empty_property = is_property && block.text.to_string().trim().is_empty();
-            let is_empty_non_property = !is_property && block.text.to_string().trim().is_empty();
+            let is_heading = crate::core::format::detect_heading(&body).is_some();
+            let is_empty_property = is_property && body.trim().is_empty();
+            let is_empty_non_property = !is_property && body.trim().is_empty();
             let can_outdent = block.parent.and_then(|parent_id| {
                 self.document.get_block(&parent_id).map(|parent| {
                     parent.parent.is_some()
@@ -94,7 +106,7 @@ impl CommandExecutor {
                 })
             });
             (
-                block.text.len_bytes(),
+                body.len(),
                 block.parent,
                 is_property,
                 is_heading,
@@ -191,9 +203,8 @@ impl CommandExecutor {
             SplitMode::AtEnd
         } else {
             // Split in middle: split text between blocks
-            let block = self.document.get_block(&current_block_id).unwrap();
-            let left = block.text.slice(0, byte_offset);
-            let right = block.text.slice(byte_offset, text_len);
+            let left = format!("{}{numbering_suffix}", &body[..byte_offset]);
+            let right = body[byte_offset..].to_string();
             SplitMode::InMiddle { left, right }
         };
 

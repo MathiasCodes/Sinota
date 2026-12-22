@@ -37,8 +37,10 @@ does not move or damage its `list:: numbered` line.
    before the line; the cursor is at the merge point and reparenting is
    unchanged.
 4. Delete and Ctrl+Delete at the end of the text before the line act as at the
-   end of the block: they merge the first child or next block, or do nothing
-   when there is none. The line is never joined to the text.
+   end of the block: Delete merges the first child or next block, Ctrl+Delete
+   the next block on the same level; they do nothing when there is none. The
+   line is never joined to the text, also not by Ctrl+Delete inside the last
+   word. A merged block's own trailing numbering line is dropped.
 5. With the cursor inside or behind the line, and for blocks without an
    effective trailing line, Enter behaves as before.
 6. Undo and Redo restore text, structure and cursor exactly.

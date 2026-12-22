@@ -3,6 +3,7 @@ use super::super::transaction::{BlockStructureOp, TransactionDelta};
 use super::super::types::{Command, CommandResult, EditorMode, InvalidationSet};
 use crate::core::config::SmartQuotes;
 use crate::core::document::PageKey;
+use crate::core::format::{end_before_numbering_line, text_to_merge_into};
 
 impl CommandExecutor {
     fn capture_text_edit_delta(
@@ -1199,16 +1200,20 @@ impl CommandExecutor {
             (cursor.block_id, cursor.byte_offset)
         };
 
-        let text_len = {
+        let (text_len, body_end) = {
             let block = match self.document.get_block(&block_id) {
                 Some(b) => b,
                 None => return CommandResult::failure(),
             };
-            block.text.len_bytes()
+            (
+                block.text.len_bytes(),
+                end_before_numbering_line(&block.text_content()),
+            )
         };
 
-        // If at end of block, attempt merge with next sibling
-        if byte_offset >= text_len {
+        // If at end of block, or before a trailing numbering line, attempt
+        // merge with next sibling
+        if byte_offset >= text_len || byte_offset == body_end {
             return self.execute_merge_at_block_end();
         }
 
@@ -1316,26 +1321,34 @@ impl CommandExecutor {
             (cursor.block_id, cursor.byte_offset)
         };
 
-        // At end of block: merge with next then delete into merged text
-        let text_len = {
+        // At end of block, or before a trailing numbering line: merge with
+        // next then delete into merged text
+        let (text_len, body_end) = {
             let block = match self.document.get_block(&block_id) {
                 Some(b) => b,
                 None => return CommandResult::failure(),
             };
-            block.text.len_bytes()
+            (
+                block.text.len_bytes(),
+                end_before_numbering_line(&block.text_content()),
+            )
         };
 
-        if byte_offset >= text_len {
+        if byte_offset >= text_len || byte_offset == body_end {
             return self.execute_delete_word_forward_merge();
         }
 
-        let text = {
+        let mut text = {
             let block = match self.document.get_block(&block_id) {
                 Some(b) => b,
                 None => return CommandResult::failure(),
             };
             block.text.to_string()
         };
+        // Before a trailing numbering line, the deletion never reaches it.
+        if byte_offset < body_end {
+            text.truncate(body_end);
+        }
 
         let (start, end) = match self.delete_word_forward_range(&text, byte_offset) {
             Some(r) => r,
@@ -1389,7 +1402,7 @@ impl CommandExecutor {
         let before_mode = self.editor_mode.clone();
 
         // Fetch texts and lengths
-        let (current_text, prev_text_len, merged_text) = {
+        let (current_text, merge_point, merged_text) = {
             let current_block = match self.document.get_block(&current_block_id) {
                 Some(b) => b,
                 None => return CommandResult::failure(),
@@ -1399,23 +1412,22 @@ impl CommandExecutor {
                 None => return CommandResult::failure(),
             };
             let mut merged = prev_block.text.to_string();
-            merged.push_str(&current_block.text.to_string());
-            (
-                current_block.text.to_string(),
-                prev_block.text.len_bytes(),
-                merged,
-            )
+            let merge_point = end_before_numbering_line(&merged);
+            let current_text = current_block.text.to_string();
+            let incoming = text_to_merge_into(&merged, &current_text).to_string();
+            merged.insert_str(merge_point, &incoming);
+            (incoming, merge_point, merged)
         };
 
         // Compute delete start in merged text at merge boundary position
-        let delete_start = match self.delete_word_backward_start(&merged_text, prev_text_len) {
+        let delete_start = match self.delete_word_backward_start(&merged_text, merge_point) {
             Some(s) => s,
             None => return CommandResult::failure(),
         };
         let merged_text_after = format!(
             "{}{}",
             &merged_text[..delete_start],
-            &merged_text[prev_text_len..]
+            &merged_text[merge_point..]
         );
 
         let delta = {
@@ -1449,7 +1461,7 @@ impl CommandExecutor {
                     deleted_text: current_block.text_content(),
                     merged_text_before: prev_block.text_content(),
                     merged_text_after,
-                    merged_offset_before: prev_text_len,
+                    merged_offset_before: merge_point,
                     page_key,
                     deleted_parent,
                     deleted_index_in_parent,
@@ -1464,8 +1476,8 @@ impl CommandExecutor {
                 Some(b) => b,
                 None => return CommandResult::failure(),
             };
-            prev_block.insert_text(prev_text_len, &current_text);
-            prev_block.delete_text(delete_start, prev_text_len);
+            prev_block.insert_text(merge_point, &current_text);
+            prev_block.delete_text(delete_start, merge_point);
         }
 
         if self
@@ -1540,18 +1552,28 @@ impl CommandExecutor {
                 Some(b) => b,
                 None => return CommandResult::failure(),
             };
-            (current_block.text.to_string(), next_block.text.to_string())
+            let current_text = current_block.text.to_string();
+            let next_text = next_block.text.to_string();
+            let incoming = text_to_merge_into(&current_text, &next_text).to_string();
+            (current_text, incoming)
         };
 
-        let current_len = current_text.len();
-        let mut merged = current_text.clone();
+        // A trailing numbering line is set aside, so word deletion cannot
+        // reach into it.
+        let merge_point = end_before_numbering_line(&current_text);
+        let mut merged = current_text[..merge_point].to_string();
         merged.push_str(&next_text);
 
-        let (start, end) = match self.delete_word_forward_range(&merged, current_len) {
+        let (start, end) = match self.delete_word_forward_range(&merged, merge_point) {
             Some(r) => r,
             None => return CommandResult::success(InvalidationSet::new()),
         };
-        let merged_text_after = format!("{}{}", &merged[..start], &merged[end..]);
+        let merged_text_after = format!(
+            "{}{}{}",
+            &merged[..start],
+            &merged[end..],
+            &current_text[merge_point..]
+        );
 
         let delta = {
             let current_block = match self.document.get_block(&current_block_id) {
@@ -1581,7 +1603,7 @@ impl CommandExecutor {
                     deleted_text: next_block.text_content(),
                     merged_text_before: current_block.text_content(),
                     merged_text_after,
-                    merged_offset_before: current_len,
+                    merged_offset_before: merge_point,
                     page_key,
                     deleted_parent,
                     deleted_index_in_parent,
@@ -1596,7 +1618,7 @@ impl CommandExecutor {
                 Some(b) => b,
                 None => return CommandResult::failure(),
             };
-            current_block.insert_text(current_len, &next_text);
+            current_block.insert_text(merge_point, &next_text);
             current_block.delete_text(start, end);
         }
 

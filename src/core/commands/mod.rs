@@ -68,6 +68,7 @@ use crate::core::cursor::Cursor;
 #[cfg(test)]
 use crate::core::document::Document;
 use crate::core::document::{BlockId, PageKey};
+use crate::core::format::{end_before_numbering_line, text_to_merge_into};
 #[cfg(test)]
 use crate::core::view_mode::ViewMode;
 
@@ -176,6 +177,21 @@ impl CommandExecutor {
         }
 
         let before_mode = self.editor_mode.clone();
+        // The merged text goes before a trailing numbering line (§6).
+        let (merge_point, incoming) = match (
+            self.document.get_block(&prev_block_id),
+            self.document.get_block(&current_block_id),
+        ) {
+            (Some(target), Some(merged)) => {
+                let target = target.text_content();
+                let merged = merged.text_content();
+                (
+                    end_before_numbering_line(&target),
+                    text_to_merge_into(&target, &merged).to_string(),
+                )
+            }
+            _ => return CommandResult::failure(),
+        };
         let delta = {
             let current_block = match self.document.get_block(&current_block_id) {
                 Some(b) => b,
@@ -185,6 +201,8 @@ impl CommandExecutor {
                 Some(b) => b,
                 None => return CommandResult::failure(),
             };
+            let mut merged_text_after = prev_block.text_content();
+            merged_text_after.insert_str(merge_point, &incoming);
             let deleted_parent = current_block.parent;
             let deleted_index_in_parent = deleted_parent.and_then(|parent_id| {
                 self.document.get_block(&parent_id).and_then(|parent| {
@@ -206,12 +224,8 @@ impl CommandExecutor {
                     deleted_block_id: current_block_id,
                     deleted_text: current_block.text_content(),
                     merged_text_before: prev_block.text_content(),
-                    merged_text_after: format!(
-                        "{}{}",
-                        prev_block.text_content(),
-                        current_block.text_content()
-                    ),
-                    merged_offset_before: prev_block.text.len_bytes(),
+                    merged_text_after,
+                    merged_offset_before: merge_point,
                     page_key,
                     deleted_parent,
                     deleted_index_in_parent,
@@ -220,24 +234,12 @@ impl CommandExecutor {
             }
         };
 
-        let (current_text, prev_text_len) = {
-            let current_block = match self.document.get_block(&current_block_id) {
-                Some(b) => b,
-                None => return CommandResult::failure(),
-            };
-            let prev_block = match self.document.get_block(&prev_block_id) {
-                Some(b) => b,
-                None => return CommandResult::failure(),
-            };
-            (current_block.text.to_string(), prev_block.text.len_bytes())
-        };
-
         {
             let prev_block = match self.document.get_block_mut(&prev_block_id) {
                 Some(b) => b,
                 None => return CommandResult::failure(),
             };
-            prev_block.insert_text(prev_text_len, &current_text);
+            prev_block.insert_text(merge_point, &incoming);
         }
 
         if self
@@ -263,7 +265,7 @@ impl CommandExecutor {
 
         let cursor = self.editor_mode.cursor_mut().unwrap();
         cursor.block_id = prev_block_id;
-        cursor.byte_offset = prev_text_len;
+        cursor.byte_offset = merge_point;
         cursor.clear_preferred_visual_x();
         self.record_transaction_with_delta(Command::DeleteBackward, delta, before_mode);
 
@@ -316,6 +318,21 @@ impl CommandExecutor {
         };
 
         let before_mode = self.editor_mode.clone();
+        // The merged text goes before a trailing numbering line (§6).
+        let (merge_point, incoming) = match (
+            self.document.get_block(&current_block_id),
+            self.document.get_block(&next_block_id),
+        ) {
+            (Some(target), Some(merged)) => {
+                let target = target.text_content();
+                let merged = merged.text_content();
+                (
+                    end_before_numbering_line(&target),
+                    text_to_merge_into(&target, &merged).to_string(),
+                )
+            }
+            _ => return CommandResult::failure(),
+        };
         let delta = {
             let current_block = match self.document.get_block(&current_block_id) {
                 Some(b) => b,
@@ -325,6 +342,8 @@ impl CommandExecutor {
                 Some(b) => b,
                 None => return CommandResult::failure(),
             };
+            let mut merged_text_after = current_block.text_content();
+            merged_text_after.insert_str(merge_point, &incoming);
             let deleted_parent = next_block.parent;
             let deleted_index_in_parent = deleted_parent.and_then(|parent_id| {
                 self.document
@@ -343,12 +362,8 @@ impl CommandExecutor {
                     deleted_block_id: next_block_id,
                     deleted_text: next_block.text_content(),
                     merged_text_before: current_block.text_content(),
-                    merged_text_after: format!(
-                        "{}{}",
-                        current_block.text_content(),
-                        next_block.text_content()
-                    ),
-                    merged_offset_before: current_block.text.len_bytes(),
+                    merged_text_after,
+                    merged_offset_before: merge_point,
                     page_key,
                     deleted_parent,
                     deleted_index_in_parent,
@@ -357,24 +372,12 @@ impl CommandExecutor {
             }
         };
 
-        let (next_text, current_text_len) = {
-            let current_block = match self.document.get_block(&current_block_id) {
-                Some(b) => b,
-                None => return CommandResult::failure(),
-            };
-            let next_block = match self.document.get_block(&next_block_id) {
-                Some(b) => b,
-                None => return CommandResult::failure(),
-            };
-            (next_block.text.to_string(), current_block.text.len_bytes())
-        };
-
         {
             let current_block = match self.document.get_block_mut(&current_block_id) {
                 Some(b) => b,
                 None => return CommandResult::failure(),
             };
-            current_block.insert_text(current_text_len, &next_text);
+            current_block.insert_text(merge_point, &incoming);
         }
 
         let reparent_insert_at = if merge_target.is_some() {
@@ -405,7 +408,7 @@ impl CommandExecutor {
 
         let cursor = self.editor_mode.cursor_mut().unwrap();
         cursor.block_id = current_block_id;
-        cursor.byte_offset = current_text_len;
+        cursor.byte_offset = merge_point;
         cursor.clear_preferred_visual_x();
         self.record_transaction_with_delta(Command::DeleteForward, delta, before_mode);
 

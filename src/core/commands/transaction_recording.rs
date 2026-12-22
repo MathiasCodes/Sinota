@@ -4,6 +4,7 @@ use super::{
     TransactionDelta, TreeOperationEntry,
 };
 use crate::core::document::{BlockId, Document, PageKey};
+use crate::core::format::end_before_numbering_line;
 use std::collections::HashSet;
 
 pub(super) fn deleted_block_entries(
@@ -272,7 +273,11 @@ impl CommandExecutor {
             }
         }
 
-        fn should_outdent_on_empty_enter(before_state: &Document, block_id: BlockId) -> bool {
+        fn should_outdent_on_empty_enter(
+            before_state: &Document,
+            block_id: BlockId,
+            byte_offset: usize,
+        ) -> bool {
             let block = match before_state.get_block(&block_id) {
                 Some(b) => b,
                 None => return false,
@@ -280,7 +285,16 @@ impl CommandExecutor {
             if block.is_property_block() {
                 return false;
             }
-            if !block.text.to_string().trim().is_empty() {
+            // Same emptiness rule as `execute_split_block`: a trailing
+            // numbering line behind the cursor does not count.
+            let text = block.text_content();
+            let end = end_before_numbering_line(&text);
+            let body = if byte_offset <= end {
+                &text[..end]
+            } else {
+                &text[..]
+            };
+            if !body.trim().is_empty() {
                 return false;
             }
             let parent_id = match block.parent {
@@ -609,7 +623,7 @@ impl CommandExecutor {
             Command::SplitBlock => {
                 if let EditorMode::Edit { cursor, .. } = before_mode {
                     let block_id = cursor.block_id;
-                    if should_outdent_on_empty_enter(before_state, block_id) {
+                    if should_outdent_on_empty_enter(before_state, block_id, cursor.byte_offset) {
                         return tree_operation_multi_delta_for_line_stable_outdent(
                             before_state,
                             block_id,

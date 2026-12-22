@@ -14,13 +14,18 @@ frozen private archive.
 
 ## Next
 
-194E (Enter and merging keep the line), then the final review and the manual
-test. 194A to 194D, 194F and 194G are done.
+All tasks (194A to 194G) are done. Final review of the complete diff since
+`94d3e0a`, then the manual test by the user, then completion as `0.194.0`.
 
 Next bugfix after 194: clicks behind a block reference `((id))` use an offset in
 the resolved text as an offset in the stored text (`ClickToPosition` does not
 check it), so the cursor lands wrongly and possibly inside a UTF-8 character;
 found by reading in the 194F review, not reproduced.
+
+Also as a bugfix after 194: Undo of a block merge recreates the merged block with
+a temporary ID and expanded, so `id::` and `collapsed::` are missing after the
+next save and references to it can break (`undo.rs`, `UndoMerge`); found by
+reading in the 194E review, not reproduced.
 
 Later: Undo of a cockpit fold or `Ctrl+T` also restores block text
 changed meanwhile by non-undoable commands such as page rename; Redo of a text
@@ -40,7 +45,8 @@ text changes (highlight cache in `span_helpers.rs`); from 194C: with a
 hand-typed `list:: numbered` between table rows, table row selection and the
 table editor see only the rows above it; from 194D: the children of a block
 with an unclosed code fence are read back as part of its text after save and
-reload (independent of numbering), block selection can leave a block excerpt
+reload (independent of numbering; merging a code block behind text also leaves
+its fence unclosed), block selection can leave a block excerpt
 with Shift+Up/Down, and undo steps recorded before a page rename keep the old
 page key; from 194G: a reload can move the cursor of a block excerpt to a
 matching block outside the excerpt; URL-launcher

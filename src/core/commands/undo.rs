@@ -209,7 +209,11 @@ impl CommandExecutor {
                                 block.increment_revision();
                             }
 
-                            let reparent_insert_at = if *deleted_parent == Some(*merged_block_id) {
+                            // Only Delete puts a merged child's children at its
+                            // former position; the other merges append them.
+                            let reparent_insert_at = if *command == Command::DeleteForward
+                                && *deleted_parent == Some(*merged_block_id)
+                            {
                                 *deleted_index_in_parent
                             } else {
                                 None
@@ -270,15 +274,22 @@ impl CommandExecutor {
                             }
                         } else {
                             // Block was a root block - restore to page
-                            // Find the position after merged_block
+                            // Find the position after merged_block, or after the
+                            // root block it is a descendant of.
+                            let mut merged_root = *merged_block_id;
+                            while let Some(parent) = self
+                                .document
+                                .get_block(&merged_root)
+                                .and_then(|block| block.parent)
+                            {
+                                merged_root = parent;
+                            }
                             let merged_index = self.document.get_page(page_key).and_then(|page| {
-                                page.root_blocks
-                                    .iter()
-                                    .position(|&id| id == *merged_block_id)
+                                page.root_blocks.iter().position(|&id| id == merged_root)
                             });
 
                             if let Some(index) = merged_index {
-                                // Insert after merged_block
+                                // Insert after that root block
                                 self.document.insert_root_block_at(
                                     page_key,
                                     index + 1,

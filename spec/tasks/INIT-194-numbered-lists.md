@@ -28,7 +28,7 @@ change. A command switches numbering on and off.
 | 194B Numbered rendering | risky | done | see Git log |
 | 194C Hidden numbering line | risky | done | see Git log |
 | 194D Toggle command | risky | done | see Git log |
-| 194E Enter and merging keep the line | risky | open | — |
+| 194E Enter and merging keep the line | risky | done | see Git log |
 | 194F Clicks on displayed code blocks | risky | done | see Git log |
 | 194G Journal navigation skips hidden frontmatter | risky | done | see Git log |
 
@@ -70,6 +70,9 @@ be released without G, because D makes frontmatter on journal days common.
   selection skip the undisplayed frontmatter of journal days; fixed here as
   194G. The alternative, no numbering for root blocks of a journal day, would
   contradict the goal for the most used pages.
+- 2026-12-22 (Product Owner, not asked; found in the 194E review): merging two
+  blocks that both end with a numbering line keeps one of them; Ctrl+Delete in
+  the text before the line never reaches it.
 
 ## Open Questions
 

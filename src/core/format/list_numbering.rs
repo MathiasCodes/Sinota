@@ -116,6 +116,26 @@ pub fn without_numbering_line(text: &str) -> Cow<'_, str> {
     }
 }
 
+/// End of the text that Enter and merging treat as the block's own (§6): where
+/// an effective numbering line that is the last line begins, including the line
+/// break before it, otherwise the end of `text`.
+pub fn end_before_numbering_line(text: &str) -> usize {
+    match numbering_line_range(text) {
+        Some(range) if range.end == text.len() && !text.ends_with('\n') => range.start,
+        _ => text.len(),
+    }
+}
+
+/// The part of `merged` that moves into `target` when the two blocks are
+/// merged (§6): a trailing numbering line is dropped if `target` has one.
+pub fn text_to_merge_into<'a>(target: &str, merged: &'a str) -> &'a str {
+    if end_before_numbering_line(target) < target.len() {
+        &merged[..end_before_numbering_line(merged)]
+    } else {
+        merged
+    }
+}
+
 /// Cells of the marker behind a number: the wider of `. ` and the collapsed
 /// bullet, so collapsing an item does not move its text.
 pub fn number_marker_width(collapsed_bullet: &str) -> usize {

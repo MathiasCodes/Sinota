@@ -358,9 +358,9 @@ mod time_tracking;
 
 #[allow(unused_imports)]
 pub use list_numbering::{
-    NUMBERING_LINE, add_numbering_line, effective_numbering_line, list_property_line,
-    number_marker_width, number_prefix, number_prefix_width, numbering_line_range,
-    remove_numbering_lines, without_numbering_line,
+    NUMBERING_LINE, add_numbering_line, effective_numbering_line, end_before_numbering_line,
+    list_property_line, number_marker_width, number_prefix, number_prefix_width,
+    numbering_line_range, remove_numbering_lines, text_to_merge_into, without_numbering_line,
 };
 #[allow(unused_imports)]
 pub use task_metadata::{

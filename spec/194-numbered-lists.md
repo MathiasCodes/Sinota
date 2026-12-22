@@ -172,7 +172,16 @@ when the block has an effective numbering line that is its last line:
   before the line, at the end of the preceding text. The cursor moves to that
   merge point. Delete and Ctrl+Delete with the cursor at the end of the
   preceding text act as at the end of the block, so they merge instead of
-  joining the line to the text.
+  joining the line to the text. As everywhere, Ctrl+Delete merges only the next
+  block on the same level, not the first child
+  (`spec/20-editor-interaction.md` §4.3.1).
+- **Merging a block with its own trailing numbering line** into such a block
+  drops the merged block's line, because the list already has one.
+- **Ctrl+Delete** with the cursor inside the preceding text deletes at most up to
+  the end of that text; it never reaches the line break or the line.
+
+If the merged text or a split leaves a code fence open before the line, the line
+is part of the snippet and has no effect (§2). Undo restores the previous state.
 
 In every other position the line behaves like ordinary text.
 
