@@ -283,7 +283,11 @@ fn test_insert_text_replaces_selection() {
 
 #[test]
 fn test_insert_text_wraps_selection_for_auto_pair() {
-    for (typed, expected_text) in [("[", "Hello [World]"), ("*", "Hello *World*")] {
+    for (typed, expected_text) in [
+        ("[", "Hello [World]"),
+        ("*", "Hello *World*"),
+        ("'", "Hello 'World'"),
+    ] {
         let config = crate::core::config::AppConfig::default();
         let mut executor = CommandExecutor::new(
             Rc::new(RefCell::new(LinkIndex::new())),

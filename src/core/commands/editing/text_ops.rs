@@ -115,6 +115,21 @@ impl CommandExecutor {
             auto_pair = None;
         }
 
+        // `spec/20` §4.7: `'` pairs only at an opening position; elsewhere it
+        // is inserted alone (apostrophes, `&'a`).
+        if let Some((opener, _closer)) = auto_pair
+            && opener == '\''
+            && !self.editor_mode.has_char_selection()
+            && {
+                // A preceding `'` is not an opening position (unlike the
+                // smart-quote `"` rule, which treats `c == opener` as one).
+                let prev = self.cursor_prev_char();
+                prev == Some('\'') || !is_quote_opening_position(prev, opener)
+            }
+        {
+            auto_pair = None;
+        }
+
         if let Some((opener, closer)) = auto_pair {
             if self.editor_mode.has_char_selection() {
                 let cursor = match self.editor_mode.cursor() {
@@ -723,6 +738,14 @@ impl CommandExecutor {
             self.property_autocomplete = None;
             self.property_autocomplete_allowed = None;
         }
+    }
+
+    /// Character before the cursor; `None` at a block start.
+    fn cursor_prev_char(&self) -> Option<char> {
+        let cursor = self.editor_mode.cursor()?;
+        let content = self.document.get_block(&cursor.block_id)?.text_content();
+        let offset = cursor.byte_offset.min(content.len());
+        content.get(..offset)?.chars().next_back()
     }
 
     fn cursor_prev_char_is_backtick(&self) -> bool {
@@ -1609,6 +1632,7 @@ fn auto_pair_chars(text: &str) -> Option<(char, char)> {
         '[' => ']',
         '{' => '}',
         '"' => '"',
+        '\'' => '\'',
         '`' => '`',
         _ => return None,
     };
@@ -1622,7 +1646,7 @@ fn auto_pair_closer_char(text: &str) -> Option<char> {
         return None;
     }
     match closer {
-        ')' | ']' | '}' | '"' | '`' => Some(closer),
+        ')' | ']' | '}' | '"' | '\'' | '`' => Some(closer),
         _ => None,
     }
 }
@@ -1650,6 +1674,7 @@ fn auto_pair_matching_closer(opener: char, smart_quotes: Option<(char, char)>) -
         '[' => Some(']'),
         '{' => Some('}'),
         '"' => Some('"'),
+        '\'' => Some('\''),
         '`' => Some('`'),
         _ => None,
     }

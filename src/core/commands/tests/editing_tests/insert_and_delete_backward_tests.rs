@@ -228,6 +228,119 @@ fn test_delete_backward_removes_auto_paired_pair() {
     assert_eq!(block.text_content(), "");
 }
 
+// ===== Straight single-quote auto-pairing (spec 191A) =====
+
+/// Types `'` at the cursor marked by `|` in `marked` and returns the text
+/// with `|` at the resulting cursor.
+fn apostrophe_after_typing(marked: &str) -> String {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let block_id = cursor_block_id(&executor);
+    let cursor = marked.find('|').unwrap();
+    let text = marked.replacen('|', "", 1);
+    executor
+        .document
+        .get_block_mut(&block_id)
+        .unwrap()
+        .insert_text(0, &text);
+    set_cursor(&mut executor, block_id, cursor);
+    assert!(
+        executor
+            .execute(Command::InsertText {
+                text: "'".to_string()
+            })
+            .success
+    );
+    let mut result = executor
+        .document
+        .get_block(&block_id)
+        .unwrap()
+        .text_content()
+        .to_string();
+    result.insert(cursor_byte_offset(&executor), '|');
+    result
+}
+
+#[test]
+fn single_quote_pairs_at_opening_positions() {
+    for (marked, expected) in [
+        ("|", "'|'"),
+        ("a\n|", "a\n'|'"),
+        ("a |", "a '|'"),
+        ("(|", "('|'"),
+        ("[|", "['|'"),
+        ("{|", "{'|'"),
+    ] {
+        assert_eq!(apostrophe_after_typing(marked), expected, "{marked}");
+    }
+}
+
+#[test]
+fn single_quote_stays_single_after_other_characters() {
+    for (marked, expected) in [
+        ("don|", "don'|"),
+        ("&|", "&'|"),
+        ("end.|", "end.'|"),
+        ("x'|", "x''|"),
+    ] {
+        assert_eq!(apostrophe_after_typing(marked), expected, "{marked}");
+    }
+}
+
+#[test]
+fn single_quote_skips_over_straight_closer_at_any_position() {
+    for (marked, expected) in [("'|'", "''|"), ("don|'t", "don'|t"), ("a |'", "a '|")] {
+        assert_eq!(apostrophe_after_typing(marked), expected, "{marked}");
+    }
+}
+
+#[test]
+fn single_quote_backspace_deletes_adjacent_pair() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let block_id = cursor_block_id(&executor);
+    executor
+        .document
+        .get_block_mut(&block_id)
+        .unwrap()
+        .insert_text(0, "a ''");
+    set_cursor(&mut executor, block_id, 3);
+
+    assert!(executor.execute(Command::DeleteBackward).success);
+    assert_eq!(cursor_byte_offset(&executor), 2);
+    let block = executor.document.get_block(&block_id).unwrap();
+    assert_eq!(block.text_content(), "a ");
+}
+
+#[test]
+fn single_quote_paired_insert_undoes_in_one_step() {
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    let block_id = cursor_block_id(&executor);
+    assert!(
+        executor
+            .execute(Command::InsertText {
+                text: "'".to_string()
+            })
+            .success
+    );
+    assert_eq!(
+        executor
+            .document
+            .get_block(&block_id)
+            .unwrap()
+            .text_content(),
+        "''"
+    );
+
+    assert!(executor.execute(Command::Undo).success);
+    assert_eq!(
+        executor
+            .document
+            .get_block(&block_id)
+            .unwrap()
+            .text_content(),
+        ""
+    );
+}
+
 // ===== Typographic quotes (spec 190A) =====
 
 /// Builds an executor with the block text from `marked` (`|` marks the

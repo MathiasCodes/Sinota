@@ -6,16 +6,17 @@ Version: `0.191.0-initiative`
 
 Initiative 191 (single quotes and apostrophe,
 `spec/tasks/INIT-191-single-quotes.md`) started 2026-12-22 on branch
-`feature/init-191-single-quotes`; 191A–191C are open. `0.190.0` is the first
+`feature/init-191-single-quotes`; 191A is done, 191B and 191C are open. `0.190.0` is the first
 official release (tag `v0.190.0`); `0.190.1` is not yet released.
 Development runs in the public `Sinota` repository; `Sinota-Dev` remains a
 frozen private archive.
 
 ## Next
 
-Assign 191A and 191C to `dev-coder`, then 191B (risky, review).
+Assign 191C to `dev-coder`, then 191B (risky, review).
 
-Later: decide smart quotes in table editor cells; quote folding in page-link
+Later: `cargo deny` fails on RUSTSEC-2026-0706 (git2 0.21, unsound
+`DiffBinaryFile::data()`, not used by Sinota; independent of 191); decide smart quotes in table editor cells; quote folding in page-link
 and tag autocomplete and the property browser; check the 30-minute CI
 timeout; test the `check-docker.sh` cargo-deny install; neutralise "Logseq" in
 `src/core` comments; spec question on line breaks in table-cell links
