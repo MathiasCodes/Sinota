@@ -360,7 +360,9 @@ impl<'a> ViewportRenderer<'a> {
             let (_, _, prefix_width) =
                 calculate_indent_and_bullet(depth, 1, prefix.text(), self.config);
             let separator_width = match cfg.separator_above.width {
-                crate::core::config::SeparatorWidth::Full => self.wrap_width + prefix_width,
+                crate::core::config::SeparatorWidth::Full => {
+                    self.block_text_width(&block_id) + prefix_width
+                }
                 crate::core::config::SeparatorWidth::Text => {
                     if let Some(first_row) = wrapped.rows.first() {
                         let first_line_text =
@@ -519,7 +521,9 @@ impl<'a> ViewportRenderer<'a> {
             let (_, _, prefix_width) =
                 calculate_indent_and_bullet(depth, 1, prefix.text(), self.config);
             let separator_width = match cfg.separator_below.width {
-                crate::core::config::SeparatorWidth::Full => self.wrap_width + prefix_width,
+                crate::core::config::SeparatorWidth::Full => {
+                    self.block_text_width(&block_id) + prefix_width
+                }
                 crate::core::config::SeparatorWidth::Text => {
                     if let Some(first_row) = wrapped.rows.first() {
                         let first_line_text =

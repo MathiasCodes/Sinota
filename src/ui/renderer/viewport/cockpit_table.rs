@@ -285,7 +285,8 @@ impl<'a> ViewportRenderer<'a> {
     ) -> Vec<VisualRow> {
         let cells =
             self.cockpit_task_cells(layout, status, metadata, source_page_key, source_block_id);
-        let prefix = self.cockpit_column_prefix(source_block_id, 0);
+        // Tasks of different lists are collected here, so they keep bullets.
+        let prefix = self.cockpit_column_prefix(self.bullet_prefix_of(source_block_id), 0);
         let wrap_width = self.wrap_width;
         self.wrap_width = layout.task_width.saturating_sub(prefix.width).max(1);
         let mut rows =

@@ -25,15 +25,16 @@ change. A command switches numbering on and off.
 | Task | Risk | Status | Commit |
 |---|---|---|---|
 | 194A One source for the block prefix | risky | done | see Git log |
-| 194B Numbered rendering | risky | open | — |
+| 194B Numbered rendering | risky | done | see Git log |
 | 194C Hidden numbering line | risky | open | — |
 | 194D Toggle command | risky | open | — |
 | 194E Enter and merging keep the line | risky | open | — |
+| 194F Clicks on displayed code blocks | risky | open | — |
 
 Status values: `open`, `in progress`, `review`, `done`.
 
-Order: A, B, then C, D and E one after another; D and E use the recognition
-function of B.
+Order: A, B, F, then C, D and E one after another; D and E use the recognition
+function of B. F comes before C, because C needs working clicks on code blocks.
 
 ## Decisions
 
@@ -57,6 +58,12 @@ function of B.
 - 2026-12-22 (Product Owner, not asked; found while planning): on the root of a
   block excerpt the command is a no-op, like other edits across the excerpt
   boundary.
+- 2026-12-22 (Product Owner, not asked; found in the 194B review): clicks on
+  non-focused code blocks are ignored, a defect older than this initiative. It
+  is fixed here as 194F, because NL-5 requires correct clicks on every item.
+- 2026-12-22 (Product Owner, not asked): a numbered horizontal rule shows its
+  number although an ordinary rule has no bullet; tag, property and namespace
+  overviews show source numbers like the other document block views.
 
 ## Open Questions
 

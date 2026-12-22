@@ -19,7 +19,7 @@ use super::types::{
 use crate::core::cache::RenderTextVariant;
 use crate::core::commands::EditorMode;
 use crate::core::config::{BorderStyle, VisualConfig};
-use crate::core::document::{Block, BlockId, Document};
+use crate::core::document::{Block, BlockId, Document, ListOwner};
 use crate::core::format::{
     FormatCache, build_display_mapping_with_options, resolve_block_refs_in_text_with_visibility,
 };
@@ -37,6 +37,7 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::widgets::Widget;
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -52,6 +53,7 @@ mod cockpit_text;
 mod cursor_projection;
 mod line_meta;
 mod neighborhood;
+mod numbering;
 mod page_rows;
 mod selection_state;
 mod span_helpers;
@@ -114,6 +116,8 @@ pub struct ViewportRenderer<'a> {
     /// Set while rendering a cockpit child block: callout markers show as
     /// stored text without bar, symbol or label (§3.4B.4).
     plain_callouts: bool,
+    /// Lists examined in this render pass; `None` for unnumbered ones.
+    numbered_lists: RefCell<HashMap<ListOwner, Option<numbering::ListPositions>>>,
     now: chrono::DateTime<chrono::Utc>,
     #[cfg(test)]
     test_locale: Option<&'static str>,
@@ -229,6 +233,7 @@ impl<'a> ViewportRenderer<'a> {
             text_variant: RenderTextVariant::Source,
             keep_first_row: false,
             plain_callouts: false,
+            numbered_lists: RefCell::default(),
             now: chrono::Utc::now(),
             #[cfg(test)]
             test_locale: None,
@@ -656,6 +661,11 @@ impl<'a> ViewportRenderer<'a> {
             query_freshness
         };
 
+        // A numbered item and a callout wrap narrower. The inset of an item
+        // changes with its list while its revision stays the same.
+        let list_inset = self.list_text_inset(&block_id);
+        let inset = list_inset + self.callout_text_inset(&text);
+
         if let Some(cached) = self.wrap_cache.get_with_freshness(
             block_id,
             self.wrap_width,
@@ -663,7 +673,8 @@ impl<'a> ViewportRenderer<'a> {
             render_mode,
             freshness,
             self.text_variant,
-        ) {
+        ) && cached.inset == inset
+        {
             return Ok(cached.clone());
         }
         let wrapped = if render_mode == RenderMode::FocusedRaw {
@@ -674,7 +685,7 @@ impl<'a> ViewportRenderer<'a> {
                 block_id,
                 revision,
                 self.wrap_width,
-                self.callout_text_inset(&text),
+                inset,
                 render_mode,
                 &text,
                 None,
@@ -723,7 +734,7 @@ impl<'a> ViewportRenderer<'a> {
                     &resolved_text,
                     &mapping,
                     &self.config.table,
-                    self.wrap_width,
+                    self.wrap_width.saturating_sub(list_inset),
                 )
             };
             if let Some(info) = callout {
@@ -747,17 +758,16 @@ impl<'a> ViewportRenderer<'a> {
                 self.calculate_code_block_decoration_width(&resolved_text)
             };
             let adjusted_wrap_width = self.wrap_width.saturating_sub(decoration_width);
-            // A callout reserves its frame or bar columns; it keeps the
-            // unadjusted cache width so clicks find the entry.
-            let frame_inset = self.callout_text_inset(&text);
-
+            // The inset is not part of the cache width, so lookups with the
+            // viewport width find the entry. That does not hold for code
+            // blocks, whose entry is stored under `adjusted_wrap_width`.
             #[cfg(feature = "perf")]
             let _wrap_timer = RenderWrapTimer::new();
             WrappedBlock::from_text_inset(
                 block_id,
                 revision,
                 adjusted_wrap_width,
-                frame_inset,
+                inset,
                 render_mode,
                 &display_text,
                 Some(mapping),
@@ -915,7 +925,7 @@ impl<'a> Widget for ViewportWidget<'a> {
                     let bullet_prefix = visual_row.prefix.text();
                     let (indent, prefix, prefix_width) = calculate_indent_and_bullet(
                         visual_row.depth,
-                        1,
+                        visual_row.separator_prefix_line(),
                         bullet_prefix,
                         self.config,
                     );

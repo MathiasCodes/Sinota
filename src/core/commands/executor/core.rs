@@ -13,6 +13,7 @@ use crate::core::config::{
 };
 use crate::core::cursor::Cursor;
 use crate::core::document::{BlockId, Document, Page, PageKey};
+use crate::core::format::number_marker_width;
 use crate::core::index::LinkIndex;
 use crate::core::page_stats::PageStats;
 use crate::core::view_mode::{
@@ -26,6 +27,7 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 use std::rc::Rc;
+use unicode_width::UnicodeWidthStr;
 
 use super::super::transaction::Transaction;
 use super::super::types::{
@@ -195,6 +197,11 @@ pub struct CommandExecutor {
     /// Display width of the bar segment of a bar-style callout (bar glyph and
     /// the gap of `visual.standard_bullet`); bar-style callouts wrap narrower.
     pub(in crate::core::commands) callout_bar_width: usize,
+    /// Display width of `visual.standard_bullet` and of the marker behind a
+    /// list number; numbered items wrap narrower by their difference plus the
+    /// digits.
+    pub(in crate::core::commands) standard_bullet_width: usize,
+    pub(in crate::core::commands) number_marker_width: usize,
     /// Latest viewport height in rows for Select-mode page jumps.
     pub(in crate::core::commands) selection_jump_viewport_rows: usize,
     /// One-step guard that prevents immediate re-entry into table-row navigation
@@ -335,6 +342,14 @@ impl CommandExecutor {
             callouts: CalloutsConfig::default(),
             callout_bar_width: crate::core::config::callout_bar_width(
                 &crate::core::config::VisualConfig::default().standard_bullet,
+            ),
+            standard_bullet_width: UnicodeWidthStr::width(
+                crate::core::config::VisualConfig::default()
+                    .standard_bullet
+                    .as_str(),
+            ),
+            number_marker_width: number_marker_width(
+                &crate::core::config::VisualConfig::default().collapsed_bullet,
             ),
             selection_jump_viewport_rows: 0,
             table_row_boundary_exit: None,
@@ -565,6 +580,14 @@ impl CommandExecutor {
             self.callout_bar_width = bar_width;
             self.wrap_cache.clear();
         }
+    }
+
+    /// Set the configured bullets (`visual.standard_bullet` and
+    /// `visual.collapsed_bullet`), which decide how much narrower commands
+    /// wrap the items of numbered lists.
+    pub fn set_list_bullets(&mut self, standard_bullet: &str, collapsed_bullet: &str) {
+        self.standard_bullet_width = UnicodeWidthStr::width(standard_bullet);
+        self.number_marker_width = number_marker_width(collapsed_bullet);
     }
 
     /// Effective link schemes used to detect external links (shared, so

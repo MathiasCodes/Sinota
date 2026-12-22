@@ -19,6 +19,7 @@ foreign negative fixtures alongside native content.
 | `pages/Tasks.md` | Four blocks; TODO, TODO, DOING, DONE; first due date plain with no backlink; second due date linked with backlink; priority text remains source text |
 | `pages/Fenced Code.md` | First root starts a native three-backtick fenced snippet with a language identifier; internal `- this line` is *not* a child, and internal `id::` is *not* metadata; exactly one child follows the closed fence; second root contains nested quote/attribution convention |
 | `journals/2026_10_27.md` | Journal identity is 2026-10-27; two ordered roots with a nested TODO and hard-line-break continuation; `tags::` is preserved on disk but not shown in the journal UI (UI hiding is covered by `test_property_rendering_journal_page` in `src/ui/tests/page_tests/property_rendering_tests.rs` and `tests/integration_journal_properties.rs`) |
+| `pages/Numbered List.md` | Frontmatter `list:: numbered` and the same line as ordinary text of the first root, which owns two children; both lines are preserved verbatim |
 | `pages/Empty.md` | One empty root content block; canonical saved form `- ` followed by a line ending |
 | `pages/Work%2FAlpha.md` | Display name `Work/Alpha`, page key `work/alpha`, two levels of blocks and preserved alias |
 | `pages/Literal%252FSlug.md` | Display name `Literal%2FSlug`: literal percent escape-looking characters are not decoded to a hierarchy separator |

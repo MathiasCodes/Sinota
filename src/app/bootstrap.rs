@@ -165,6 +165,10 @@ pub(crate) fn initialize_startup_context(
         config.visual.callouts.clone(),
         &config.visual.standard_bullet,
     );
+    executor.set_list_bullets(
+        &config.visual.standard_bullet,
+        &config.visual.collapsed_bullet,
+    );
     surface_startup_config_warnings(
         &mut executor,
         locale_warning

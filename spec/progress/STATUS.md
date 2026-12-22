@@ -5,7 +5,7 @@ Version: `0.194.0-initiative`
 ## Current
 
 Initiative 194 (numbered lists, `spec/194-numbered-lists.md`) on branch
-`feature/init-194-numbered-lists`; tasks 194A–194E, see
+`feature/init-194-numbered-lists`; tasks 194A–194F, see
 `spec/tasks/INIT-194-numbered-lists.md`.
 `0.190.0` was the first official release; the latest release tag is
 `v0.193.0`.
@@ -14,7 +14,8 @@ frozen private archive.
 
 ## Next
 
-194B (numbered rendering), then 194C to 194E in order. 194A is done.
+194F (clicks on displayed code blocks), then 194C to 194E in order. 194A and
+194B are done.
 
 Later: Undo of a cockpit fold or `Ctrl+T` also restores block text
 changed meanwhile by non-undoable commands such as page rename; Redo of a text

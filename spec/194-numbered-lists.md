@@ -86,7 +86,8 @@ Status: Specified; implementation in Initiative 194.
 - The prefix uses the style of the bullet it replaces. It appears on the first
   visual row of the block; further rows are blank for the prefix width.
 - All kinds of content block are numbered, including headings, tasks, code,
-  tables, query blocks and callouts. The bar or frame of a callout follows the
+  tables, query blocks, callouts and horizontal rules, which have no bullet
+  otherwise. The bar or frame of a callout follows the
   prefix (`spec/60-content-formatting.md` §3.4B).
 - The focused block keeps its number while it is edited.
 - Child blocks keep the ordinary indentation of `visual.indent_width` per
@@ -118,7 +119,8 @@ Status: Specified; implementation in Initiative 194.
 
 A block shows the number of its position in the source page wherever it is
 rendered as a document block: single page, Journal Stream, backlinks sections,
-block excerpt view (including the excerpt root) and both Split View panes.
+tag, property and namespace overviews, block excerpt view (including the excerpt
+root) and both Split View panes.
 
 In the task cockpit, task rows keep their bullet, because tasks from different
 lists are collected there, and hide an effective numbering line. Child rows

@@ -34,7 +34,7 @@ impl<'a> ViewportRenderer<'a> {
         selected: bool,
         prefix: BlockPrefix,
     ) -> VisualRow {
-        let text = "─".repeat(self.wrap_width);
+        let text = "─".repeat(self.block_text_width(&block_id));
         let spans = self.build_horizontal_rule_spans(text.len());
         VisualRow {
             block_id,
@@ -423,7 +423,7 @@ impl<'a> ViewportRenderer<'a> {
         // y-position (spec §4.9). When the viewport size is unknown
         // (test fixtures), height falls back to `available_w` so tests
         // stay deterministic.
-        let available_w = self.wrap_width.max(1);
+        let available_w = self.block_text_width(&block_id);
         let fraction = self
             .config
             .inline_images

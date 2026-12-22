@@ -178,6 +178,10 @@ pub(crate) fn process_pending_workspace_switch(
         config.visual.callouts.clone(),
         &config.visual.standard_bullet,
     );
+    new_executor.set_list_bullets(
+        &config.visual.standard_bullet,
+        &config.visual.collapsed_bullet,
+    );
 
     crate::app::bootstrap::initialize_startup_mode(&mut new_executor, &new_workspace_dir, config);
     if let Some(conflict_state) = &git_startup_state.conflict_state {

@@ -307,7 +307,8 @@ pub(super) fn apply_parent_focus_connector(
                 replace_char_at(indent, parent_column, '╰');
                 if parent_column + 1 < indent.len() {
                     replace_char_at(indent, parent_column + 1, '─');
-                } else if !prefix.is_empty() {
+                } else if prefix.chars().next().is_some_and(|c| !c.is_ascii_digit()) {
+                    // A list number is never overwritten.
                     replace_char_at(prefix, 0, '─');
                 }
             }
@@ -344,7 +345,13 @@ pub(super) fn paint_parent_focus_connector(
             ParentFocusConnectorKind::Vertical => set_cell(buf, parent_column, "│"),
             ParentFocusConnectorKind::Corner => {
                 set_cell(buf, parent_column, "╰");
-                set_cell(buf, parent_column + 1, "─");
+                // A list number is never overwritten.
+                let holds_digit = buf
+                    .cell((x.saturating_add(parent_column as u16 + 1), y))
+                    .is_some_and(|cell| cell.symbol().starts_with(|c: char| c.is_ascii_digit()));
+                if !holds_digit {
+                    set_cell(buf, parent_column + 1, "─");
+                }
             }
         }
     }

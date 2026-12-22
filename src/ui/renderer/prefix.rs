@@ -4,6 +4,7 @@
 //! Drawing and coordinate mapping read it from there.
 
 use crate::core::config::VisualConfig;
+use crate::core::format::number_prefix;
 use std::sync::Arc;
 use unicode_width::UnicodeWidthStr;
 
@@ -13,6 +14,8 @@ use unicode_width::UnicodeWidthStr;
 pub struct BlockPrefix {
     text: Arc<str>,
     width: usize,
+    /// A list number rather than a bullet.
+    number: bool,
 }
 
 impl BlockPrefix {
@@ -26,7 +29,25 @@ impl BlockPrefix {
         Self {
             text: Arc::from(text),
             width: UnicodeWidthStr::width(text),
+            number: false,
         }
+    }
+
+    /// The number of the item at the 1-based `position` in a numbered list of
+    /// `count` items (`spec/194-numbered-lists.md` §4.1).
+    pub fn numbered(position: usize, count: usize, collapsed: bool, config: &VisualConfig) -> Self {
+        let text = number_prefix(position, count, collapsed, &config.collapsed_bullet);
+        Self {
+            width: UnicodeWidthStr::width(text.as_str()),
+            text: Arc::from(text),
+            number: true,
+        }
+    }
+
+    /// Whether the prefix is a list number. Unlike a bullet it is also shown
+    /// in front of a horizontal rule.
+    pub fn is_number(&self) -> bool {
+        self.number
     }
 
     pub fn text(&self) -> &str {

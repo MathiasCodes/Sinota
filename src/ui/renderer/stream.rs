@@ -303,7 +303,7 @@ impl<'a> Widget for StreamViewportWidget<'a> {
                                 let (indent, prefix, mut prefix_width) =
                                     calculate_indent_and_bullet(
                                         visual_row.depth,
-                                        1,
+                                        visual_row.separator_prefix_line(),
                                         bullet_prefix,
                                         self.config,
                                     );

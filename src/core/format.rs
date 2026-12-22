@@ -351,10 +351,16 @@ mod block_analysis;
 mod display_mapping;
 mod external_link;
 mod inline;
+mod list_numbering;
 mod markdown_link;
 mod task_metadata;
 mod time_tracking;
 
+#[allow(unused_imports)]
+pub use list_numbering::{
+    effective_numbering_line, list_property_line, number_marker_width, number_prefix,
+    number_prefix_width,
+};
 #[allow(unused_imports)]
 pub use task_metadata::{
     DueDateSyntax, ParsedTaskMetadata, TaskMetadataError, TaskPriority, parse_task_metadata,

@@ -8,6 +8,7 @@
 //! selectable. A collapsed block shows no descendants.
 
 use crate::core::document::BlockId;
+use crate::ui::renderer::BlockPrefix;
 use crate::ui::renderer::helpers::calculate_indent_and_bullet;
 use crate::ui::renderer::types::{TaskTableColumns, VisualRow};
 
@@ -23,14 +24,13 @@ pub(super) struct CockpitPrefix {
 }
 
 impl<'a> ViewportRenderer<'a> {
-    /// Prefix of `block_id` at `relative_depth` levels inside the Task column:
-    /// the configured bullet for its collapse state, as on ordinary pages.
+    /// Prefix of a block with the given bullet or number at `relative_depth`
+    /// levels inside the Task column.
     pub(super) fn cockpit_column_prefix(
         &self,
-        block_id: &BlockId,
+        prefix: BlockPrefix,
         relative_depth: usize,
     ) -> CockpitPrefix {
-        let prefix = self.block_prefix_of(block_id);
         let (indent, bullet, width) =
             calculate_indent_and_bullet(relative_depth, 0, prefix.text(), self.config);
         CockpitPrefix {
@@ -74,7 +74,8 @@ impl<'a> ViewportRenderer<'a> {
         };
         let collapsed = block.collapsed;
         let children = block.children.clone();
-        let prefix = self.cockpit_column_prefix(block_id, relative_depth);
+        // Child rows show list numbers as on ordinary pages.
+        let prefix = self.cockpit_column_prefix(self.block_prefix_of(block_id), relative_depth);
 
         // The ordinary renderer sees the block at depth zero; its wrap width
         // already excludes the painted prefix.

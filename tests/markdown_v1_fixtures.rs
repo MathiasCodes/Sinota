@@ -87,8 +87,9 @@ fn permanent_id() -> BlockId {
     BlockId::from_str(ID).unwrap()
 }
 
-const NATIVE_FIXTURES: [&str; 9] = [
+const NATIVE_FIXTURES: [&str; 10] = [
     "pages/Hierarchy.md",
+    "pages/Numbered List.md",
     "pages/Properties and Links.md",
     "pages/Reserved Metadata.md",
     "pages/Tasks.md",
@@ -179,6 +180,20 @@ fn hierarchy_fixture_interpretation() {
     assert!(second_child.children.is_empty());
     assert_eq!(root(&file, 1).text, "Next root");
     assert!(root(&file, 1).children.is_empty());
+}
+
+#[test]
+fn numbered_list_fixture_keeps_the_numbering_lines_as_text() {
+    let file = load("pages/Numbered List.md");
+    assert_eq!(file.page.root_blocks.len(), 3);
+    let property = root(&file, 0);
+    assert_eq!(property.block_type, BlockType::Property);
+    assert_eq!(property.text, "list:: numbered");
+    let owner = root(&file, 1);
+    assert_eq!(owner.text, "Shopping\nlist:: numbered");
+    assert_eq!(child(&file, owner, 0).text, "Milk");
+    assert_eq!(child(&file, owner, 1).text, "Bread");
+    assert_eq!(root(&file, 2).text, "Steps");
 }
 
 #[test]

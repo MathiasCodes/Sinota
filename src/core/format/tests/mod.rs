@@ -3,6 +3,7 @@
 mod angle_bracket_link_tests;
 mod callout_tests;
 mod external_link_tests;
+mod list_numbering_tests;
 mod time_tracking_tests;
 
 use super::inline::extract_video_embed_url;

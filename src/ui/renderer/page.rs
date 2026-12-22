@@ -344,11 +344,49 @@ impl<'a> Widget for PageViewportWidget<'a> {
                             };
                             write_segment(buf, x, y, max_width, &visual_row.text, msg_style);
                         }
-                        VisualRowKind::HeadingSeparator => {
+                        VisualRowKind::HeadingSeparator => 'separator: {
                             let mut spans = visual_row.spans.clone();
                             spans.extend(table_header_content_spans(visual_row, self.config));
                             spans.extend(table_background_spans(visual_row, self.config));
                             spans.extend(table_border_spans(visual_row, self.config));
+
+                            // A horizontal rule in a cockpit child subtree stays
+                            // in the Task column, behind its number if it has one.
+                            if let Some(columns) = visual_row.task_table.as_deref() {
+                                let (task_x, task_width) = paint_task_table_leading(
+                                    buf,
+                                    area.x,
+                                    width,
+                                    y,
+                                    visual_row.depth,
+                                    columns,
+                                    row_base_style,
+                                    self.config,
+                                );
+                                let prefix = if visual_row.prefix.is_number() {
+                                    columns.prefix.clone()
+                                } else {
+                                    " ".repeat(columns.prefix_width())
+                                };
+                                let x = write_segment(
+                                    buf,
+                                    task_x,
+                                    y,
+                                    task_width,
+                                    &prefix,
+                                    row_base_style,
+                                );
+                                write_text_with_spans(
+                                    buf,
+                                    x,
+                                    y,
+                                    task_width.saturating_sub(usize::from(x - task_x)),
+                                    &display_text,
+                                    &spans,
+                                    row_base_style,
+                                );
+                                break 'separator;
+                            }
 
                             if visual_row.line_index == 0 {
                                 let full_width_text = if display_text.chars().count() < width {
@@ -386,7 +424,7 @@ impl<'a> Widget for PageViewportWidget<'a> {
                                 let (indent, prefix, mut prefix_width) =
                                     calculate_indent_and_bullet(
                                         visual_row.depth,
-                                        1,
+                                        visual_row.separator_prefix_line(),
                                         bullet_prefix,
                                         self.config,
                                     );

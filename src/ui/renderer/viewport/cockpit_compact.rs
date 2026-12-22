@@ -111,7 +111,7 @@ impl<'a> ViewportRenderer<'a> {
     /// Width of the painted prefix of a compact task row: the presentation
     /// indentation plus the first-row bullet.
     fn cockpit_compact_prefix_width(&self, block_id: &BlockId) -> usize {
-        let prefix = self.block_prefix_of(block_id);
+        let prefix = self.bullet_prefix_of(block_id);
         let (indent, bullet, _) =
             calculate_indent_and_bullet(COCKPIT_TASK_DEPTH, 0, prefix.text(), self.config);
         terminal_safe_display_width(&indent) + terminal_safe_display_width(&bullet)

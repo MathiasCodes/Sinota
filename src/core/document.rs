@@ -24,10 +24,12 @@ use crate::core::text::TextBuffer;
 
 mod integrity;
 mod line_ending;
+mod list_numbering;
 mod mutations;
 mod queries;
 
 pub use line_ending::LineEnding;
+pub use list_numbering::ListOwner;
 
 /// Unique identifier for a block
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

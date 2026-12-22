@@ -137,6 +137,13 @@ impl TaskTableColumns {
 }
 
 impl VisualRow {
+    /// Line index used to paint the prefix of a separator row other than a
+    /// full-width one. Such rows are blank in front, except the horizontal
+    /// rule of a numbered item, which shows its number.
+    pub(super) fn separator_prefix_line(&self) -> usize {
+        usize::from(!(self.line_index == usize::MAX && self.prefix.is_number()))
+    }
+
     /// Whether the row is part of a cockpit task's child subtree. Such rows
     /// carry the child block's identity but are never selectable and never
     /// own cockpit cells.

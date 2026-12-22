@@ -52,6 +52,10 @@ pub struct WrappedBlock {
     /// Width used for wrapping
     pub wrap_width: usize,
 
+    /// Columns the rows are narrower than `wrap_width`. It is not part of the
+    /// cache key, so whoever reuses cached rows compares it.
+    pub inset: usize,
+
     /// Render mode (raw vs display)
     pub render_mode: RenderMode,
 
@@ -160,6 +164,7 @@ impl WrappedBlock {
             block_id,
             revision,
             wrap_width,
+            inset: 0,
             render_mode,
             text: String::new(),
             display_mapping: None,
@@ -184,6 +189,7 @@ impl WrappedBlock {
             block_id,
             revision,
             wrap_width,
+            inset: 0,
             render_mode,
             text: text.to_string(),
             display_mapping,
@@ -192,8 +198,8 @@ impl WrappedBlock {
     }
 
     /// Wrap `text` narrower by `inset` columns while keeping `wrap_width` as
-    /// the cache width. Framed callouts reserve their frame columns this way,
-    /// so renderer, commands and click mapping find the same cache entry.
+    /// the cache width. Callouts and numbered items reserve their columns this
+    /// way, so renderer, commands and click mapping find the same cache entry.
     pub fn from_text_inset(
         block_id: BlockId,
         revision: u64,
@@ -212,6 +218,7 @@ impl WrappedBlock {
             display_mapping,
         )?;
         wrapped.wrap_width = wrap_width;
+        wrapped.inset = inset;
         Ok(wrapped)
     }
 

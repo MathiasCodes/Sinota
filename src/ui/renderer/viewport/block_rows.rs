@@ -136,19 +136,6 @@ fn wrap_derived_text(text: &str, width: usize) -> Vec<String> {
 }
 
 impl<'a> ViewportRenderer<'a> {
-    /// Prefix carried by every visual row of `block`.
-    pub(super) fn block_prefix(&self, block: &Block) -> BlockPrefix {
-        BlockPrefix::for_block(block.collapsed, self.config)
-    }
-
-    /// [`Self::block_prefix`] for a block known by its id.
-    pub(super) fn block_prefix_of(&self, block_id: &BlockId) -> BlockPrefix {
-        self.document.get_block(block_id).map_or_else(
-            || BlockPrefix::for_block(false, self.config),
-            |block| self.block_prefix(block),
-        )
-    }
-
     pub(super) fn derived_duration_rows(&mut self, block: &Block, depth: usize) -> Vec<VisualRow> {
         use crate::core::format::TimeTrackingState;
         let tracking =
