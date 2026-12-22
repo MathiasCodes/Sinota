@@ -51,6 +51,8 @@ pub struct VisualConfig {
     pub time_tracking: TimeTrackingVisualConfig,
     /// Rendering for exact horizontal-rule blocks (`---`)
     pub horizontal_rule: HorizontalRuleConfig,
+    /// Callout block styling per kind (`NOTE: `, `TIP: `, ...)
+    pub callouts: CalloutsConfig,
     /// Parent-to-focus connector styling for Edit mode
     pub parent_focus_connector: ParentFocusConnectorConfig,
     /// Backlinks rendering configuration
@@ -93,6 +95,7 @@ impl Default for VisualConfig {
             task_status: TaskStatusVisualConfig::default(),
             time_tracking: TimeTrackingVisualConfig::default(),
             horizontal_rule: HorizontalRuleConfig::default(),
+            callouts: CalloutsConfig::default(),
             parent_focus_connector: ParentFocusConnectorConfig::default(),
             backlinks: BacklinksConfig::default(),
             info_boxes: InfoBoxesConfig::default(),
@@ -155,6 +158,7 @@ impl VisualConfig {
             task_status: TaskStatusVisualConfig::default(),
             time_tracking: TimeTrackingVisualConfig::default(),
             horizontal_rule: HorizontalRuleConfig::default(),
+            callouts: CalloutsConfig::default(),
             parent_focus_connector: ParentFocusConnectorConfig::default(),
             backlinks: BacklinksConfig::default(),
             info_boxes: InfoBoxesConfig::default(),
@@ -1478,6 +1482,177 @@ impl Default for TaskStatusVisualConfig {
                 text_color: TaskStatusColor::Named(Color::Gray),
                 ..TaskStatusStyleConfig::default()
             },
+        }
+    }
+}
+
+/// Per-kind callout configuration (`spec/60-content-formatting.md` §3.4B.5).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CalloutConfig {
+    /// Label text; `None` uses the localised default label.
+    pub label: Option<String>,
+    /// Symbol before the label; empty string for none.
+    pub symbol: String,
+    /// Colour of bar, frame, symbol and label.
+    #[serde(with = "color_serde")]
+    pub color: Color,
+    /// Colour of the callout text; `None` uses the normal text colour.
+    #[serde(with = "callout_text_color_serde")]
+    pub text_color: Option<Color>,
+    /// `None` renders the bar; other styles render a frame.
+    pub border_style: BorderStyle,
+}
+
+impl CalloutConfig {
+    fn with_defaults(symbol: &str, color: Color) -> Self {
+        Self {
+            label: None,
+            symbol: symbol.to_string(),
+            color,
+            text_color: None,
+            border_style: BorderStyle::None,
+        }
+    }
+}
+
+/// `text_color` of a callout: `"Default"` or absent means the normal text
+/// colour (`None`); an RGB array sets a colour.
+mod callout_text_color_serde {
+    use ratatui::style::Color;
+    use serde::de::{self, Visitor};
+    use serde::{Deserializer, Serializer};
+    use std::fmt;
+
+    struct TextColorVisitor;
+
+    impl<'de> Visitor<'de> for TextColorVisitor {
+        type Value = Option<Color>;
+
+        fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+            formatter.write_str("\"Default\" or an RGB color array [r, g, b] with values 0-255")
+        }
+
+        fn visit_str<E: de::Error>(self, value: &str) -> Result<Self::Value, E> {
+            if value == "Default" {
+                Ok(None)
+            } else {
+                Err(E::invalid_value(de::Unexpected::Str(value), &self))
+            }
+        }
+
+        fn visit_seq<A: de::SeqAccess<'de>>(self, seq: A) -> Result<Self::Value, A::Error> {
+            super::color_serde::deserialize(de::value::SeqAccessDeserializer::new(seq)).map(Some)
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Color>, D::Error> {
+        d.deserialize_any(TextColorVisitor)
+    }
+
+    pub fn serialize<S: Serializer>(color: &Option<Color>, s: S) -> Result<S::Ok, S::Error> {
+        match color {
+            Some(color) => super::color_serde::serialize(color, s),
+            None => s.serialize_str("Default"),
+        }
+    }
+
+    /// For the patch type: a present key yields `Some(inner)`.
+    pub fn deserialize_present<'de, D: Deserializer<'de>>(
+        d: D,
+    ) -> Result<Option<Option<Color>>, D::Error> {
+        deserialize(d).map(Some)
+    }
+}
+
+/// Partial `[visual.callouts.<kind>]` section; omitted fields keep the
+/// defaults of that kind.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct CalloutPatch {
+    label: Option<String>,
+    symbol: Option<String>,
+    #[serde(with = "option_color_serde")]
+    color: Option<Color>,
+    #[serde(deserialize_with = "callout_text_color_serde::deserialize_present")]
+    text_color: Option<Option<Color>>,
+    border_style: Option<BorderStyle>,
+}
+
+impl CalloutPatch {
+    fn apply_to(self, config: &mut CalloutConfig) {
+        if let Some(label) = self.label {
+            config.label = Some(label);
+        }
+        if let Some(symbol) = self.symbol {
+            config.symbol = symbol;
+        }
+        if let Some(color) = self.color {
+            config.color = color;
+        }
+        if let Some(text_color) = self.text_color {
+            config.text_color = text_color;
+        }
+        if let Some(border_style) = self.border_style {
+            config.border_style = border_style;
+        }
+    }
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct CalloutsPatch {
+    note: CalloutPatch,
+    tip: CalloutPatch,
+    important: CalloutPatch,
+    warning: CalloutPatch,
+    caution: CalloutPatch,
+}
+
+impl From<CalloutsPatch> for CalloutsConfig {
+    fn from(patch: CalloutsPatch) -> Self {
+        let mut config = CalloutsConfig::default();
+        patch.note.apply_to(&mut config.note);
+        patch.tip.apply_to(&mut config.tip);
+        patch.important.apply_to(&mut config.important);
+        patch.warning.apply_to(&mut config.warning);
+        patch.caution.apply_to(&mut config.caution);
+        config
+    }
+}
+
+/// Callout configuration for the five fixed kinds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "CalloutsPatch")]
+pub struct CalloutsConfig {
+    pub note: CalloutConfig,
+    pub tip: CalloutConfig,
+    pub important: CalloutConfig,
+    pub warning: CalloutConfig,
+    pub caution: CalloutConfig,
+}
+
+impl CalloutsConfig {
+    /// Configuration of the given kind.
+    pub fn get(&self, kind: crate::core::format::CalloutKind) -> &CalloutConfig {
+        use crate::core::format::CalloutKind;
+        match kind {
+            CalloutKind::Note => &self.note,
+            CalloutKind::Tip => &self.tip,
+            CalloutKind::Important => &self.important,
+            CalloutKind::Warning => &self.warning,
+            CalloutKind::Caution => &self.caution,
+        }
+    }
+}
+
+impl Default for CalloutsConfig {
+    fn default() -> Self {
+        Self {
+            note: CalloutConfig::with_defaults("ℹ", Color::Rgb(100, 150, 255)),
+            tip: CalloutConfig::with_defaults("💡", Color::Rgb(100, 200, 100)),
+            important: CalloutConfig::with_defaults("❗", Color::Rgb(170, 120, 255)),
+            warning: CalloutConfig::with_defaults("⚠", Color::Rgb(230, 180, 60)),
+            caution: CalloutConfig::with_defaults("⛔", Color::Rgb(240, 90, 90)),
         }
     }
 }

@@ -1,0 +1,63 @@
+use super::*;
+
+fn callout(text: &str) -> Option<(CalloutKind, usize)> {
+    detect_callout(text).map(|info| (info.kind, info.content_start))
+}
+
+#[test]
+fn recognises_all_five_kinds_with_content_start() {
+    assert_eq!(callout("NOTE: x"), Some((CalloutKind::Note, 6)));
+    assert_eq!(callout("TIP: x"), Some((CalloutKind::Tip, 5)));
+    assert_eq!(callout("IMPORTANT: x"), Some((CalloutKind::Important, 11)));
+    assert_eq!(callout("WARNING: x"), Some((CalloutKind::Warning, 9)));
+    assert_eq!(callout("CAUTION: x"), Some((CalloutKind::Caution, 9)));
+}
+
+#[test]
+fn empty_and_multiline_callouts_are_recognised() {
+    assert_eq!(callout("WARNING: "), Some((CalloutKind::Warning, 9)));
+    assert_eq!(callout("CAUTION: a\nb"), Some((CalloutKind::Caution, 9)));
+}
+
+#[test]
+fn near_misses_are_not_callouts() {
+    for text in [
+        "Note: x",
+        "NOTE:x",
+        "NOTE:: x",
+        " NOTE: x",
+        "TODO NOTE: x",
+        "NOTES: x",
+        "WARNING:",
+        "",
+    ] {
+        assert_eq!(callout(text), None, "{text:?}");
+    }
+}
+
+#[test]
+fn callout_with_todo_content_is_not_a_task() {
+    let parsed = parse_block_format(
+        BlockId::new(),
+        1,
+        "WARNING: TODO x",
+        &LinkSchemeTable::default(),
+    );
+    assert_eq!(
+        parsed.callout.map(|info| info.kind),
+        Some(CalloutKind::Warning)
+    );
+    assert!(parsed.task_status.is_none());
+}
+
+#[test]
+fn task_with_callout_keyword_is_not_a_callout() {
+    let parsed = parse_block_format(
+        BlockId::new(),
+        1,
+        "TODO WARNING: x",
+        &LinkSchemeTable::default(),
+    );
+    assert!(parsed.callout.is_none());
+    assert!(parsed.task_status.is_some());
+}

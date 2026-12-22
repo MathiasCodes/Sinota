@@ -1,6 +1,7 @@
 //! Tests for format module.
 
 mod angle_bracket_link_tests;
+mod callout_tests;
 mod external_link_tests;
 mod time_tracking_tests;
 

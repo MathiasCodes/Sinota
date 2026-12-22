@@ -639,3 +639,9 @@ time_tracking:
   column: "Zeit"
   check_entries: "Zeitangaben prüfen"
   invalid_entries: "Ungültige Zeiterfassungsdaten. Zeitangaben für diese Aufgabe prüfen."
+callouts:
+  note: "Hinweis"
+  tip: "Tipp"
+  important: "Wichtig"
+  warning: "Warnung"
+  caution: "Vorsicht"

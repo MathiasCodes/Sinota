@@ -2156,3 +2156,115 @@ page_title = "Inbox"
     assert!(!config.visual.table.enabled);
     assert_eq!(config.tasks.page_title, "Inbox");
 }
+
+#[test]
+fn test_callout_defaults() {
+    let callouts = AppConfig::default().visual.callouts;
+    let expected = [
+        (&callouts.note, "ℹ", Color::Rgb(100, 150, 255)),
+        (&callouts.tip, "💡", Color::Rgb(100, 200, 100)),
+        (&callouts.important, "❗", Color::Rgb(170, 120, 255)),
+        (&callouts.warning, "⚠", Color::Rgb(230, 180, 60)),
+        (&callouts.caution, "⛔", Color::Rgb(240, 90, 90)),
+    ];
+    for (config, symbol, color) in expected {
+        assert_eq!(config.label, None);
+        assert_eq!(config.symbol, symbol);
+        assert_eq!(config.color, color);
+        assert_eq!(config.text_color, None);
+        assert_eq!(config.border_style, BorderStyle::None);
+    }
+}
+
+#[test]
+fn test_callout_partial_section_keeps_kind_defaults() {
+    let toml_content = r#"
+[visual.callouts.warning]
+label = "Achtung"
+border_style = "Rounded"
+text_color = [1, 2, 3]
+"#;
+    let config: AppConfig = toml::from_str(toml_content).expect("callout config should parse");
+    let defaults = CalloutsConfig::default();
+
+    let warning = &config.visual.callouts.warning;
+    assert_eq!(warning.label.as_deref(), Some("Achtung"));
+    assert_eq!(warning.border_style, BorderStyle::Rounded);
+    assert_eq!(warning.text_color, Some(Color::Rgb(1, 2, 3)));
+    assert_eq!(warning.symbol, defaults.warning.symbol);
+    assert_eq!(warning.color, defaults.warning.color);
+    assert_eq!(config.visual.callouts.tip, defaults.tip);
+    assert_eq!(config.visual.callouts.caution, defaults.caution);
+}
+
+#[test]
+fn test_callout_text_color_default_and_empty_symbol() {
+    let toml_content = r#"
+[visual.callouts.note]
+symbol = ""
+text_color = "Default"
+color = [9, 8, 7]
+"#;
+    let config: AppConfig = toml::from_str(toml_content).expect("callout config should parse");
+    let note = &config.visual.callouts.note;
+    assert_eq!(note.symbol, "");
+    assert_eq!(note.text_color, None);
+    assert_eq!(note.color, Color::Rgb(9, 8, 7));
+}
+
+#[test]
+fn test_callout_config_toml_round_trip() {
+    let mut callouts = CalloutsConfig::default();
+    callouts.tip.label = Some("Idee".to_string());
+    callouts.tip.text_color = Some(Color::Rgb(4, 5, 6));
+    callouts.caution.border_style = BorderStyle::Double;
+
+    let text = toml::to_string(&callouts).expect("callouts should serialise");
+    let parsed: CalloutsConfig = toml::from_str(&text).expect("serialised callouts should parse");
+
+    assert_eq!(parsed, callouts);
+}
+
+#[test]
+fn test_theme_overrides_callout_colours_only() {
+    let toml_content = r#"
+[visual.callouts.warning]
+color = [1, 2, 3]
+text_color = "Cyan"
+
+[visual.callouts.tip]
+color = "Default"
+"#;
+    let mut temp_file = NamedTempFile::new().unwrap();
+    temp_file.write_all(toml_content.as_bytes()).unwrap();
+    temp_file.flush().unwrap();
+
+    let (theme, report) = ThemeConfig::load_from_path_with_report(temp_file.path());
+    assert_eq!(report.status, ThemeLoadStatus::Loaded);
+
+    let mut visual = VisualConfig::default();
+    theme.apply_to(&mut visual);
+
+    assert_eq!(visual.callouts.warning.color, Color::Rgb(1, 2, 3));
+    assert_eq!(visual.callouts.warning.text_color, Some(Color::Cyan));
+    assert_eq!(visual.callouts.warning.symbol, "⚠");
+    assert_eq!(visual.callouts.tip.color, Color::Reset);
+    assert_eq!(visual.callouts.note, CalloutsConfig::default().note);
+}
+
+#[test]
+fn test_theme_rejects_non_colour_callout_fields() {
+    for field in [
+        "label = \"x\"",
+        "symbol = \"x\"",
+        "border_style = \"Single\"",
+    ] {
+        let toml_content = format!("[visual.callouts.warning]\n{field}\n");
+        let mut temp_file = NamedTempFile::new().unwrap();
+        temp_file.write_all(toml_content.as_bytes()).unwrap();
+        temp_file.flush().unwrap();
+
+        let (_theme, report) = ThemeConfig::load_from_path_with_report(temp_file.path());
+        assert_eq!(report.status, ThemeLoadStatus::ParseError, "{field}");
+    }
+}

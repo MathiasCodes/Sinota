@@ -327,6 +327,30 @@
 #[visual.horizontal_rule]
 #color = "DarkGray"
 
+# --- Callout Configuration ---
+# Blocks starting with `NOTE: `, `TIP: `, `IMPORTANT: `, `WARNING: ` or
+# `CAUTION: ` (uppercase, colon, one space) are callout blocks. Each of the
+# five kinds is configured under [visual.callouts.<kind>] with <kind> one of
+# note, tip, important, warning, caution. Omitted fields keep the defaults.
+#
+# - label: label text; unset uses the default label of `locale.language`
+#   (Note, Tip, Important, Warning, Caution; German: Hinweis, Tipp, Wichtig,
+#   Warnung, Vorsicht). A configured label is shown as written.
+# - symbol: symbol before the label; "" for none
+# - color: colour of bar, frame, symbol and label, RGB [r, g, b] (0-255)
+# - text_color: colour of the callout text; "Default" or RGB [r, g, b]
+# - border_style: "None" (coloured bar), "Single", "Double" or "Rounded" (frame)
+#
+# Defaults: note ℹ [100, 150, 255], tip 💡 [100, 200, 100],
+# important ❗ [170, 120, 255], warning ⚠ [230, 180, 60], caution ⛔ [240, 90, 90]
+
+#[visual.callouts.warning]
+#label = "Achtung"
+#symbol = "⚠"
+#color = [230, 180, 60]
+#text_color = "Default"
+#border_style = "None"
+
 # --- Parent Focus Connector ---
 [visual.parent_focus_connector]
 # Connector color for the Edit-mode line that links a focused child block to

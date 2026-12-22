@@ -74,6 +74,7 @@ pub struct ThemeVisualConfig {
     pub task_status: Option<ThemeTaskStatusVisualConfig>,
     pub time_tracking: Option<ThemeTimeTrackingVisualConfig>,
     pub horizontal_rule: Option<ThemeHorizontalRuleConfig>,
+    pub callouts: Option<ThemeCalloutsConfig>,
     pub parent_focus_connector: Option<ThemeParentFocusConnectorConfig>,
 }
 
@@ -126,6 +127,9 @@ impl ThemeVisualConfig {
         }
         if let Some(horizontal_rule) = &self.horizontal_rule {
             horizontal_rule.apply_to(&mut visual.horizontal_rule);
+        }
+        if let Some(callouts) = &self.callouts {
+            callouts.apply_to(&mut visual.callouts);
         }
         if let Some(parent_focus_connector) = &self.parent_focus_connector {
             parent_focus_connector.apply_to(&mut visual.parent_focus_connector);
@@ -531,6 +535,51 @@ impl ThemeHorizontalRuleConfig {
     fn apply_to(&self, horizontal_rule: &mut super::HorizontalRuleConfig) {
         if let Some(color) = self.color {
             horizontal_rule.color = color.to_horizontal_rule_color();
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ThemeCalloutsConfig {
+    pub note: Option<ThemeCalloutConfig>,
+    pub tip: Option<ThemeCalloutConfig>,
+    pub important: Option<ThemeCalloutConfig>,
+    pub warning: Option<ThemeCalloutConfig>,
+    pub caution: Option<ThemeCalloutConfig>,
+}
+
+impl ThemeCalloutsConfig {
+    fn apply_to(&self, callouts: &mut super::CalloutsConfig) {
+        let kinds = [
+            (&self.note, &mut callouts.note),
+            (&self.tip, &mut callouts.tip),
+            (&self.important, &mut callouts.important),
+            (&self.warning, &mut callouts.warning),
+            (&self.caution, &mut callouts.caution),
+        ];
+        for (theme, config) in kinds {
+            if let Some(theme) = theme {
+                theme.apply_to(config);
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ThemeCalloutConfig {
+    pub color: Option<ThemeColor>,
+    pub text_color: Option<ThemeColor>,
+}
+
+impl ThemeCalloutConfig {
+    fn apply_to(&self, callout: &mut super::CalloutConfig) {
+        if let Some(color) = self.color {
+            callout.color = color.as_color();
+        }
+        if let Some(text_color) = self.text_color {
+            callout.text_color = Some(text_color.as_color());
         }
     }
 }

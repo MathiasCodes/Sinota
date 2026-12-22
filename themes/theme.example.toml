@@ -92,6 +92,22 @@ color = [228, 187, 112]
 [visual.horizontal_rule]
 color = [128, 84, 24]
 
+[visual.callouts.note]
+color = [214, 176, 98]
+#text_color = [240, 224, 194]
+
+[visual.callouts.tip]
+color = [186, 190, 84]
+
+[visual.callouts.important]
+color = [232, 150, 72]
+
+[visual.callouts.warning]
+color = [255, 190, 60]
+
+[visual.callouts.caution]
+color = [220, 96, 64]
+
 [visual.parent_focus_connector]
 color = [170, 118, 46]
 

@@ -1,4 +1,4 @@
-use super::{HeadingInfo, TaskStatus, TaskStatusInfo};
+use super::{CalloutInfo, CalloutKind, HeadingInfo, TaskStatus, TaskStatusInfo};
 
 /// Detect heading markers at start of block; returns level and content start.
 pub(super) fn detect_heading(text: &str) -> Option<HeadingInfo> {
@@ -56,6 +56,26 @@ pub(super) fn detect_task_status(text: &str) -> Option<TaskStatusInfo> {
     } else {
         None
     }
+}
+
+/// Detect a callout marker (`NOTE: `, `TIP: `, `IMPORTANT: `, `WARNING: `,
+/// `CAUTION: `) at byte offset 0 (`spec/60-content-formatting.md` §3.4B.1).
+pub(super) fn detect_callout(text: &str) -> Option<CalloutInfo> {
+    const MARKERS: [(&str, CalloutKind); 5] = [
+        ("NOTE: ", CalloutKind::Note),
+        ("TIP: ", CalloutKind::Tip),
+        ("IMPORTANT: ", CalloutKind::Important),
+        ("WARNING: ", CalloutKind::Warning),
+        ("CAUTION: ", CalloutKind::Caution),
+    ];
+
+    MARKERS
+        .iter()
+        .find(|(marker, _)| text.starts_with(marker))
+        .map(|(marker, kind)| CalloutInfo {
+            kind: *kind,
+            content_start: marker.len(),
+        })
 }
 
 /// Detect an exact horizontal-rule block.

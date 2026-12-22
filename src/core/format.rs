@@ -113,6 +113,24 @@ pub struct TaskStatusInfo {
     pub content_start: usize,
 }
 
+/// Fixed callout kinds (`spec/60-content-formatting.md` §3.4B).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CalloutKind {
+    Note,
+    Tip,
+    Important,
+    Warning,
+    Caution,
+}
+
+/// Callout marker detected at block start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CalloutInfo {
+    pub kind: CalloutKind,
+    /// Byte offset where the content starts (after `<KEYWORD>: `)
+    pub content_start: usize,
+}
+
 /// Cached parse result for a block at a specific revision
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ParsedBlock {
@@ -124,6 +142,8 @@ pub struct ParsedBlock {
     pub heading: Option<HeadingInfo>,
     /// Optional task status information (`TODO `, `DOING `, `DONE ` at block start)
     pub task_status: Option<TaskStatusInfo>,
+    /// Optional callout marker (`NOTE: `, `TIP: `, ... at block start)
+    pub callout: Option<CalloutInfo>,
     /// True when the full block text is exactly `---`
     pub horizontal_rule: bool,
     /// Query block metadata when the block uses the recognized `{{query ...}}` container
@@ -144,6 +164,7 @@ impl ParsedBlock {
             revision,
             heading,
             task_status: None,
+            callout: None,
             horizontal_rule: false,
             query_block: None,
             spans,
@@ -357,6 +378,7 @@ pub fn parse_block_format(
     let spans = parse_inline_markup(text, schemes);
     let mut parsed = ParsedBlock::new(block_id, revision, heading, spans);
     parsed.task_status = task_status;
+    parsed.callout = detect_callout(text);
     parsed.horizontal_rule = horizontal_rule;
     parsed.query_block = query_block;
     parsed
@@ -375,6 +397,14 @@ pub fn detect_heading(text: &str) -> Option<HeadingInfo> {
 /// - `DONE `
 pub fn detect_task_status(text: &str) -> Option<TaskStatusInfo> {
     block_analysis::detect_task_status(text)
+}
+
+/// Detect a callout marker at block start.
+///
+/// Recognized prefixes: `NOTE: `, `TIP: `, `IMPORTANT: `, `WARNING: `,
+/// `CAUTION: ` (exact, uppercase, at byte offset 0).
+pub fn detect_callout(text: &str) -> Option<CalloutInfo> {
+    block_analysis::detect_callout(text)
 }
 
 /// Detect exact horizontal rule marker.

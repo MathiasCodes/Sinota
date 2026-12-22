@@ -3,6 +3,7 @@
 // This module contains the terminal user interface components.
 
 pub mod autocomplete;
+pub mod callout_label;
 pub mod code_copy_chooser;
 pub mod command_list;
 pub mod command_reference_generator;
