@@ -1494,10 +1494,10 @@ pub struct CalloutConfig {
     /// Symbol before the label; empty string for none.
     pub symbol: String,
     /// Colour of bar, frame, symbol and label.
-    #[serde(with = "color_serde")]
+    #[serde(serialize_with = "callout_color_serde::serialize_color")]
     pub color: Color,
     /// Colour of the callout text; `None` uses the normal text colour.
-    #[serde(with = "callout_text_color_serde")]
+    #[serde(serialize_with = "callout_color_serde::serialize_text")]
     pub text_color: Option<Color>,
     /// `None` renders the bar; other styles render a frame.
     pub border_style: BorderStyle,
@@ -1515,52 +1515,72 @@ impl CalloutConfig {
     }
 }
 
-/// `text_color` of a callout: `"Default"` or absent means the normal text
-/// colour (`None`); an RGB array sets a colour.
-mod callout_text_color_serde {
+/// Callout colours accept `"Default"`, a named colour or an RGB array (the
+/// heading colour format). `"Default"` means the normal text colour (`None`)
+/// for `text_color` and the terminal default for `color`.
+mod callout_color_serde {
+    use super::DateHeaderColor;
     use ratatui::style::Color;
-    use serde::de::{self, Visitor};
-    use serde::{Deserializer, Serializer};
-    use std::fmt;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-    struct TextColorVisitor;
-
-    impl<'de> Visitor<'de> for TextColorVisitor {
-        type Value = Option<Color>;
-
-        fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-            formatter.write_str("\"Default\" or an RGB color array [r, g, b] with values 0-255")
-        }
-
-        fn visit_str<E: de::Error>(self, value: &str) -> Result<Self::Value, E> {
-            if value == "Default" {
-                Ok(None)
-            } else {
-                Err(E::invalid_value(de::Unexpected::Str(value), &self))
-            }
-        }
-
-        fn visit_seq<A: de::SeqAccess<'de>>(self, seq: A) -> Result<Self::Value, A::Error> {
-            super::color_serde::deserialize(de::value::SeqAccessDeserializer::new(seq)).map(Some)
-        }
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Color>, D::Error> {
-        d.deserialize_any(TextColorVisitor)
-    }
-
-    pub fn serialize<S: Serializer>(color: &Option<Color>, s: S) -> Result<S::Ok, S::Error> {
+    fn to_spec(color: Color) -> DateHeaderColor {
         match color {
-            Some(color) => super::color_serde::serialize(color, s),
+            Color::Reset => DateHeaderColor::Default,
+            Color::Rgb(r, g, b) => DateHeaderColor::Rgb(r, g, b),
+            named => DateHeaderColor::Named(named),
+        }
+    }
+
+    fn name(color: Color) -> Option<&'static str> {
+        Some(match color {
+            Color::Black => "Black",
+            Color::Red => "Red",
+            Color::Green => "Green",
+            Color::Yellow => "Yellow",
+            Color::Blue => "Blue",
+            Color::Magenta => "Magenta",
+            Color::Cyan => "Cyan",
+            Color::Gray => "Gray",
+            Color::DarkGray => "DarkGray",
+            Color::LightRed => "LightRed",
+            Color::LightGreen => "LightGreen",
+            Color::LightYellow => "LightYellow",
+            Color::LightBlue => "LightBlue",
+            Color::LightMagenta => "LightMagenta",
+            Color::LightCyan => "LightCyan",
+            Color::White => "White",
+            _ => return None,
+        })
+    }
+
+    pub fn serialize_color<S: Serializer>(color: &Color, s: S) -> Result<S::Ok, S::Error> {
+        match name(*color) {
+            Some(name) => s.serialize_str(name),
+            None => to_spec(*color).serialize(s),
+        }
+    }
+
+    pub fn serialize_text<S: Serializer>(color: &Option<Color>, s: S) -> Result<S::Ok, S::Error> {
+        match color {
+            Some(color) => serialize_color(color, s),
             None => s.serialize_str("Default"),
         }
     }
 
-    /// For the patch type: a present key yields `Some(inner)`.
-    pub fn deserialize_present<'de, D: Deserializer<'de>>(
+    /// Patch field `color`: a present key yields `Some`; `"Default"` is `Reset`.
+    pub fn deserialize_color_present<'de, D: Deserializer<'de>>(
+        d: D,
+    ) -> Result<Option<Color>, D::Error> {
+        let spec = DateHeaderColor::deserialize(d)?;
+        Ok(Some(spec.to_ratatui_color().unwrap_or(Color::Reset)))
+    }
+
+    /// Patch field `text_color`: a present key yields `Some(inner)`;
+    /// `"Default"` is `None`.
+    pub fn deserialize_text_present<'de, D: Deserializer<'de>>(
         d: D,
     ) -> Result<Option<Option<Color>>, D::Error> {
-        deserialize(d).map(Some)
+        Ok(Some(DateHeaderColor::deserialize(d)?.to_ratatui_color()))
     }
 }
 
@@ -1571,9 +1591,9 @@ mod callout_text_color_serde {
 struct CalloutPatch {
     label: Option<String>,
     symbol: Option<String>,
-    #[serde(with = "option_color_serde")]
+    #[serde(deserialize_with = "callout_color_serde::deserialize_color_present")]
     color: Option<Color>,
-    #[serde(deserialize_with = "callout_text_color_serde::deserialize_present")]
+    #[serde(deserialize_with = "callout_color_serde::deserialize_text_present")]
     text_color: Option<Option<Color>>,
     border_style: Option<BorderStyle>,
 }

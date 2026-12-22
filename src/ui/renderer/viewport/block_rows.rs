@@ -252,10 +252,11 @@ impl<'a> ViewportRenderer<'a> {
         } else {
             (build_line_meta(render_source_text), None, Vec::new())
         };
-        // A displayed callout shows fences, code lines and tables as plain
-        // text lines. Raw (focused) rows are plain text already.
-        if callout.is_some() && is_display_mode {
-            super::callout::plain_line_meta(&mut line_meta);
+        // A callout shows tables as plain text lines in both focus modes, and
+        // fences and code lines as plain text lines when displayed. Raw rows
+        // keep their code metadata only to stay free of inline styling.
+        if callout.is_some() {
+            super::callout::plain_line_meta(&mut line_meta, is_display_mode);
         }
         let is_query_block = block.text_content().trim_start().starts_with("{{query");
         let active_table_frame = if !is_query_block && callout.is_none() {

@@ -579,7 +579,11 @@ impl ThemeCalloutConfig {
             callout.color = color.as_color();
         }
         if let Some(text_color) = self.text_color {
-            callout.text_color = Some(text_color.as_color());
+            // "Default" means the normal text colour, as in config.toml.
+            callout.text_color = match text_color {
+                ThemeColor::Default => None,
+                other => Some(other.as_color()),
+            };
         }
     }
 }

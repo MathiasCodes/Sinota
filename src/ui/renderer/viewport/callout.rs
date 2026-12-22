@@ -132,14 +132,16 @@ pub(super) fn drop_code_snippet_spans(parsed: &mut ParsedBlock, text: &str) {
     });
 }
 
-/// Drop fence, code-line and table metadata: callout blocks show those lines
-/// as plain text.
-pub(super) fn plain_line_meta(line_meta: &mut [LineMeta]) {
+/// Drop table metadata, and when `display_mode` also fence and code-line
+/// metadata: callout blocks show those lines as plain text.
+pub(super) fn plain_line_meta(line_meta: &mut [LineMeta], display_mode: bool) {
     for meta in line_meta {
-        meta.lang = None;
-        meta.line_no = None;
-        meta.total = None;
-        meta.is_fence = false;
         meta.table_row_role = None;
+        if display_mode {
+            meta.lang = None;
+            meta.line_no = None;
+            meta.total = None;
+            meta.is_fence = false;
+        }
     }
 }

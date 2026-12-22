@@ -337,8 +337,10 @@
 #   (Note, Tip, Important, Warning, Caution; German: Hinweis, Tipp, Wichtig,
 #   Warnung, Vorsicht). A configured label is shown as written.
 # - symbol: symbol before the label; "" for none
-# - color: colour of bar, frame, symbol and label, RGB [r, g, b] (0-255)
-# - text_color: colour of the callout text; "Default" or RGB [r, g, b]
+# - color: colour of bar, frame, symbol and label; "Default" (terminal
+#   default), a named colour (e.g. "Cyan") or RGB [r, g, b] (0-255)
+# - text_color: colour of the callout text; "Default" (normal text colour),
+#   a named colour or RGB [r, g, b]
 # - border_style: "None" (coloured bar), "Single", "Double" or "Rounded" (frame)
 #
 # Defaults: note ℹ [100, 150, 255], tip 💡 [100, 200, 100],

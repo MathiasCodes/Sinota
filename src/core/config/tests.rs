@@ -2264,6 +2264,45 @@ color = "Default"
 }
 
 #[test]
+fn test_theme_callout_text_color_default_means_none() {
+    let toml_content = "[visual.callouts.warning]\ntext_color = \"Default\"\n";
+    let mut temp_file = NamedTempFile::new().unwrap();
+    temp_file.write_all(toml_content.as_bytes()).unwrap();
+    temp_file.flush().unwrap();
+
+    let (theme, report) = ThemeConfig::load_from_path_with_report(temp_file.path());
+    assert_eq!(report.status, ThemeLoadStatus::Loaded);
+
+    let mut visual = VisualConfig::default();
+    visual.callouts.warning.text_color = Some(Color::Red);
+    theme.apply_to(&mut visual);
+
+    assert_eq!(visual.callouts.warning.text_color, None);
+}
+
+#[test]
+fn test_callout_config_accepts_named_colours() {
+    let toml_content = r#"
+[visual.callouts.tip]
+color = "Cyan"
+text_color = "LightGreen"
+
+[visual.callouts.caution]
+color = "Default"
+"#;
+    let config: AppConfig = toml::from_str(toml_content).expect("callout config should parse");
+    let callouts = &config.visual.callouts;
+    assert_eq!(callouts.tip.color, Color::Cyan);
+    assert_eq!(callouts.tip.text_color, Some(Color::LightGreen));
+    assert_eq!(callouts.caution.color, Color::Reset);
+    assert_eq!(callouts.caution.text_color, None);
+
+    let text = toml::to_string(callouts).expect("callouts should serialise");
+    let parsed: CalloutsConfig = toml::from_str(&text).expect("serialised callouts should parse");
+    assert_eq!(&parsed, callouts);
+}
+
+#[test]
 fn test_theme_rejects_non_colour_callout_fields() {
     for field in [
         "label = \"x\"",

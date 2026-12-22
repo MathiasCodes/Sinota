@@ -1870,7 +1870,8 @@ Parsing occurs in two phases:
 - If heading detected, record level and content start offset
 - Check if block starts with task status keyword (`TODO `, `DOING `, `DONE `)
 - Check if block starts with a callout marker (§3.4B.1)
-- Return `BlockFormat { heading: Option<HeadingInfo>, task_status: Option<TaskStatus>, callout: Option<CalloutKind> }`
+- Return `BlockFormat { heading: Option<HeadingInfo>, task_status: Option<TaskStatus>, callout: Option<CalloutInfo> }`
+  (`CalloutInfo` carries the kind and the byte offset where the content starts)
 
 **Phase 2: Inline Markup Scan**
 - One-pass, left-to-right scan of block text

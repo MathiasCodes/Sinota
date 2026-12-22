@@ -331,6 +331,38 @@ fn fence_mermaid_and_table_render_as_plain_text_lines() {
 }
 
 #[test]
+fn focused_callout_table_renders_without_table_styling() {
+    let source = "WARNING: intro\n| A | B |\n|---|---|\n| 1 | 2 |";
+    let (doc, page, ids) = page_with(&[source]);
+    let config = config();
+    let mut caches = Caches::new();
+    let (rows, _) = render(
+        &doc,
+        &page,
+        &edit(ids[0], 0),
+        &config,
+        40,
+        "en",
+        &mut caches,
+    );
+
+    let block = block_rows(&rows, ids[0]);
+    let texts: Vec<_> = block.iter().map(|(_, row)| row.text.to_string()).collect();
+    assert_eq!(
+        texts,
+        ["WARNING: intro", "| A | B |", "|---|---|", "| 1 | 2 |"]
+    );
+    assert!(block.iter().all(|(_, row)| row.table_row_role.is_none()));
+    let buffer = paint(&rows, &config, 40);
+    let header = block[1].0 as u16;
+    for x in 2..11 {
+        let cell = &buffer[(x, header)];
+        assert!(!cell.modifier.contains(Modifier::BOLD), "x={x}");
+        assert_eq!(cell.bg, Color::Reset, "x={x}");
+    }
+}
+
+#[test]
 fn inline_image_renders_as_text_without_reserved_rows() {
     let (doc, page, ids) = page_with(&["TIP: see ![Alt](assets/logo.png) here"]);
     let config = config();
