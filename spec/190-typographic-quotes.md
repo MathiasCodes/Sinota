@@ -1,7 +1,7 @@
 # Typographic Quotes
 
 Status: Double quotation marks delivered in version `0.190.0`; single
-quotation marks and the apostrophe planned in initiative 191.
+quotation marks and the apostrophe in version `0.191.0`.
 
 ## Depends on
 
