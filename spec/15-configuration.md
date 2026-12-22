@@ -905,8 +905,9 @@ The following feature flags live under `[editor]`:
     - `DOING -> DONE`: collapse (when children exist)
     - `DONE -> no status`: expand (when children exist)
 - `smart_quotes` (`"off"`, `"de"` or `"en"`, default `"off"`)
-  - Selects the style in which typing `"` in the block editor produces
-    typographic quotation marks; see `spec/190-typographic-quotes.md`.
+  - Selects the style in which typing `"` or `'` in the block editor produces
+    typographic quotation marks or the apostrophe; see
+    `spec/190-typographic-quotes.md`.
 
 ---
 

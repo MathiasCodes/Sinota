@@ -781,7 +781,7 @@ Backspace at block start:
 
 **Auto-pairing special case:**
 - If the cursor is directly **after** an auto-paired opening character and the next
-  character is its matching closing character (i.e., text is `()`/`[]`/`{}`/`""`/````),
+  character is its matching closing character (i.e., text is `()`/`[]`/`{}`/`""`/`''`/````),
   Backspace deletes **both** characters and leaves the cursor at the original opener position.
 
 #### 4.4.1 Backspace Word (Ctrl+Backspace / Alt+Backspace)
@@ -840,10 +840,14 @@ Namespace and tag target exceptions:
   defined in `spec/61-indexing-links-backlinks.md` §§2.4–2.5.
 
 ### 4.7 Auto-Pairing (Edit mode)
-When the user types any of: `(`, `[`, `{`, `"`, or `` ` ``:
+When the user types any of: `(`, `[`, `{`, `"`, `'`, or `` ` ``:
 
 - **No active selection:** Insert the opening character and its closing pair immediately after it.
   - Cursor moves forward by one position and sits between the pair.
+  - `'` is paired only at an opening position: at the block start, at the start
+    of a logical line, or directly after whitespace, `(`, `[` or `{`. Elsewhere
+    `'` is inserted alone, so apostrophes (`don't`) and code such as `&'a`
+    stay single.
 - **Active character selection:** Do **not** replace the selection.
   - Insert the opening character **before** the selection and the closing character **after** it.
   - The selection remains active and still covers the originally selected text.
@@ -853,8 +857,9 @@ When the user types any of: `(`, `[`, `{`, `"`, or `` ` ``:
     that same closing character, do **not** insert a new character.
   - Instead, move the cursor one position to the right (skip over the existing closer).
 - **Typographic quotes:** When `editor.smart_quotes` is not `off`, typing `"`
-  follows `spec/190-typographic-quotes.md` instead, including its Backspace and
-  undo rules; this section still applies in the contexts it excludes.
+  or `'` follows `spec/190-typographic-quotes.md` instead, including its
+  Backspace and undo rules; this section still applies in the contexts it
+  excludes.
 
 Selection-wrap extension:
 - If an active character selection exists and the user types `*`, do **not** replace the selection.
@@ -1419,7 +1424,7 @@ Character Offset (accounting for wrapping, indent, bullet, code block decoration
 **Operations:**
 - **Delete (`Delete` or `Backspace`)**: Delete selected characters; cursor moves to selection start.
 - **Replace (typing)**: Replace selected text with typed character; cursor moves to insertion point.
-  - **Exception:** Auto-pairing characters (`(`, `[`, `{`, `"`, `` ` ``) wrap the selection instead (see §4.7).
+  - **Exception:** Auto-pairing characters (`(`, `[`, `{`, `"`, `'`, `` ` ``) wrap the selection instead (see §4.7).
 - **Cut/Copy**: See `spec/70-clipboard-integration.md`.
 - **Copy code**: The explicit `Ctrl+K k` command copies the code occurrence
   under the cursor (inline or fenced); outside code it uses the current block's

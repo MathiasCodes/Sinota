@@ -544,10 +544,11 @@
 # - DONE -> no status: auto-expand (if block has children)
 #task_status_auto_fold = true
 
-# Typographic quotation marks when typing a straight double quote (").
-# - "off": a straight quote is inserted (auto-paired).
-# - "de": German style, opening „ and closing “.
-# - "en": English style, opening “ and closing ”.
+# Typographic quotation marks when typing a straight double (") or single (')
+# quote; a single quote after a word becomes the apostrophe ’.
+# - "off": a straight quote is inserted (auto-paired; ' only before a word).
+# - "de": German style, „double“ and ‚single‘.
+# - "en": English style, “double” and ‘single’.
 # Loaded text and text pasted by Sinota (Alt+V) are never converted; terminal
 # paste that arrives as keystrokes (always on Windows) counts as typing.
 # Straight quotes are kept inside syntax such as code, links and properties.

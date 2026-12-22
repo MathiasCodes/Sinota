@@ -49,7 +49,7 @@ initiative that introduced it), and `testing` (test infrastructure).
 | [180-task-cockpit.md](180-task-cockpit.md) | feature | Due dates, priorities, grouped task views and source-backed edits | 20, 40, 50, 60, 61, 80, 95 | — |
 | [184-task-time-tracking.md](184-task-time-tracking.md) | feature | Optional source-backed task intervals, derived durations and warnings | 20, 40, 50, 80, 95, 98, 180 | — |
 | [188-public-alpha-readiness.md](188-public-alpha-readiness.md) | feature | Native Markdown v1, data integrity, format compatibility and public Alpha export | 11, 15, 92, 95, 96, 97, 147, 180 | — |
-| [190-typographic-quotes.md](190-typographic-quotes.md) | feature | Typing `"` as typographic quotation marks (`editor.smart_quotes`), excluded syntax contexts, undo | 15, 20, 30, 50, 60, 68, 95 | — |
+| [190-typographic-quotes.md](190-typographic-quotes.md) | feature | Typing `"` and `'` as typographic quotation marks and apostrophe (`editor.smart_quotes`), excluded syntax contexts, undo | 15, 20, 30, 50, 60, 68, 95 | — |
 
 "Read with" lists the spec numbers named in each spec's own dependency list.
 
