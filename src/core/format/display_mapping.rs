@@ -7,6 +7,54 @@ use super::{
 use crate::core::config::{LinkSchemeTable, LinkTargetMarkerVisibilityConfig};
 use crate::core::document::BlockId;
 
+impl DisplayMapping {
+    /// Replace the display text of the raw prefix `[0, raw_prefix_len)` with
+    /// `replacement`, which is inserted display text: every byte of it maps to
+    /// the first raw byte after the prefix. Raw offsets inside the prefix map
+    /// to the end of the replacement. Spans and images move with the text.
+    ///
+    /// The prefix must be displayed at the start of the display text (not
+    /// hidden), as callout markers are.
+    pub fn replace_raw_prefix(&mut self, raw_prefix_len: usize, replacement: &str) {
+        let Some(&cut) = self.raw_to_display.get(raw_prefix_len) else {
+            return;
+        };
+        if cut > self.display_text.len()
+            || !self.display_text.is_char_boundary(cut)
+            || cut >= self.display_to_raw.len()
+        {
+            return;
+        }
+        let inserted = replacement.len();
+        let shift = |offset: usize| offset.max(cut) - cut + inserted;
+
+        self.display_text.replace_range(..cut, replacement);
+        let mut display_to_raw = vec![raw_prefix_len; inserted];
+        display_to_raw.extend_from_slice(&self.display_to_raw[cut..]);
+        self.display_to_raw = display_to_raw;
+        for display in &mut self.raw_to_display {
+            *display = shift(*display);
+        }
+        self.display_spans.retain_mut(|span| {
+            if span.end <= cut {
+                return false;
+            }
+            span.start = shift(span.start);
+            span.end = shift(span.end);
+            true
+        });
+        self.display_images.retain_mut(|image| {
+            let zero_width_at_cut = image.start == cut && image.end == cut;
+            if image.end < cut || (image.end == cut && !zero_width_at_cut) {
+                return false;
+            }
+            image.start = shift(image.start);
+            image.end = shift(image.end);
+            true
+        });
+    }
+}
+
 pub(super) fn resolve_block_refs_in_text<F>(
     text: &str,
     resolver: F,

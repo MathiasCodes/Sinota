@@ -11,8 +11,8 @@
 //! Path-specific behaviour is passed in explicitly through [`BlockRowPath`].
 
 use crate::core::document::{Block, BlockId};
-use crate::core::format::{ParsedBlock, ResolvedBlockRef};
-use crate::render::wrap::{WrappedBlock, WrappedRow};
+use crate::core::format::{CalloutInfo, ParsedBlock, ResolvedBlockRef};
+use crate::render::wrap::{RenderMode, WrappedBlock, WrappedRow};
 use crate::ui::renderer::CodeBlockRole;
 use crate::ui::renderer::table::TableRowRole;
 use crate::ui::renderer::types::{
@@ -50,6 +50,8 @@ pub(super) struct BlockRowLayout<'w> {
     pub(super) display_to_raw: Option<&'w Vec<usize>>,
     pub(super) resolved_refs: Vec<ResolvedBlockRef>,
     pub(super) active_table_frame: Option<ActiveTableFrameSegment>,
+    /// Callout marker of the block when callout rendering applies.
+    pub(super) callout: Option<CalloutInfo>,
 }
 
 /// How the code-block header row decides its selection state.
@@ -229,7 +231,8 @@ impl<'a> ViewportRenderer<'a> {
         render_source_text: &str,
         is_display_mode: bool,
     ) -> BlockRowLayout<'w> {
-        let (line_meta, display_to_raw, resolved_refs) = if is_display_mode {
+        let callout = self.callout_of(&self.get_block_display_text(block));
+        let (mut line_meta, display_to_raw, resolved_refs) = if is_display_mode {
             let (resolved_text, resolved_refs) =
                 crate::core::format::resolve_block_refs_in_text_with_visibility(
                     render_source_text,
@@ -249,8 +252,13 @@ impl<'a> ViewportRenderer<'a> {
         } else {
             (build_line_meta(render_source_text), None, Vec::new())
         };
+        // A displayed callout shows fences, code lines and tables as plain
+        // text lines. Raw (focused) rows are plain text already.
+        if callout.is_some() && is_display_mode {
+            super::callout::plain_line_meta(&mut line_meta);
+        }
         let is_query_block = block.text_content().trim_start().starts_with("{{query");
-        let active_table_frame = if !is_query_block {
+        let active_table_frame = if !is_query_block && callout.is_none() {
             self.active_table_frame_segment(&block.id, render_source_text, is_display_mode)
         } else {
             None
@@ -260,6 +268,7 @@ impl<'a> ViewportRenderer<'a> {
             display_to_raw,
             resolved_refs,
             active_table_frame,
+            callout,
         }
     }
 
@@ -346,7 +355,10 @@ impl<'a> ViewportRenderer<'a> {
             }
 
             let mut row_text = wrapped.text[row.start_byte..row.end_byte].to_string();
-            let quote_kind = self.quote_row_kind(block_id, src.render_source_text, is_display_mode);
+            let quote_kind = match src.layout.callout {
+                Some(info) => QuoteRowKind::Callout(info.kind),
+                None => self.quote_row_kind(block_id, src.render_source_text, is_display_mode),
+            };
             let active_frame_row_kind = active_table_frame.and_then(|frame| {
                 meta_line.and_then(|meta| frame.row_kind(meta.start, meta.table_row_role))
             });
@@ -384,6 +396,23 @@ impl<'a> ViewportRenderer<'a> {
                 is_display_mode,
             ) {
                 spans.push(heading_span);
+            }
+            if let Some(info) = src.layout.callout
+                && wrapped.render_mode == RenderMode::NonFocusedDisplay
+                && let Some(mapping) = &wrapped.display_mapping
+            {
+                // Symbol and label are inserted display text before the content.
+                let prefix_end = mapping
+                    .raw_to_display
+                    .get(info.content_start)
+                    .copied()
+                    .unwrap_or(0);
+                spans.extend(self.callout_prefix_span(
+                    info.kind,
+                    prefix_end,
+                    row.start_byte,
+                    row.end_byte,
+                ));
             }
 
             let (code_block_role, code_block_language, code_line_number, code_total_lines) =

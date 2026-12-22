@@ -93,7 +93,9 @@ impl<'a> ViewportRenderer<'a> {
         self.depth_offset = raw_depth;
         self.wrap_width = blank.task_width.saturating_sub(prefix.width).max(1);
         self.keep_first_row = true;
+        self.plain_callouts = true;
         let block_rows = self.render_single_block(block_id);
+        self.plain_callouts = false;
         self.keep_first_row = false;
         self.wrap_width = wrap_width;
         self.depth_offset = depth_offset;

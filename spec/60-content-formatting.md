@@ -631,8 +631,9 @@ place of the block bullet:
 
 - The bar glyph `▎` replaces the standard bullet glyph on every visual row of
   the block, including soft-wrapped rows and further logical lines. The bar
-  prefix is padded to the display width of `visual.standard_bullet`, so the
-  wrap width of the block does not change.
+  prefix is padded to the display width of the bullet column it replaces
+  (`visual.standard_bullet`, or `visual.collapsed_bullet` for a collapsed
+  block), so the wrap width of the block does not change.
 - When the block is collapsed, its first visual row keeps the collapsed
   bullet (`visual.collapsed_bullet`) in the callout colour so the collapsed
   state stays visible; the remaining rows show the bar.

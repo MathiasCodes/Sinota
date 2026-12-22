@@ -1430,3 +1430,24 @@ fn image_only_child_keeps_its_bullet_row_above_its_descendants() {
     assert_eq!(below_rows[0], image_rows[0] + 1);
     assert_eq!(column(below_rows[0]).trim_end(), "    * Below image");
 }
+
+#[test]
+fn callout_child_of_a_task_shows_its_stored_text() {
+    let mut doc = Document::new();
+    let page = PageKey::from_name("Work");
+    doc.get_or_create_page("Work".to_string());
+    let parent = doc.create_block_with_text("TODO Parent task\ndue:: 2026-10-27");
+    let child = doc.create_block_with_text("WARNING: careful");
+    doc.add_root_block_to_page(&page, parent);
+    doc.set_parent(&child, Some(parent));
+    let config = config();
+    let cockpit = build(&doc, &config, TasksOverviewGrouping::Date, None, WIDTH);
+    let buffer = paint(&cockpit.rows, &config, None, WIDTH as u16, WIDTH as u16);
+
+    let rows = child_row_indices(&cockpit.rows, child);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        cells(&buffer, rows[0], cockpit.task_x(), cockpit.task_width).trim_end(),
+        "  * WARNING: careful"
+    );
+}

@@ -1285,6 +1285,13 @@ impl<'a> ViewportRenderer<'a> {
         collapsed: bool,
         selected: bool,
     ) -> bool {
+        // A callout shows Mermaid sources as plain text lines.
+        if self.document.get_block(&block_id).is_some_and(|block| {
+            self.callout_of(&self.get_block_display_text(block))
+                .is_some()
+        }) {
+            return false;
+        }
         let mut had_error = false;
         let snippets = closed_mermaid_snippets(render_source_text);
         let (mut ref_index, mut removed, mut added) = (0, 0, 0);

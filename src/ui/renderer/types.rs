@@ -28,6 +28,9 @@ pub enum QuoteRowKind {
     None,
     Quote,
     Attribution,
+    /// Row of a callout block (`spec/60-content-formatting.md` §3.4B): the
+    /// bullet column shows the callout bar instead of the bullet.
+    Callout(crate::core::format::CalloutKind),
 }
 
 /// A renderable visual row with block context
@@ -63,7 +66,8 @@ pub struct VisualRow {
     pub collapsed: bool,
     /// Parent-to-focus connector markers for prefix rendering
     pub parent_focus_connector: Vec<ParentFocusConnector>,
-    /// Optional quote/attribution rendering hint for non-focused display rows
+    /// Optional quote/attribution rendering hint for non-focused display rows;
+    /// callout rows carry their kind in both focus modes
     pub quote_kind: QuoteRowKind,
     /// Task cockpit table columns around the row text (`spec/180-task-cockpit.md`
     /// §3.4). When set, the painter draws these cells instead of a bullet and

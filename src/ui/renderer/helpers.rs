@@ -15,6 +15,7 @@ use ratatui::style::{Color, Modifier, Style};
 use std::borrow::Cow;
 use syntect::highlighting::{FontStyle, Style as SyntectStyle};
 use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
 
 mod code_block;
 mod row_mapping;
@@ -845,9 +846,63 @@ pub(super) fn calculate_cursor_x_position(
     code_block::calculate_cursor_x_position(cursor_col, row, config)
 }
 
+/// Glyph that replaces the bullet on every row of a callout block.
+const CALLOUT_BAR: char = '▎';
+
+/// Replace the bullet-column `prefix` of a callout row with the callout bar,
+/// padded to the width of the bullet it replaces, and return the style of the
+/// prefix. A collapsed block keeps its collapsed bullet on its first row, in
+/// the callout colour. Other rows are returned `base_style` unchanged.
+pub(super) fn apply_callout_bar(
+    prefix: &mut String,
+    row: &VisualRow,
+    is_first_row: bool,
+    config: &VisualConfig,
+    base_style: Style,
+) -> Style {
+    let QuoteRowKind::Callout(kind) = row.quote_kind else {
+        return base_style;
+    };
+    let style = base_style.fg(config.callouts.get(kind).color);
+    if is_first_row && row.collapsed {
+        return style;
+    }
+    let width = UnicodeWidthStr::width(prefix.as_str());
+    if width > 0 {
+        *prefix = format!("{CALLOUT_BAR}{}", " ".repeat(width - 1));
+    }
+    style
+}
+
+/// Write the text of a content row. Callout rows lay their inline spans over
+/// the callout text style, so link, tag and emphasis styles stay visible.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn write_row_text(
+    buf: &mut Buffer,
+    x: u16,
+    y: u16,
+    max_width: usize,
+    text: &str,
+    spans: &[VisualSpan],
+    row: &VisualRow,
+    base_style: Style,
+    config: &VisualConfig,
+) {
+    match row.quote_kind {
+        QuoteRowKind::Callout(kind) => {
+            let text_style = match config.callouts.get(kind).text_color {
+                Some(color) => base_style.fg(color),
+                None => base_style,
+            };
+            write_text_with_span_overrides(buf, x, y, max_width, text, spans, text_style);
+        }
+        _ => write_text_with_spans(buf, x, y, max_width, text, spans, base_style),
+    }
+}
+
 pub(super) fn quote_base_style(row: &VisualRow, base_style: Style) -> Style {
     match row.quote_kind {
-        QuoteRowKind::None => base_style,
+        QuoteRowKind::None | QuoteRowKind::Callout(_) => base_style,
         QuoteRowKind::Quote => base_style.add_modifier(Modifier::DIM),
         QuoteRowKind::Attribution => base_style.add_modifier(Modifier::ITALIC),
     }
@@ -868,7 +923,7 @@ pub(super) fn apply_quote_prefix_padding(prefix: &mut String, row: &VisualRow) -
 
 pub(super) fn quote_row_text_and_spans(row: &VisualRow) -> (Cow<'static, str>, Vec<VisualSpan>) {
     match row.quote_kind {
-        QuoteRowKind::None => (row.text.clone(), row.spans.clone()),
+        QuoteRowKind::None | QuoteRowKind::Callout(_) => (row.text.clone(), row.spans.clone()),
         QuoteRowKind::Quote => {
             if row.line_index == 0 && row.text.starts_with("> ") {
                 let text = format!("│{}", &row.text[2..]);

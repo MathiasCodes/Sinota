@@ -61,3 +61,49 @@ fn task_with_callout_keyword_is_not_a_callout() {
     assert!(parsed.callout.is_none());
     assert!(parsed.task_status.is_some());
 }
+
+fn callout_mapping(text: &str, replacement: &str) -> DisplayMapping {
+    let schemes = LinkSchemeTable::default();
+    let parsed = parse_block_format(BlockId::new(), 1, text, &schemes);
+    let info = parsed.callout.expect("callout fixture");
+    let mut mapping = build_display_mapping(text, &parsed, None, false);
+    mapping.replace_raw_prefix(info.content_start, replacement);
+    mapping
+}
+
+#[test]
+fn replace_raw_prefix_maps_inserted_text_to_first_byte_after_marker() {
+    let mapping = callout_mapping("WARNING: a **b**", "⚠ Warnung: ");
+    let prefix = "⚠ Warnung: ".len();
+    assert_eq!(mapping.display_text, "⚠ Warnung: a b");
+    assert_eq!(mapping.display_to_raw.len(), mapping.display_text.len() + 1);
+    assert!(mapping.display_to_raw[..prefix].iter().all(|raw| *raw == 9));
+    assert_eq!(mapping.display_to_raw[prefix], 9);
+    assert_eq!(mapping.display_to_raw[prefix + 2], 9 + 4);
+    assert_eq!(mapping.display_to_raw[mapping.display_text.len()], 16);
+}
+
+#[test]
+fn replace_raw_prefix_shifts_raw_to_display_and_spans() {
+    let mapping = callout_mapping("NOTE: a **b**", "Hinweis: ");
+    let prefix = "Hinweis: ".len();
+    assert_eq!(mapping.raw_to_display[0], prefix);
+    assert_eq!(mapping.raw_to_display[6], prefix);
+    assert_eq!(mapping.raw_to_display[6 + 4], prefix + 2);
+    assert_eq!(mapping.raw_to_display[13], mapping.display_text.len());
+    assert_eq!(mapping.display_text, "Hinweis: a b");
+    assert_eq!(
+        mapping.display_spans,
+        vec![DisplaySpan::new(prefix + 2, prefix + 3, SpanStyle::Bold)]
+    );
+}
+
+#[test]
+fn replace_raw_prefix_supports_empty_callout_and_empty_replacement() {
+    let mapping = callout_mapping("TIP: ", "Tipp: ");
+    assert_eq!(mapping.display_text, "Tipp: ");
+    assert_eq!(mapping.display_to_raw.last(), Some(&5));
+    let mapping = callout_mapping("TIP: x", "");
+    assert_eq!(mapping.display_text, "x");
+    assert_eq!(mapping.display_to_raw, vec![5, 6]);
+}

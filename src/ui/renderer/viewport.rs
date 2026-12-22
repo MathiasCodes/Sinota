@@ -4,9 +4,9 @@
 // Viewport rendering implementation
 
 use super::helpers::{
-    apply_parent_focus_connector, calculate_cursor_x_position, calculate_indent_and_bullet,
-    calculate_row_base_style, paint_parent_focus_connector, render_cursor_at, write_segment,
-    write_text_with_spans,
+    apply_callout_bar, apply_parent_focus_connector, calculate_cursor_x_position,
+    calculate_indent_and_bullet, calculate_row_base_style, paint_parent_focus_connector,
+    render_cursor_at, write_row_text, write_segment, write_text_with_spans,
 };
 use super::highlight_cache::{CachedHighlightLine, SyntaxHighlightCache};
 use super::table::TableRowRole;
@@ -42,6 +42,7 @@ use std::path::{Path, PathBuf};
 
 mod block_rendering;
 mod block_rows;
+mod callout;
 mod cockpit_children;
 mod cockpit_compact;
 pub(crate) use cockpit_compact::wrap_detail_with_spans;
@@ -109,6 +110,9 @@ pub struct ViewportRenderer<'a> {
     /// Set while rendering a cockpit child block: its first row is kept even
     /// when it holds only an image embed shown as text.
     keep_first_row: bool,
+    /// Set while rendering a cockpit child block: callout markers show as
+    /// stored text without bar, symbol or label (§3.4B.4).
+    plain_callouts: bool,
     now: chrono::DateTime<chrono::Utc>,
     #[cfg(test)]
     test_locale: Option<&'static str>,
@@ -223,6 +227,7 @@ impl<'a> ViewportRenderer<'a> {
             mermaid_cache: None,
             text_variant: RenderTextVariant::Source,
             keep_first_row: false,
+            plain_callouts: false,
             now: chrono::Utc::now(),
             #[cfg(test)]
             test_locale: None,
@@ -639,6 +644,13 @@ impl<'a> ViewportRenderer<'a> {
             query_freshness.hash(&mut hasher);
             text.hash(&mut hasher);
             hasher.finish()
+        } else if self.plain_callouts {
+            // Cockpit children show callout markers as stored text; keep
+            // their wrapped rows apart from the ordinary callout rendering.
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            query_freshness.hash(&mut hasher);
+            "plain_callouts".hash(&mut hasher);
+            hasher.finish()
         } else {
             query_freshness
         };
@@ -677,13 +689,20 @@ impl<'a> ViewportRenderer<'a> {
                 &self.config.links.markers,
             );
 
+            // A callout renders snippets, tables and inline images as plain
+            // text lines.
+            let callout = self.callout_of(&text);
+
             // Parse the resolved text (not cached, as block refs may change)
-            let parsed = crate::core::format::parse_block_format(
+            let mut parsed = crate::core::format::parse_block_format(
                 block_id,
                 revision,
                 &resolved_text,
                 &self.config.link_schemes,
             );
+            if callout.is_some() {
+                callout::drop_code_snippet_spans(&mut parsed, &resolved_text);
+            }
 
             // Build display mapping from resolved text (LINK-9: include resolved refs for styling)
             let mapping = build_display_mapping_with_options(
@@ -694,12 +713,19 @@ impl<'a> ViewportRenderer<'a> {
                 &self.config.video_embed_symbol,
                 &self.config.links.markers,
             );
-            let mut mapping = apply_table_layout_to_mapping(
-                &resolved_text,
-                &mapping,
-                &self.config.table,
-                self.wrap_width,
-            );
+            let mut mapping = if callout.is_some() {
+                mapping
+            } else {
+                apply_table_layout_to_mapping(
+                    &resolved_text,
+                    &mapping,
+                    &self.config.table,
+                    self.wrap_width,
+                )
+            };
+            if let Some(info) = callout {
+                self.apply_callout_display(&mut mapping, info);
+            }
             if self.text_variant == RenderTextVariant::TaskCockpit
                 && let Some(task_status) = parsed.task_status
             {
@@ -712,7 +738,11 @@ impl<'a> ViewportRenderer<'a> {
             // Calculate adjusted wrap width for code blocks
             // Code blocks in NonFocusedDisplay mode have decorations (borders, line numbers)
             // that reduce the available width for text content
-            let decoration_width = self.calculate_code_block_decoration_width(&resolved_text);
+            let decoration_width = if callout.is_some() {
+                0
+            } else {
+                self.calculate_code_block_decoration_width(&resolved_text)
+            };
             let adjusted_wrap_width = self.wrap_width.saturating_sub(decoration_width);
 
             #[cfg(feature = "perf")]
@@ -956,6 +986,13 @@ impl<'a> Widget for ViewportWidget<'a> {
                     );
                     let mut indent = indent;
                     let mut prefix = prefix;
+                    let prefix_style = apply_callout_bar(
+                        &mut prefix,
+                        visual_row,
+                        visual_row.line_index == 0,
+                        self.config,
+                        row_base_style,
+                    );
                     apply_parent_focus_connector(
                         &mut indent,
                         &mut prefix,
@@ -967,7 +1004,7 @@ impl<'a> Widget for ViewportWidget<'a> {
                     // Render indent + prefix with default style
                     let mut x = area.x;
                     x = write_segment(buf, x, y, width, &indent, row_base_style);
-                    x = write_segment(buf, x, y, width, prefix.as_str(), row_base_style);
+                    x = write_segment(buf, x, y, width, prefix.as_str(), prefix_style);
                     paint_parent_focus_connector(
                         buf,
                         area.x,
@@ -983,14 +1020,16 @@ impl<'a> Widget for ViewportWidget<'a> {
                     spans.extend(table_header_content_spans(visual_row, self.config));
                     spans.extend(table_background_spans(visual_row, self.config));
                     spans.extend(table_border_spans(visual_row, self.config));
-                    write_text_with_spans(
+                    write_row_text(
                         buf,
                         x,
                         y,
                         width.saturating_sub(prefix_width),
                         &visual_row.text,
                         &spans,
+                        visual_row,
                         row_base_style,
+                        self.config,
                     );
                 }
             }

@@ -24,7 +24,7 @@ per kind.
 | Task | Risk | Status | Commit |
 |---|---|---|---|
 | 193A Callout detection and configuration | normal | done | see Git log |
-| 193B Callout bar rendering | risky | open | — |
+| 193B Callout bar rendering | risky | done | see Git log |
 | 193C Callout frame rendering | risky | open | — |
 
 Status values: `open`, `in progress`, `review`, `done`.
