@@ -8,18 +8,19 @@ No work in progress. Initiative 194 (numbered lists,
 `spec/194-numbered-lists.md`) is complete as `0.194.0`; the bugfixes `0.194.1`
 to `0.194.12` (undo and redo, character selection, clicks behind block
 references, open code fences on save, stale cursor and selection offsets) follow
-it. All of it is on local `main`. The state up to `0.194.7` passed the user's
-manual test on 2026-12-23; `0.194.8` to `0.194.12` have not been tested by the
-user. It is neither pushed nor released; the latest release tag is `v0.193.0`.
-Development runs in the public `Sinota` repository; `Sinota-Dev` remains a
+it. All of it passed the user's manual test and was released as `v0.194.12` on
+2026-12-23. Development runs in the public `Sinota` repository; `Sinota-Dev` remains a
 frozen private archive.
 
 ## Next
 
-1. The user runs `./check.sh` outside the agent sandbox, pushes `main` and
-   decides on the release tag. In the sandbox the script stops at cargo-deny
-   (read-only lock of the advisory database); agents run clippy and the tests
-   separately, as listed at the end of `check.sh`.
+1. Proposed, not decided: reproduce the Undo and Redo findings below that can
+   change content (merge and page rename, deleted page, workspace switch) and fix
+   those which are confirmed.
+
+In the agent sandbox `./check.sh` stops at cargo-deny (read-only lock of the
+advisory database); agents run clippy and the tests separately, as listed at the
+end of `check.sh`. The user runs the full script before a push.
 
 ## Later
 
