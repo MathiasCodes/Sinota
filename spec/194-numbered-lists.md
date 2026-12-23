@@ -1,6 +1,6 @@
 # Numbered Lists
 
-Status: Specified; implementation in Initiative 194.
+Status: Delivered in version `0.194.0`.
 
 ## Depends on
 
