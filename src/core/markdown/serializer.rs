@@ -12,6 +12,7 @@
 //! - MD-B4: File writing with buffering
 
 use crate::core::markdown::parser::ParsedBlock;
+use crate::core::markdown::parser::structure::{parse_block_line, update_fenced_code_state};
 use std::collections::HashMap;
 
 /// Serialized block with formatting information
@@ -99,6 +100,7 @@ fn traverse_blocks_recursive(
 /// - Properties written immediately after first line with block indentation + 2 spaces
 /// - Continuation lines indented with block indentation + 2 spaces (Logseq-compatible)
 /// - Empty lines within block text written as blank lines with block indentation + 2 spaces
+/// - An open fenced snippet is closed after the last text line
 /// - Line endings normalized to `\n` (LF)
 ///
 /// Property order:
@@ -134,6 +136,22 @@ pub fn format_block(block: &SerializedBlock) -> Vec<String> {
             // Non-empty continuation line: block indentation + 2 spaces + text
             lines.push(format!("{}{}", continuation_indent, continuation));
         }
+    }
+
+    // While a snippet is open, the reader takes all following blocks as its code
+    // content, so the written file closes it (spec/95-persistence.md §9.4).
+    // Outside a snippet the reader takes a `- ` continuation line as a new block,
+    // so a fence can follow the bullet. Page properties are read without fence
+    // rules.
+    let leaves_fence_open = block.continuation_lines.iter().fold(
+        update_fenced_code_state(false, &block.text),
+        |open, line| match parse_block_line(line) {
+            Some(block_text) if !open => update_fenced_code_state(false, &block_text),
+            _ => update_fenced_code_state(open, line),
+        },
+    );
+    if leaves_fence_open && !block.is_property {
+        lines.push(format!("{}```", continuation_indent));
     }
 
     // Metadata follows all block text so metadata-shaped text cannot override it.
@@ -672,6 +690,102 @@ mod tests {
         assert!(
             lines[3].contains("\tprintln"),
             "Tab indentation should be preserved in code snippet"
+        );
+    }
+
+    // Closing an open fence (spec/95-persistence.md §9.4)
+
+    fn written_lines(text: &str, indent_level: usize) -> Vec<String> {
+        let block = ParsedBlock::new(text.to_string(), indent_level, 1);
+        let mut serialized = traverse_blocks(&[block]).remove(0);
+        serialized.indent_level = indent_level;
+        format_block(&serialized)
+    }
+
+    #[test]
+    fn test_format_block_closes_fence_opened_in_first_line() {
+        assert_eq!(
+            written_lines("```rust\nlet x = 1;", 0),
+            ["- ```rust", "  let x = 1;", "  ```"]
+        );
+    }
+
+    #[test]
+    fn test_format_block_closes_fence_opened_in_later_line() {
+        assert_eq!(
+            written_lines("Beispiel\n```rust\nlet x = 1;", 0),
+            ["- Beispiel", "  ```rust", "  let x = 1;", "  ```"]
+        );
+    }
+
+    #[test]
+    fn test_format_block_closes_fence_of_nested_block() {
+        assert_eq!(
+            written_lines("Code\n```\n    indented", 2),
+            [
+                "        - Code",
+                "          ```",
+                "              indented",
+                "          ```"
+            ]
+        );
+    }
+
+    #[test]
+    fn test_format_block_closes_open_snippet_after_closed_one() {
+        assert_eq!(
+            written_lines("```\na\n```\ntext\n```\nb", 0),
+            ["- ```", "  a", "  ```", "  text", "  ```", "  b", "  ```"]
+        );
+    }
+
+    #[test]
+    fn test_format_block_closes_fence_after_trailing_empty_line() {
+        assert_eq!(
+            written_lines("```\na\n", 0),
+            ["- ```", "  a", "  ", "  ```"]
+        );
+    }
+
+    #[test]
+    fn test_format_block_leaves_closed_snippet_unchanged() {
+        assert_eq!(
+            written_lines("Code\n```\na\n```", 0),
+            ["- Code", "  ```", "  a", "  ```"]
+        );
+    }
+
+    #[test]
+    fn test_format_block_counts_fence_behind_a_dash_line() {
+        assert_eq!(
+            written_lines("Example:\n- ```rust\ncode\n```", 0),
+            ["- Example:", "  - ```rust", "  code", "  ```"]
+        );
+    }
+
+    #[test]
+    fn test_format_block_closes_fence_opened_by_a_dash_line() {
+        assert_eq!(
+            written_lines("Example:\n- ```rust\ncode", 0),
+            ["- Example:", "  - ```rust", "  code", "  ```"]
+        );
+    }
+
+    #[test]
+    fn test_format_block_takes_dash_line_inside_snippet_as_code() {
+        assert_eq!(
+            written_lines("```\n- ```\nx", 0),
+            ["- ```", "  - ```", "  x", "  ```"]
+        );
+    }
+
+    #[test]
+    fn test_format_block_strips_no_bullet_from_the_first_text_line() {
+        // The reader strips only the written bullet, so the first fence is text
+        // and the last line opens a snippet.
+        assert_eq!(
+            written_lines("- ```rust\ncode\n```", 0),
+            ["- - ```rust", "  code", "  ```", "  ```"]
         );
     }
 

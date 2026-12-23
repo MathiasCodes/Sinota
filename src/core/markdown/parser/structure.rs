@@ -84,7 +84,7 @@ pub(super) fn detect_indentation_width(lines: &[&str]) -> IndentStyle {
 }
 
 /// Parse a block line and extract the text after the bullet.
-pub(super) fn parse_block_line(line: &str) -> Option<String> {
+pub(crate) fn parse_block_line(line: &str) -> Option<String> {
     let trimmed = line.trim_start();
 
     if let Some(text) = trimmed.strip_prefix("- ") {

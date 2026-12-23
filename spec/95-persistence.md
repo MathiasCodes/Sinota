@@ -636,6 +636,7 @@ Blocks can contain multiple lines (hard line breaks `\n`).
 - Continuation lines are written with **2 spaces** indentation
 - This provides visual distinction from child blocks (which use 4 spaces)
 - Empty lines within block text are written as blank continuation lines (2 spaces only)
+- An open fenced snippet is closed in the written file (§9.4)
 
 ### 6.1 Quote Blocks And Attribution Persistence
 
@@ -1059,6 +1060,23 @@ Multi-line blocks are written with continuation lines indented with **2 spaces**
 - For fenced-code lines, these two structural spaces (plus block-depth
   indentation) are added before the exact stored leading code whitespace;
   they are not a substitute for it.
+- A block whose text leaves a fenced snippet open
+  (`spec/60-content-formatting.md` §3.4.2) is written with a closing line
+  ` ``` ` after its last text line and before its metadata lines. The block text
+  in memory stays unchanged; the closing line becomes part of it on the next
+  load. A block with all snippets closed is written without an added line.
+- Whether a snippet is open is decided as the reader will see the written lines:
+  outside an open snippet, a `- ` line in the block text starts a new block
+  (§8.1), and the text after its bullet can open a snippet.
+- This applies to every page content Sinota writes: page files, conflict copies
+  and the recovery artefact. Page properties (frontmatter) are exempt, because
+  they are read line by line without fence rules.
+
+> **Rationale:** While a snippet is open, the reader takes `- ` lines and
+> metadata lines as code content (§8.1). A page saved with an open snippet
+> therefore lost all following blocks, their hierarchy and their permanent IDs
+> to that block's text on the next load. Ending an open snippet at the next
+> `- ` line while reading was rejected: such a line can be literal code.
 
 ---
 

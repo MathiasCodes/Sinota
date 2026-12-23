@@ -1,14 +1,15 @@
 # Project Status
 
-Version: `0.194.7`
+Version: `0.194.8`
 
 ## Current
 
 No work in progress. Initiative 194 (numbered lists,
 `spec/194-numbered-lists.md`) is complete as `0.194.0`; the bugfixes `0.194.1`
-to `0.194.7` (undo, character selection, clicks behind block references) follow
-it. All of it is merged into local `main` and passed the user's manual test on
-2026-12-23. It is neither pushed nor released; the latest release tag is
+to `0.194.8` (undo, character selection, clicks behind block references, open
+code fences on save) follow it. All of it is on local `main`. The state up to
+`0.194.7` passed the user's manual test on 2026-12-23; `0.194.8` has not been
+tested by the user. It is neither pushed nor released; the latest release tag is
 `v0.193.0`.
 Development runs in the public `Sinota` repository; `Sinota-Dev` remains a
 frozen private archive.
@@ -16,19 +17,19 @@ frozen private archive.
 ## Next
 
 1. The user runs `./check.sh` outside the agent sandbox, pushes `main` and
-   decides on the tag `v0.194.7`. In the sandbox the script stops at cargo-deny
+   decides on the release tag. In the sandbox the script stops at cargo-deny
    (read-only lock of the advisory database); agents run clippy and the tests
    separately, as listed at the end of `check.sh`.
-2. Bugfix `0.194.8`, not started, found by reading and not reproduced: a character
-   selection can outlive a change of its text. Page rename rewrites links in the
-   cursor's block and keeps the offsets (`execute_confirm_rename_page`); history
-   back/forward and the return from the page properties restore a stored selection
-   without checking it (`navigation_history.rs`, `page_property.rs`); Split View
-   possibly does the same with a stored view. Deleting then hits unselected text.
-   Since `0.194.5` an anchor outside the text or inside a character is dropped
-   before Enter, deletion and typing (`clamp_edit_cursor_to_current_block`), but
-   cut and copy can still panic, and an anchor at a valid position still selects
-   the wrong text.
+2. Bugfix `0.194.9`, not started: a character selection can outlive a change of
+   its text. Page rename rewrites links in the cursor's block and keeps the
+   offsets (`execute_confirm_rename_page`); reproduced on 2026-12-23: Backspace
+   then deletes unselected text, and copy panics after a rename to a much shorter
+   name. Not reproduced: history back/forward and the return from the page
+   properties restore a stored selection without checking it
+   (`navigation_history.rs`, `page_property.rs`); Split View possibly does the
+   same with a stored view. Since `0.194.5` an anchor outside the text or inside
+   a character is dropped before Enter, deletion and typing
+   (`clamp_edit_cursor_to_current_block`), but not before cut and copy.
 
 ## Later
 
@@ -41,7 +42,7 @@ Undo and Redo, found by reading:
   the block.
 - `UndoSplit` in `undo.rs` stores neither block type nor ID kind. Redo of Enter in
   a property block creates a normal block, which is then saved as content instead
-  of frontmatter. Redo also gives a block a temporary ID if its ID had become
+  of frontmatter (reproduced on 2026-12-23). Redo also gives a block a temporary ID if its ID had become
   permanent before the Undo (Copy Block Reference), so `id::` is no longer saved
   and the copied reference can break after a restart.
 - `UndoMerge` stores block texts, and a page rename replaces only the page keys in
@@ -77,9 +78,18 @@ Other defects, read in the code but not tested unless stated:
   snippets in one block share the line-number width of the first.
 - With a hand-typed `list:: numbered` between table rows, table row selection and
   the table editor see only the rows above it.
-- The children of a block with an unclosed code fence are read back as part of
-  its text after save and reload; merging a code block behind text leaves its
-  fence unclosed.
+- Copying blocks in Select mode writes an open code fence to the clipboard as it
+  is (`serialize_block_subtree`), so pasting reads the blocks after it as code.
+  A file written outside Sinota or before `0.194.8` with an open fence is still
+  read that way. Merging a code block behind text leaves its fence open.
+- A `- ` line in the text of a block (raw paste, `Shift+Enter`) starts a new block
+  on the next load, as specified (`spec/95` §8.1). The `id::` and `collapsed::`
+  of the original block, and usually its children, then belong to the split-off
+  block, so references point to the wrong text.
+- `detect_indentation_width` skips a fence line shaped like a property
+  (`` ```:: x ``) and then takes the closing fence as an opening one. With an
+  oddly indented `- ` line in that snippet the page can get a wrong indentation
+  unit.
 - Cockpit page jump moves by task count, not screen height; Quick Open block word
   boundaries recognise only ASCII punctuation.
 

@@ -1243,7 +1243,11 @@ mod tests {
 
         let serialized = crate::core::markdown::serializer::serialize_to_markdown(&parsed.blocks);
         let reparsed = parse_markdown_file(&serialized);
-        assert_eq!(reparsed.blocks[0].text, parsed.blocks[0].text);
+        // The serializer closes the open fence (spec/95-persistence.md §9.4).
+        assert_eq!(
+            reparsed.blocks[0].text,
+            format!("{}\n```", parsed.blocks[0].text)
+        );
         assert!(reparsed.blocks[0].children.is_empty());
     }
 

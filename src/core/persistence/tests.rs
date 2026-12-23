@@ -3497,3 +3497,130 @@ fn test_recover_dirty_pages_duplicate_becomes_temporary_and_logs() {
         "{line}"
     );
 }
+
+/// Text, permanent ID, collapsed state and children of the blocks of a page.
+#[derive(Debug, Clone, PartialEq)]
+struct BlockShape {
+    text: String,
+    permanent_id: Option<BlockId>,
+    collapsed: bool,
+    children: Vec<BlockShape>,
+}
+
+fn block_shapes(document: &Document, ids: &[BlockId]) -> Vec<BlockShape> {
+    ids.iter()
+        .map(|id| {
+            let block = document.get_block(id).unwrap();
+            BlockShape {
+                text: block.text_content(),
+                permanent_id: block.is_permanent().then_some(*id),
+                collapsed: block.collapsed,
+                children: block_shapes(document, &block.children),
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn test_save_load_closes_open_fence_without_losing_following_blocks() {
+    use crate::core::config::AppConfig;
+    use crate::core::persistence::{load_document, save_page};
+
+    let workspace = tempfile::tempdir().unwrap();
+    let config = AppConfig::default();
+    let key = PageKey::from_name("Fences");
+    let open_text = "Beispiel\n```rust\nlet x = 1;";
+
+    let mut document = Document::new();
+    document.get_or_create_page("Fences".to_string());
+    let open_id = BlockId::from_str("11111111-aaaa-4bbb-8ccc-000000000101").unwrap();
+    let sibling_id = BlockId::from_str("11111111-aaaa-4bbb-8ccc-000000000102").unwrap();
+    let mut open = Block::with_id_text_and_type(open_id, open_text, BlockIdType::Permanent);
+    open.collapsed = true;
+    let mut child = Block::with_text("Child");
+    child.parent = Some(open_id);
+    open.children.push(child.id);
+    let sibling = Block::with_id_text_and_type(sibling_id, "Sibling", BlockIdType::Permanent);
+    let later = Block::with_text("Later\n```\ngit log\n```");
+    let later_id = later.id;
+    assert!(document.insert_block_with_id(child));
+    for block in [open, sibling, later] {
+        assert!(document.insert_block_with_id(block));
+    }
+    for id in [open_id, sibling_id, later_id] {
+        document.add_root_block_to_page(&key, id);
+    }
+    let mut expected = block_shapes(&document, &[open_id, sibling_id, later_id]);
+
+    save_page(&mut document, &key, workspace.path(), &config).unwrap();
+
+    assert_eq!(
+        document.get_block(&open_id).unwrap().text_content(),
+        open_text
+    );
+    let path = workspace.path().join("pages").join("Fences.md");
+    let first_content = std::fs::read_to_string(&path).unwrap();
+
+    let mut loaded = load_document(workspace.path(), &config).unwrap();
+    let loaded_roots = loaded.get_page(&key).unwrap().root_blocks.clone();
+    expected[0].text = format!("{open_text}\n```");
+    assert_eq!(block_shapes(&loaded, &loaded_roots), expected);
+
+    save_page(&mut loaded, &key, workspace.path(), &config).unwrap();
+
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), first_content);
+    let reloaded = load_document(workspace.path(), &config).unwrap();
+    let reloaded_roots = reloaded.get_page(&key).unwrap().root_blocks.clone();
+    assert_eq!(block_shapes(&reloaded, &reloaded_roots), expected);
+}
+
+/// Saves a block with `text` before a sibling with a child and checks that both
+/// survive and that a second round trip changes nothing.
+fn assert_sibling_survives_dash_line_fence(text: &str) {
+    use crate::core::config::AppConfig;
+    use crate::core::persistence::{load_document, save_page};
+
+    let workspace = tempfile::tempdir().unwrap();
+    let config = AppConfig::default();
+    let key = PageKey::from_name("Fences");
+
+    let mut document = Document::new();
+    document.get_or_create_page("Fences".to_string());
+    let first = Block::with_text(text);
+    let first_id = first.id;
+    let sibling_id = BlockId::from_str("11111111-aaaa-4bbb-8ccc-000000000103").unwrap();
+    let mut sibling = Block::with_id_text_and_type(sibling_id, "Sibling", BlockIdType::Permanent);
+    let mut child = Block::with_text("Child");
+    child.parent = Some(sibling_id);
+    sibling.children.push(child.id);
+    for block in [first, child, sibling] {
+        assert!(document.insert_block_with_id(block));
+    }
+    for id in [first_id, sibling_id] {
+        document.add_root_block_to_page(&key, id);
+    }
+    let expected_sibling = block_shapes(&document, &[sibling_id]).remove(0);
+
+    save_page(&mut document, &key, workspace.path(), &config).unwrap();
+    let mut loaded = load_document(workspace.path(), &config).unwrap();
+    let loaded_roots = loaded.get_page(&key).unwrap().root_blocks.clone();
+    let loaded_shapes = block_shapes(&loaded, &loaded_roots);
+
+    assert_eq!(loaded_shapes.last(), Some(&expected_sibling));
+
+    save_page(&mut loaded, &key, workspace.path(), &config).unwrap();
+    let reloaded = load_document(workspace.path(), &config).unwrap();
+    let reloaded_roots = reloaded.get_page(&key).unwrap().root_blocks.clone();
+
+    assert_eq!(block_shapes(&reloaded, &reloaded_roots), loaded_shapes);
+}
+
+#[test]
+fn test_save_load_keeps_sibling_after_closed_fence_behind_dash_line() {
+    assert_sibling_survives_dash_line_fence("Example:\n- ```rust\ncode\n```");
+}
+
+#[test]
+fn test_save_load_keeps_sibling_after_open_fence_behind_dash_line() {
+    assert_sibling_survives_dash_line_fence("Example:\n- ```rust\ncode");
+}
