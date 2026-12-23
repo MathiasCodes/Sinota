@@ -5,15 +5,15 @@ Version: `0.194.0`
 ## Current
 
 Initiative 194 (numbered lists, `spec/194-numbered-lists.md`) is complete as
-`0.194.0` on branch `feature/init-194-numbered-lists`, not yet merged into
-`main`. The latest release tag is `v0.193.0`.
+`0.194.0` and merged into `main`, not yet released. The latest release tag is
+`v0.193.0`.
 Development runs in the public `Sinota` repository; `Sinota-Dev` remains a
 frozen private archive.
 
 ## Next
 
 Run `./check.sh` once where cargo-deny can lock its advisory database (it cannot
-in the agent sandbox), then merge `feature/init-194-numbered-lists` into `main`.
+in the agent sandbox) before `main` is pushed.
 
 Then three bugfixes, all older than 194, found by reading and not reproduced:
 
