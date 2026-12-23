@@ -110,9 +110,11 @@ Transaction examples:
 - Undo stack contains transactions
 - Redo stack cleared on new transaction
 - Transactions are atomic
+- Undo and Redo act on the blocks of the transaction, wherever the cursor is
+  (`50-command-model.md` §4.2)
 
 Grouping rule:
-- Sequential character inserts MAY be coalesced
+- Sequential character inserts in the same block MAY be coalesced
 - Structural edits (split/merge/indent) MUST be isolated
 
 ---
@@ -172,6 +174,22 @@ Then:
 - Blocks restored with correct cursor position
 - The removed block has its former ID, ID kind (temporary or permanent), block
   type, collapsed state and children again
+
+### B5 – Redo Restores Text Wherever The Cursor Is
+Given:
+- Text was typed or deleted in a block
+When:
+- The cursor moves to another block, then Undo and Redo
+Then:
+- Undo restores the text before the edit, Redo the text after it
+- The text of the other block does not change, and no blocks are merged
+
+Given:
+- `a` was typed, then removed with Backspace
+When:
+- Undo twice, then Redo twice
+Then:
+- The text is the same as after the Backspace
 
 ---
 

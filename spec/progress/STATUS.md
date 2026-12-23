@@ -1,16 +1,16 @@
 # Project Status
 
-Version: `0.194.10`
+Version: `0.194.11`
 
 ## Current
 
 No work in progress. Initiative 194 (numbered lists,
 `spec/194-numbered-lists.md`) is complete as `0.194.0`; the bugfixes `0.194.1`
-to `0.194.10` (undo, character selection, clicks behind block references, open
-code fences on save, stale cursor and selection offsets) follow it. All of it is
-on local `main`. The state up to `0.194.7` passed the user's manual test on
-2026-12-23; `0.194.8` to `0.194.10` have not been tested by the user. It is
-neither pushed nor released; the latest release tag is `v0.193.0`.
+to `0.194.11` (undo and redo, character selection, clicks behind block
+references, open code fences on save, stale cursor and selection offsets) follow
+it. All of it is on local `main`. The state up to `0.194.7` passed the user's
+manual test on 2026-12-23; `0.194.8` to `0.194.11` have not been tested by the
+user. It is neither pushed nor released; the latest release tag is `v0.193.0`.
 Development runs in the public `Sinota` repository; `Sinota-Dev` remains a
 frozen private archive.
 
@@ -20,20 +20,22 @@ frozen private archive.
    decides on the release tag. In the sandbox the script stops at cargo-deny
    (read-only lock of the advisory database); agents run clippy and the tests
    separately, as listed at the end of `check.sh`.
-2. Recommended, not decided: Redo loses text in ordinary use. Type text, move the
-   cursor to another block, Undo, Redo: the text does not come back. Type `a`,
-   Backspace, Undo twice, Redo twice: the `a` stays. Redo can also merge blocks
-   instead of changing text. Reproduced on 2026-12-23, present before `0.194.8`.
-   Cause: `inverse_delta_for` in `undo.rs` rebuilds the opposite step of a
-   `TextEdit` from the cursor of the moment, not from the block of the step. In a
-   copy that used `text_snapshot_inverse` for every `TextEdit`, random Undo and
-   Redo sequences of 14 commands no longer failed; without it about 40 % did.
-   Moving several blocks has the same cause and was not part of that test.
 
 ## Later
 
-Undo and Redo, found by reading:
+Undo and Redo, found by reading unless stated:
 
+- Reproduced on 2026-12-23, older than `0.194.11`: delete all blocks of a page,
+  type text, Undo twice, Redo twice: the typed text does not come back. Redo of the
+  deletion creates the empty replacement block with a new ID
+  (`ensure_pages_have_root_blocks`), so the steps recorded for the former one find
+  no block.
+- Reproduced on 2026-12-23, older than `0.194.11`: delete a block, Undo, Copy Block
+  Reference, Redo, Undo: the block has a temporary ID again, so `id::` is not saved
+  and the copied reference breaks after a restart. `DeleteBlocks` and
+  `ExcerptRootClear` steps keep the blocks as first recorded instead of as they are
+  before Undo or Redo (`opposite_delta` in `undo.rs`); by reading, this also affects
+  pasted blocks, templates and the collapsed state. `0.194.10` fixed it for Enter.
 - `UndoMerge` stores block texts, and a page rename replaces only the page keys in
   the history. Undo or Redo of a merge recorded before a linked page was renamed
   brings back the old link text.
@@ -45,8 +47,7 @@ Undo and Redo, found by reading:
 - Undo steps of a deleted page stay in the history and apply to a later page of
   the same name.
 - Undo of a cockpit fold or `Ctrl+T` also restores block text changed meanwhile
-  by non-undoable commands such as page rename; Redo of a text edit issued from
-  the cockpit leaves the text unchanged (seen in 192A).
+  by non-undoable commands such as page rename.
 
 Other defects, read in the code but not tested unless stated:
 

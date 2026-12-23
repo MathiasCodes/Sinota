@@ -476,9 +476,20 @@ Focus changes (cursor moves to a different block) MUST enqueue invalidation for:
 Every command that mutates state MUST create exactly one **Transaction** as defined in 30-text-buffer.md.
 
 Coalescing rule:
-- Sequential `InsertText` MAY be coalesced (time window + same block)
+- Sequential `InsertText` MAY be coalesced (time window + same block). The block of
+  a transaction is the one whose text it changes, also after Undo and Redo
 - Structural commands MUST NOT be coalesced:
   - SplitBlock, Merge (DeleteBackward at block start), Indent/Outdent
+
+Undo and Redo target rule:
+- Undo and Redo MUST change exactly the blocks recorded in the transaction. Where the
+  cursor or selection is when they run, and which view is open, MUST NOT influence
+  which blocks change or how.
+- The opposite step, which Undo puts on the redo stack and Redo on the undo stack, MUST
+  be derived from the recorded step and the state of its blocks at that moment. It MUST
+  NOT be rebuilt from the command and the current cursor or selection.
+- Undo followed by Redo, and Redo followed by Undo, MUST therefore restore the text,
+  hierarchy and order of these blocks, for any number of steps.
 
 Typographic quote exception (`spec/190-typographic-quotes.md` §4): an
 `InsertText` of `"` that is replaced by typographic quotation marks creates two
@@ -1270,6 +1281,18 @@ When:
 Then:
 - `R` is again addressable as a root of page `P`
 - Subsequent page-local commands can target `R` without ownership lookup failure
+
+### C20 – Undo And Redo Of A Group Move Ignore The Selection
+Given:
+- Several sibling blocks were selected and moved with `MoveSelectionUp` or
+  `MoveSelectionDown`
+When:
+- The cursor moves to another block, or other blocks are selected, before `Undo`,
+  `Redo` or both
+Then:
+- `Undo` restores the order before the move and `Redo` the order after it, also when
+  both are repeated
+- No other block moves
 
 ---
 

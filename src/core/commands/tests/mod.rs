@@ -90,4 +90,6 @@ mod tasks_overview_tests;
 #[cfg(test)]
 mod template_tests;
 #[cfg(test)]
+mod undo_redo_target_tests;
+#[cfg(test)]
 mod undo_tests;

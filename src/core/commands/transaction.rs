@@ -470,6 +470,16 @@ impl Transaction {
             return false;
         }
 
+        // After Undo or Redo the cursor can be in another block than the text
+        // the earlier step changes, or that step has no text to change.
+        let text_target = |delta: &TransactionDelta| match delta {
+            TransactionDelta::TextEdit { block_id, .. } => Some(*block_id),
+            _ => None,
+        };
+        if text_target(&self.delta) != text_target(&other.delta) {
+            return false;
+        }
+
         // Check time window
         let elapsed = other.timestamp.duration_since(self.timestamp);
         elapsed.as_millis() <= time_window_ms as u128

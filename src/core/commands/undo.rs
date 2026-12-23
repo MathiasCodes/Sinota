@@ -13,21 +13,79 @@ use crate::core::document::{BlockId, PageKey};
 use crate::core::text::TextBuffer;
 
 impl CommandExecutor {
-    /// Inverse delta for undo/redo. Collapse transactions recorded outside the
-    /// cockpit stay history-only, whatever view is active now.
-    fn inverse_delta_for(
-        &self,
-        transaction: &Transaction,
-        current_mode: &crate::core::commands::EditorMode,
-    ) -> TransactionDelta {
-        if matches!(
-            transaction.command,
-            Command::ToggleBlockCollapse | Command::CollapseBlock | Command::ExpandBlock
-        ) && matches!(transaction.delta, TransactionDelta::CursorOnly)
-        {
-            return TransactionDelta::CursorOnly;
+    /// The step which reverses `delta` after it was applied, derived from the
+    /// delta and the current state of its blocks. It has to be taken before
+    /// `apply_delta`. The command is not consulted, because the cursor, the
+    /// selection or the view may have changed since (`spec/50-command-model.md`
+    /// §4.2).
+    // No wildcard arm: a new variant has to state how it is reversed.
+    fn opposite_delta(&self, delta: &TransactionDelta) -> TransactionDelta {
+        match delta {
+            TransactionDelta::TextEdit { block_id, .. } => self
+                .document
+                .get_block(block_id)
+                .map(|block| TransactionDelta::TextEdit {
+                    block_id: *block_id,
+                    old_text: block.text.clone(),
+                    old_offset: 0,
+                })
+                .unwrap_or(TransactionDelta::CursorOnly),
+            TransactionDelta::TaskStatusEdit { block_id, .. } => self
+                .document
+                .get_block(block_id)
+                .map(|block| TransactionDelta::TaskStatusEdit {
+                    block_id: *block_id,
+                    old_text: block.text.clone(),
+                    old_collapsed: block.collapsed,
+                })
+                .unwrap_or(TransactionDelta::CursorOnly),
+            TransactionDelta::TreeOperation { .. }
+            | TransactionDelta::TreeOperationMulti { .. } => self.tree_operation_inverse(delta),
+            TransactionDelta::ReorderGroup {
+                block_ids,
+                parent,
+                page_key,
+                ..
+            } => self.reorder_group_inverse(block_ids, *parent, page_key),
+            TransactionDelta::ListNumbering { texts, frontmatter } => {
+                self.inverse_list_numbering_delta(texts, frontmatter)
+            }
+            // Applying these swaps between the two states.
+            TransactionDelta::BlockStructure { .. }
+            | TransactionDelta::DeleteBlocks { .. }
+            | TransactionDelta::SplitBlockPropertyExit { .. }
+            | TransactionDelta::ExcerptRootClear { .. } => delta.clone(),
+            TransactionDelta::CursorOnly => TransactionDelta::CursorOnly,
         }
-        self.create_delta_from_command(&transaction.command, &self.document, current_mode)
+    }
+
+    /// The inverse of a group move: the same blocks at their current position.
+    fn reorder_group_inverse(
+        &self,
+        block_ids: &[BlockId],
+        parent: Option<BlockId>,
+        page_key: &PageKey,
+    ) -> TransactionDelta {
+        let siblings = match parent {
+            Some(parent_id) => self
+                .document
+                .get_block(&parent_id)
+                .map(|block| &block.children),
+            None => self
+                .document
+                .get_page(page_key)
+                .map(|page| &page.root_blocks),
+        };
+        siblings
+            .zip(block_ids.first())
+            .and_then(|(siblings, first)| siblings.iter().position(|id| id == first))
+            .map(|old_index| TransactionDelta::ReorderGroup {
+                block_ids: block_ids.to_vec(),
+                parent,
+                page_key: page_key.clone(),
+                old_index,
+            })
+            .unwrap_or(TransactionDelta::CursorOnly)
     }
 
     /// The inverse of a tree operation: where the blocks named in the delta are
@@ -876,78 +934,11 @@ impl CommandExecutor {
                 *created_block = current.clone();
             }
 
-            // For PasteBlocksFromClipboard, we need to create the redo delta AFTER applying the undo delta
-            // because the redo delta should contain the blocks that were deleted during undo
-            let needs_post_undo_delta = matches!(
-                transaction.command,
-                Command::PasteBlocksFromClipboard
-                    | Command::ApplyTemplate { .. }
-                    | Command::MergeWithPrevious
-                    | Command::DeleteSelectionSubtree
-                    | Command::DeleteMultiBlockSelection
-                    | Command::CutBlockSelection
-            ) || matches!(
-                (&transaction.command, &transaction.delta),
-                (
-                    Command::PasteFromClipboard,
-                    TransactionDelta::DeleteBlocks { .. }
-                )
-            ) || matches!(
-                transaction.delta,
-                TransactionDelta::BlockStructure {
-                    operation: BlockStructureOp::UndoMerge { .. }
-                        | BlockStructureOp::UndoSplit { .. }
-                } | TransactionDelta::ExcerptRootClear { .. }
-                    | TransactionDelta::SplitBlockPropertyExit { .. }
-            );
-
             let current_mode = self.editor_mode.clone();
-            let redo_delta = if needs_post_undo_delta {
-                // Will be created after apply_delta
-                TransactionDelta::CursorOnly // Placeholder
-            } else if let TransactionDelta::TaskStatusEdit { block_id, .. } = &transaction.delta {
-                self.document
-                    .get_block(block_id)
-                    .map(|block| TransactionDelta::TaskStatusEdit {
-                        block_id: *block_id,
-                        old_text: block.text.clone(),
-                        old_collapsed: block.collapsed,
-                    })
-                    .unwrap_or(TransactionDelta::CursorOnly)
-            } else if let TransactionDelta::ListNumbering { texts, frontmatter } =
-                &transaction.delta
-            {
-                self.inverse_list_numbering_delta(texts, frontmatter)
-            } else if matches!(
-                (&transaction.command, &transaction.delta),
-                (
-                    Command::StartTaskTracking | Command::PauseTaskTracking | Command::SplitBlock,
-                    TransactionDelta::TextEdit { .. }
-                )
-            ) {
-                self.text_snapshot_inverse(&transaction.delta)
-            } else if matches!(
-                transaction.delta,
-                TransactionDelta::TreeOperation { .. }
-                    | TransactionDelta::TreeOperationMulti { .. }
-            ) {
-                self.tree_operation_inverse(&transaction.delta)
-            } else {
-                // Create inverse delta for redo (normal case)
-                self.inverse_delta_for(&transaction, &current_mode)
-            };
+            let redo_delta = self.opposite_delta(&transaction.delta);
 
             // Apply the delta to undo the command
             self.apply_delta(&transaction.delta, &transaction.command);
-
-            // For PasteBlocksFromClipboard, create the redo delta now (after undo)
-            let redo_delta = if needs_post_undo_delta {
-                // The redo delta should restore the blocks that were just deleted
-                // We can reuse the undo delta's blocks
-                transaction.delta.clone()
-            } else {
-                redo_delta
-            };
 
             let mut redo_transaction = Transaction::new(
                 transaction.command.clone(),
@@ -993,76 +984,9 @@ impl CommandExecutor {
                 *deleted_block = current.clone();
             }
 
-            // For PasteBlocksFromClipboard, we need to create the undo delta AFTER applying the redo delta
-            // because the undo delta should contain the blocks that were inserted during redo
-            let needs_post_redo_delta = matches!(
-                transaction.command,
-                Command::PasteBlocksFromClipboard
-                    | Command::ApplyTemplate { .. }
-                    | Command::MergeWithPrevious
-                    | Command::DeleteSelectionSubtree
-                    | Command::DeleteMultiBlockSelection
-                    | Command::CutBlockSelection
-            ) || matches!(
-                (&transaction.command, &transaction.delta),
-                (
-                    Command::PasteFromClipboard,
-                    TransactionDelta::DeleteBlocks { .. }
-                )
-            ) || matches!(
-                transaction.delta,
-                TransactionDelta::BlockStructure {
-                    operation: BlockStructureOp::UndoMerge { .. }
-                        | BlockStructureOp::UndoSplit { .. }
-                } | TransactionDelta::ExcerptRootClear { .. }
-                    | TransactionDelta::SplitBlockPropertyExit { .. }
-            );
-
             let current_mode = self.editor_mode.clone();
-            let undo_delta = if needs_post_redo_delta {
-                // Will be created after apply_delta
-                TransactionDelta::CursorOnly // Placeholder
-            } else if let TransactionDelta::TaskStatusEdit { block_id, .. } = &transaction.delta {
-                self.document
-                    .get_block(block_id)
-                    .map(|block| TransactionDelta::TaskStatusEdit {
-                        block_id: *block_id,
-                        old_text: block.text.clone(),
-                        old_collapsed: block.collapsed,
-                    })
-                    .unwrap_or(TransactionDelta::CursorOnly)
-            } else if let TransactionDelta::ListNumbering { texts, frontmatter } =
-                &transaction.delta
-            {
-                self.inverse_list_numbering_delta(texts, frontmatter)
-            } else if matches!(
-                (&transaction.command, &transaction.delta),
-                (
-                    Command::StartTaskTracking | Command::PauseTaskTracking | Command::SplitBlock,
-                    TransactionDelta::TextEdit { .. }
-                )
-            ) {
-                self.text_snapshot_inverse(&transaction.delta)
-            } else if matches!(
-                transaction.delta,
-                TransactionDelta::TreeOperation { .. }
-                    | TransactionDelta::TreeOperationMulti { .. }
-            ) {
-                self.tree_operation_inverse(&transaction.delta)
-            } else {
-                // Create inverse delta for undo (normal case)
-                self.inverse_delta_for(&transaction, &current_mode)
-            };
+            let undo_delta = self.opposite_delta(&transaction.delta);
             self.apply_delta(&transaction.delta, &transaction.command);
-
-            // For PasteBlocksFromClipboard, create the undo delta now (after redo)
-            let undo_delta = if needs_post_redo_delta {
-                // The undo delta should delete the blocks that were just restored
-                // We can reuse the redo delta's blocks
-                transaction.delta.clone()
-            } else {
-                undo_delta
-            };
 
             let mut undo_transaction = Transaction::new(
                 transaction.command.clone(),
@@ -1093,21 +1017,5 @@ impl CommandExecutor {
             // Nothing to redo
             CommandResult::failure()
         }
-    }
-
-    /// The inverse of a text edit whose command cannot rebuild it from the
-    /// current state: the block's text as it is now.
-    fn text_snapshot_inverse(&self, delta: &TransactionDelta) -> TransactionDelta {
-        let TransactionDelta::TextEdit { block_id, .. } = delta else {
-            return TransactionDelta::CursorOnly;
-        };
-        self.document
-            .get_block(block_id)
-            .map(|block| TransactionDelta::TextEdit {
-                block_id: *block_id,
-                old_text: block.text.clone(),
-                old_offset: 0,
-            })
-            .unwrap_or(TransactionDelta::CursorOnly)
     }
 }
