@@ -50,7 +50,9 @@ between table rows, table row selection and the table editor see only the rows
 above it; the children of a block with an unclosed code fence are read back as
 part of its text after save and reload, and merging a code block behind text
 leaves its fence unclosed; block selection can leave a block excerpt with
-Shift+Up/Down; undo steps recorded before a page rename keep the old page key; a
+Shift+Up/Down; undo steps recorded before a page rename keep the old page key, so Undo of a
+root block merge can restore the block without a page and the next save drops it
+with its children (data loss, reported by the 0.194.1 review); a
 reload can move the cursor of a block excerpt to a matching block outside it.
 
 No push, tag or release without an explicit request.
