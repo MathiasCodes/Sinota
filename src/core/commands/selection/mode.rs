@@ -33,6 +33,22 @@ impl CommandExecutor {
         }
     }
 
+    /// Drop a character selection before the cursor leaves it or the text
+    /// under it changes, and redraw `block_id`, which held the highlight.
+    ///
+    /// The anchor is an offset into the cursor's block, so it must not survive
+    /// either (`spec/20-editor-interaction.md` §11.1).
+    pub(in crate::core::commands) fn drop_char_selection(
+        &mut self,
+        block_id: BlockId,
+        invalidations: &mut InvalidationSet,
+    ) {
+        if self.editor_mode.has_char_selection() {
+            self.editor_mode.clear_char_selection();
+            invalidations.add_block(block_id);
+        }
+    }
+
     /// Enter selection mode from Edit mode
     ///
     /// CHAR-05: Escape behavior with character selection

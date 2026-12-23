@@ -1304,6 +1304,7 @@ impl CommandExecutor {
         let cursor = self.editor_mode.cursor_mut().unwrap();
         cursor.byte_offset = start;
         cursor.clear_preferred_visual_x();
+        self.editor_mode.clear_char_selection();
         self.record_transaction_with_delta(Command::DeleteWordBackward, delta, before_mode);
 
         let mut invalidations = InvalidationSet::new();
@@ -1372,6 +1373,7 @@ impl CommandExecutor {
         let cursor = self.editor_mode.cursor_mut().unwrap();
         cursor.byte_offset = start;
         cursor.clear_preferred_visual_x();
+        self.editor_mode.clear_char_selection();
         self.record_transaction_with_delta(Command::DeleteWordForward, delta, before_mode);
 
         let mut invalidations = InvalidationSet::new();
@@ -1504,10 +1506,11 @@ impl CommandExecutor {
         cursor.block_id = prev_block_id;
         cursor.byte_offset = delete_start;
         cursor.clear_preferred_visual_x();
+        let mut invalidations = InvalidationSet::new();
+        self.drop_char_selection(current_block_id, &mut invalidations);
         // Record transaction
         self.record_transaction_with_delta(Command::DeleteWordBackward, delta, before_mode);
 
-        let mut invalidations = InvalidationSet::new();
         invalidations.add_block(prev_block_id);
         invalidations.add_viewport();
 
@@ -1642,6 +1645,7 @@ impl CommandExecutor {
         cursor.block_id = current_block_id;
         cursor.byte_offset = start;
         cursor.clear_preferred_visual_x();
+        self.editor_mode.clear_char_selection();
         // Record transaction
         self.record_transaction_with_delta(Command::DeleteWordForward, delta, before_mode);
 

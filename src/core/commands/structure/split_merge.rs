@@ -72,6 +72,7 @@ impl CommandExecutor {
             let cursor = self.editor_mode.cursor_mut().unwrap();
             cursor.byte_offset += 1;
             cursor.clear_preferred_visual_x();
+            self.editor_mode.clear_char_selection();
 
             self.record_transaction(Command::SplitBlock, before_state, before_mode);
 
@@ -155,6 +156,7 @@ impl CommandExecutor {
             cursor.block_id = content_id;
             cursor.byte_offset = 0;
             cursor.clear_preferred_visual_x();
+            self.editor_mode.clear_char_selection();
 
             self.record_transaction(Command::SplitBlock, before_state, before_mode);
 
@@ -180,11 +182,12 @@ impl CommandExecutor {
         }
 
         if is_empty_non_property && can_outdent {
-            let result = self.outdent_block_internal(current_block_id);
+            let mut result = self.outdent_block_internal(current_block_id);
             if !result.success {
                 return result;
             }
 
+            self.drop_char_selection(current_block_id, &mut result.invalidations);
             self.record_transaction(Command::SplitBlock, before_state, before_mode);
 
             return result;
@@ -346,6 +349,8 @@ impl CommandExecutor {
             }
         }
 
+        self.editor_mode.clear_char_selection();
+
         // Record transaction
         self.record_transaction(Command::SplitBlock, before_state, before_mode);
 
@@ -471,12 +476,13 @@ impl CommandExecutor {
             prev_text_len // After "key:: " (where value was inserted)
         };
         cursor.clear_preferred_visual_x();
+        let mut invalidations = InvalidationSet::new();
+        self.drop_char_selection(current_block_id, &mut invalidations);
 
         // Record transaction
         self.record_transaction(Command::MergeWithPrevious, before_state, before_mode);
 
         // Invalidate the previous block and viewport (structure changed)
-        let mut invalidations = InvalidationSet::new();
         invalidations.add_block(prev_block_id);
         invalidations.add(Invalidation::Viewport); // Structure changed
 

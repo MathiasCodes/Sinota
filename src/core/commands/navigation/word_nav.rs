@@ -88,7 +88,8 @@ impl CommandExecutor {
             (cursor.block_id, cursor.byte_offset)
         };
 
-        let invalidations = InvalidationSet::new();
+        let mut invalidations = InvalidationSet::new();
+        self.drop_char_selection(block_id, &mut invalidations);
 
         // Use helper to find target position
         match self.find_word_left(block_id, byte_offset) {
@@ -132,7 +133,8 @@ impl CommandExecutor {
             (cursor.block_id, cursor.byte_offset)
         };
 
-        let invalidations = InvalidationSet::new();
+        let mut invalidations = InvalidationSet::new();
+        self.drop_char_selection(block_id, &mut invalidations);
 
         // Use helper to find target position
         match self.find_word_right(block_id, byte_offset) {

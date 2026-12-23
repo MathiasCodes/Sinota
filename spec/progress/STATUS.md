@@ -1,6 +1,6 @@
 # Project Status
 
-Version: `0.194.3`
+Version: `0.194.4`
 
 ## Current
 
@@ -15,16 +15,15 @@ frozen private archive.
 Run `./check.sh` once where cargo-deny can lock its advisory database (it cannot
 in the agent sandbox) before `main` is pushed.
 
-Then one bugfix, older than 194 and reproduced:
+Then one bugfix, found by reading and not reproduced: a character selection can
+outlive a change of its text, so the next deletion hits unselected text or
+panics. Page rename rewrites links in the cursor's block and keeps the offsets
+(`execute_confirm_rename_page`); history back/forward and the return from the
+page properties restore a stored selection without checking it
+(`navigation_history.rs`, `page_property.rs`).
 
-- Ctrl+Left/Right and Ctrl+Home/End keep an active character selection
-  (`word_nav.rs`, `cursor_nav.rs`). When they reach another block, the anchor
-  offset is read there: Delete, Backspace, cut and typing remove the wrong text,
-  or these and copy panic if that block is shorter. `spec/20-editor-interaction.md`
-  §11.1 already requires clearing for Ctrl+Home/End; it does not name
-  Ctrl+Left/Right.
-
-Later: Undo of a cockpit fold or `Ctrl+T` also restores block text
+Later: decide whether Enter, Ctrl+Backspace and Ctrl+Delete should delete a
+selected range instead of acting at the cursor; Undo of a cockpit fold or `Ctrl+T` also restores block text
 changed meanwhile by non-undoable commands such as page rename; Redo of a text
 edit issued from the cockpit leaves the text unchanged (seen in 192A); cockpit
 page jump moves by task count, not screen height; decide smart quotes in table

@@ -158,7 +158,7 @@ fn test_extend_selection_word_right_at_document_end_is_noop() {
 // ===== Word-wise selection stops at the block boundary =====
 
 #[derive(Default)]
-struct RecordingClipboard(Rc<RefCell<String>>);
+pub(super) struct RecordingClipboard(pub(super) Rc<RefCell<String>>);
 
 impl ClipboardBackend for RecordingClipboard {
     fn get_text(&mut self) -> Result<String, ClipboardError> {
@@ -180,7 +180,7 @@ impl ClipboardBackend for RecordingClipboard {
 }
 
 /// A root block with one child, so each is the other's neighbour.
-fn parent_and_child(parent: &str, child: &str) -> (CommandExecutor, BlockId, BlockId) {
+pub(super) fn parent_and_child(parent: &str, child: &str) -> (CommandExecutor, BlockId, BlockId) {
     let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
     let parent_id = cursor_block_id(&executor);
     executor.document.get_block_mut(&parent_id).unwrap().text = TextBuffer::from_str(parent);
@@ -189,7 +189,7 @@ fn parent_and_child(parent: &str, child: &str) -> (CommandExecutor, BlockId, Blo
     (executor, parent_id, child_id)
 }
 
-fn run(executor: &mut CommandExecutor, command: Command) {
+pub(super) fn run(executor: &mut CommandExecutor, command: Command) {
     assert!(executor.execute(command.clone()).success, "{command:?}");
 }
 
@@ -202,7 +202,7 @@ fn block_text(executor: &CommandExecutor, block_id: BlockId) -> String {
 }
 
 /// Cursor block, cursor offset and selection anchor.
-fn state(executor: &CommandExecutor) -> (BlockId, usize, Option<usize>) {
+pub(super) fn state(executor: &CommandExecutor) -> (BlockId, usize, Option<usize>) {
     let EditorMode::Edit {
         cursor,
         char_selection,

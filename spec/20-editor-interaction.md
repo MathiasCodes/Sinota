@@ -1488,7 +1488,12 @@ Character Offset (accounting for wrapping, indent, bullet, code block decoration
     visual line or across a block boundary according to normal Edit-mode
     navigation. Clearing the selection does not consume the arrow key.
 - `Home` / `End` without Shift: Clear selection, then use the normal Edit-mode line start/end movement.
+- `Ctrl+←` / `Ctrl+→` without Shift: Clear selection, then move by word from the current cursor position (§3.1.1).
 - `Ctrl+Home` / `Ctrl+End` without Shift: Clear selection, then use the normal Edit-mode document start/end movement.
+- Enter (§4.1), `Ctrl+Delete` (§4.3.1) and `Ctrl+Backspace` (§4.4.1) act at the
+  cursor, not on the selected range. When they change text or move the cursor,
+  they clear the selection.
+- A selection never outlives a move of the cursor to another block.
 
 **State:**
 ```rust

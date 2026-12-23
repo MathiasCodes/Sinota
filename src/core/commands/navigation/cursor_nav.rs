@@ -555,6 +555,9 @@ impl CommandExecutor {
             cursor.block_id
         };
 
+        let mut invalidations = InvalidationSet::new();
+        self.drop_char_selection(block_id, &mut invalidations);
+
         let Some(page) = self.document.find_page_of_block(&block_id) else {
             return CommandResult::failure();
         };
@@ -566,7 +569,7 @@ impl CommandExecutor {
         cursor.block_id = first_root;
         cursor.byte_offset = 0;
         cursor.set_preferred_visual_x(0);
-        CommandResult::success(InvalidationSet::new())
+        CommandResult::success(invalidations)
     }
 
     pub(in crate::core::commands) fn execute_document_end(&mut self) -> CommandResult {
@@ -577,6 +580,9 @@ impl CommandExecutor {
             };
             cursor.block_id
         };
+
+        let mut invalidations = InvalidationSet::new();
+        self.drop_char_selection(current_block_id, &mut invalidations);
 
         let Some(page) = self.document.find_page_of_block(&current_block_id) else {
             return CommandResult::failure();
@@ -608,6 +614,6 @@ impl CommandExecutor {
         cursor.block_id = last_block;
         cursor.byte_offset = new_offset;
         cursor.set_preferred_visual_x(x);
-        CommandResult::success(InvalidationSet::new())
+        CommandResult::success(invalidations)
     }
 }

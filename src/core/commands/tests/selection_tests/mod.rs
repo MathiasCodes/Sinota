@@ -19,5 +19,6 @@ mod escape_tests;
 mod home_end_tests;
 mod jump_keys_tests;
 mod mode_transition_tests;
+mod selection_clearing_tests;
 mod selection_mode_tests;
 mod wordwise_tests;
