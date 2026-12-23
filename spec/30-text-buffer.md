@@ -156,6 +156,13 @@ When:
 Then:
 - Original block restored exactly
 
+When:
+- Redo
+Then:
+- The created block has its former ID, block type and text again, and the ID kind
+  (temporary or permanent) and collapsed state it had before the Undo. A line
+  created in the page frontmatter stays a property line
+
 ### B4 – Undo Merge
 Given:
 - Two blocks merged

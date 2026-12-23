@@ -9,7 +9,7 @@ use crate::core::commands::{
     BlockStructureOp, Command, CommandExecutor, CommandResult, DeletedBlockEntry, Invalidation,
     InvalidationSet, Transaction, TransactionDelta, TreeOperationEntry,
 };
-use crate::core::document::{Block, BlockId, PageKey};
+use crate::core::document::{BlockId, PageKey};
 use crate::core::text::TextBuffer;
 
 impl CommandExecutor {
@@ -122,17 +122,17 @@ impl CommandExecutor {
                         original_block_id,
                         original_text,
                         split_offset: _,
-                        created_block_id,
+                        created_block,
                         split_text_in_original,
-                        created_block_text,
                         created_parent,
                         created_index_in_parent,
                         created_page_key,
                         created_index_in_roots,
                     } => {
-                        let created_exists = created_block_id.and_then(|created_id| {
-                            self.document.get_block(&created_id).map(|_| created_id)
-                        });
+                        let created_exists = created_block
+                            .as_ref()
+                            .map(|block| block.id)
+                            .filter(|id| self.document.get_block(id).is_some());
 
                         if let Some(created_id) = created_exists {
                             let is_root = self
@@ -162,12 +162,11 @@ impl CommandExecutor {
                                 block.increment_revision();
                             }
 
-                            if let (Some(created_id), Some(created_text)) =
-                                (created_block_id, created_block_text)
-                            {
-                                let mut created = Block::with_id_and_text(*created_id, "");
-                                created.text = created_text.clone();
-                                self.document.insert_block_with_id(created);
+                            if let Some(created) = created_block {
+                                let created_id = &created.id;
+                                let mut restored = created.clone();
+                                restored.parent = *created_parent;
+                                self.document.insert_block_with_id(restored);
 
                                 if let Some(parent_id) = created_parent {
                                     if let Some(parent) = self.document.get_block_mut(parent_id) {
@@ -175,11 +174,6 @@ impl CommandExecutor {
                                             .unwrap_or(parent.children.len())
                                             .min(parent.children.len());
                                         parent.children.insert(index, *created_id);
-                                    }
-                                    if let Some(created_block) =
-                                        self.document.get_block_mut(created_id)
-                                    {
-                                        created_block.parent = Some(*parent_id);
                                     }
                                 } else if let Some(page_key) = created_page_key {
                                     let inserted = if let Some(index) = created_index_in_roots {
@@ -672,7 +666,9 @@ impl CommandExecutor {
                     if let Some(created) = created_content_block
                         && self.document.get_block(&created.block.id).is_none()
                     {
-                        let _ = self.document.insert_block_with_id(created.block.clone());
+                        let mut restored = created.block.clone();
+                        restored.parent = created.parent;
+                        let _ = self.document.insert_block_with_id(restored);
                         if created.parent.is_none()
                             && let Some(pk) = &created.page_key
                         {
@@ -861,7 +857,25 @@ impl CommandExecutor {
 
     /// Undo the last command
     pub(super) fn execute_undo(&mut self) -> CommandResult {
-        if let Some(transaction) = self.undo_stack.pop() {
+        if let Some(mut transaction) = self.undo_stack.pop() {
+            // The next Redo must restore the created block as it is now,
+            // including changes without an undo step such as a promoted ID.
+            let created_block = match &mut transaction.delta {
+                TransactionDelta::BlockStructure {
+                    operation: BlockStructureOp::UndoSplit { created_block, .. },
+                } => created_block.as_mut(),
+                TransactionDelta::SplitBlockPropertyExit {
+                    created_content_block,
+                    ..
+                } => created_content_block.as_mut().map(|entry| &mut entry.block),
+                _ => None,
+            };
+            if let Some(created_block) = created_block
+                && let Some(current) = self.document.get_block(&created_block.id)
+            {
+                *created_block = current.clone();
+            }
+
             // For PasteBlocksFromClipboard, we need to create the redo delta AFTER applying the undo delta
             // because the redo delta should contain the blocks that were deleted during undo
             let needs_post_undo_delta = matches!(

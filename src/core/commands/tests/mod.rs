@@ -32,6 +32,8 @@ mod git_command_mode_tests;
 #[cfg(test)]
 mod helper_tests;
 #[cfg(test)]
+mod history_identity_tests;
+#[cfg(test)]
 mod integration_tests;
 #[cfg(test)]
 mod journal_tests;

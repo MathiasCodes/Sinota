@@ -1106,7 +1106,18 @@ When loading a file that was modified externally:
   conflict copy as specified in `96-file-reload.md` §4.3.
 
 History-pruning isolation rule:
-- `clear_history_for_page(page_key)` MUST only remove transactions that touch `page_key`.
+- `clear_history_for_page(page_key)` MUST only remove transactions that touch `page_key`
+  and transactions that build on a removed one.
+- A transaction builds on a removed one if it is in the same stack, would be undone
+  or redone after it, and shares a page (`touched_pages`) with it or with another
+  transaction removed for this reason. It was recorded for a state that is no
+  longer reached and could remove or misplace blocks.
+- A transaction touches a page if it belongs to that page or if a block that its
+  Undo or Redo would change, move, remove or restore is on that page now. The
+  second case arises when a block was removed from page `A` in Sinota and an
+  external change puts a block with the same ID on page `B`: Undo on `A` MUST NOT
+  change the block on `B`.
+- Pruning also runs after the import of a page file that was created externally.
 - Deleted/orphaned block IDs from unrelated pages MUST NOT cause cross-page history pruning.
 
 ### 10.3 Repair Strategies
@@ -1280,8 +1291,24 @@ Given:
 When:
 - Page `A` is reloaded externally and `clear_history_for_page(A)` runs
 Then:
-- Only transactions touching page `A` are removed
-- Page `B` undo/redo history remains intact
+- Only transactions touching page `A`, and those that build on them (§10.2), are
+  removed
+- Transactions that concern only page `B` remain, unless they build on a removed
+  transaction that changed both pages
+
+### MP8b-2 – Undo Leaves A Block Alone That Moved Externally
+Given:
+- A block with a permanent ID was deleted from page `A`, or merged into its
+  neighbour, and `A` was saved
+- An external change puts a block with that ID on page `B`, either in the existing
+  file or in a new one
+When:
+- Sinota reloads or imports `B`, then Undo runs
+Then:
+- Page `B` keeps the block, its text and its children
+- Page `A` does not receive blocks from `B`
+- Page `A` loses no block: earlier steps on `A` are removed as well, later steps on
+  `A` can still be undone
 
 ### MP8c – Own-Save Reload Suppression
 Given:

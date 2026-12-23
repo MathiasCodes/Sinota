@@ -112,7 +112,62 @@ fn remap_page_key(page_key: &mut PageKey, old_key: &PageKey, new_key: &PageKey) 
     }
 }
 
+/// The block and the blocks it links to, whose links change with it.
+fn linked_block_ids(block: &Block) -> impl Iterator<Item = BlockId> + '_ {
+    std::iter::once(block.id)
+        .chain(block.parent)
+        .chain(block.children.iter().copied())
+}
+
 impl TransactionDelta {
+    /// Every block which Undo or Redo of this step changes, moves, removes or
+    /// restores, used to prune history (`spec/95-persistence.md` §10.2).
+    // No wildcard arm: a new variant has to state which blocks it holds.
+    pub(super) fn block_ids(&self) -> Vec<BlockId> {
+        match self {
+            TransactionDelta::TextEdit { block_id, .. }
+            | TransactionDelta::TaskStatusEdit { block_id, .. } => vec![*block_id],
+            TransactionDelta::BlockStructure { operation } => operation.block_ids(),
+            TransactionDelta::TreeOperation {
+                block_id,
+                old_parent,
+                ..
+            } => std::iter::once(*block_id).chain(*old_parent).collect(),
+            TransactionDelta::TreeOperationMulti { entries } => entries
+                .iter()
+                .flat_map(|entry| std::iter::once(entry.block_id).chain(entry.old_parent))
+                .collect(),
+            TransactionDelta::ReorderGroup {
+                block_ids, parent, ..
+            } => block_ids.iter().copied().chain(*parent).collect(),
+            TransactionDelta::DeleteBlocks { blocks } => blocks
+                .iter()
+                .flat_map(DeletedBlockEntry::block_ids)
+                .collect(),
+            TransactionDelta::SplitBlockPropertyExit {
+                deleted_property,
+                created_content_block,
+                ..
+            } => std::iter::once(deleted_property)
+                .chain(created_content_block)
+                .flat_map(DeletedBlockEntry::block_ids)
+                .collect(),
+            TransactionDelta::ExcerptRootClear {
+                root_block_id,
+                children,
+                ..
+            } => std::iter::once(*root_block_id)
+                .chain(children.iter().flat_map(DeletedBlockEntry::block_ids))
+                .collect(),
+            TransactionDelta::ListNumbering { texts, frontmatter } => texts
+                .iter()
+                .map(|(block_id, _)| *block_id)
+                .chain(frontmatter.iter().flat_map(DeletedBlockEntry::block_ids))
+                .collect(),
+            TransactionDelta::CursorOnly => Vec::new(),
+        }
+    }
+
     // No wildcard arm: a new variant has to state which page keys it holds.
     fn remap_single_page_target(&mut self, old_key: &PageKey, new_key: &PageKey) {
         match self {
@@ -183,6 +238,10 @@ pub struct DeletedBlockEntry {
 }
 
 impl DeletedBlockEntry {
+    fn block_ids(&self) -> impl Iterator<Item = BlockId> + '_ {
+        linked_block_ids(&self.block).chain(self.parent)
+    }
+
     fn remap_single_page_target(&mut self, old_key: &PageKey, new_key: &PageKey) {
         if let Some(page_key) = &mut self.page_key {
             remap_page_key(page_key, old_key, new_key);
@@ -201,13 +260,13 @@ pub enum BlockStructureOp {
         original_text: TextBuffer,
         /// Byte offset where the split occurred (for cursor restoration)
         split_offset: usize,
-        /// Block created by the split operation, when a structural split happened.
+        /// Block created by the split operation, when a structural split happened,
+        /// as it was before the last Undo (or immediately after the split), so
+        /// that Redo also restores its ID kind, block type and collapsed state.
         /// Explicitly recorded to avoid undo heuristics based on sibling traversal.
-        created_block_id: Option<BlockId>,
+        created_block: Option<Block>,
         /// Text of original block immediately after split (forward redo data).
         split_text_in_original: TextBuffer,
-        /// Text of created block immediately after split (forward redo data).
-        created_block_text: Option<TextBuffer>,
         /// Parent of created block immediately after split.
         created_parent: Option<BlockId>,
         /// Index of created block in parent children immediately after split.
@@ -241,6 +300,28 @@ pub enum BlockStructureOp {
 }
 
 impl BlockStructureOp {
+    // No wildcard arm: a new variant has to state which blocks it holds.
+    fn block_ids(&self) -> Vec<BlockId> {
+        match self {
+            BlockStructureOp::UndoSplit {
+                original_block_id,
+                created_block,
+                created_parent,
+                ..
+            } => std::iter::once(*original_block_id)
+                .chain(*created_parent)
+                .chain(created_block.iter().flat_map(linked_block_ids))
+                .collect(),
+            BlockStructureOp::UndoMerge {
+                merged_block_id,
+                deleted_block,
+                ..
+            } => std::iter::once(*merged_block_id)
+                .chain(linked_block_ids(deleted_block))
+                .collect(),
+        }
+    }
+
     // No wildcard arm: a new variant has to state which page keys it holds.
     fn remap_single_page_target(&mut self, old_key: &PageKey, new_key: &PageKey) {
         match self {

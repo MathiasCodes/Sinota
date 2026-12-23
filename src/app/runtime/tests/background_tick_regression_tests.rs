@@ -1605,6 +1605,61 @@ fn process_background_tick_rejects_import_when_alias_collides() {
     );
 }
 
+/// Delete the block on "Alpha", then let the tick import a new page file which
+/// holds its ID. Returns the undo steps before and after the tick.
+fn undo_steps_across_import_of_a_deleted_block(imported_text: &str) -> (usize, usize) {
+    let (temp_dir, mut config, mut executor, mut runtime_state, link_index, page_key, block_id) =
+        setup_runtime();
+    executor
+        .document
+        .add_property_block(&page_key, "alias:: shared");
+    executor.set_editor_mode(EditorMode::Select {
+        selected_block: Some(block_id),
+        multi_block_selection: None,
+        table_row_selection: None,
+    });
+    assert!(executor.execute(Command::DeleteSelectionSubtree).success);
+    let before = executor.undo_stack_len();
+
+    let pages_dir = temp_dir.path().join(&config.persistence.pages_directory);
+    std::fs::create_dir_all(&pages_dir).unwrap();
+    let file_path = pages_dir.join("Imported.md");
+    std::fs::write(&file_path, format!("{imported_text}  id:: {block_id}\n")).unwrap();
+    runtime_state
+        .pending_file_events
+        .push_back(FileEvent::Modified(
+            PageKey::from_name("Imported").as_str().to_string(),
+            file_path,
+        ));
+
+    process_background_tick(
+        &mut config,
+        temp_dir.path(),
+        &mut executor,
+        &mut runtime_state,
+        &link_index,
+        None,
+    );
+
+    (before, executor.undo_stack_len())
+}
+
+#[test]
+fn process_background_tick_import_removes_the_undo_steps_of_the_imported_page() {
+    assert_eq!(
+        undo_steps_across_import_of_a_deleted_block("- moved\n"),
+        (1, 0)
+    );
+}
+
+#[test]
+fn process_background_tick_rejected_import_keeps_the_undo_steps() {
+    assert_eq!(
+        undo_steps_across_import_of_a_deleted_block("alias:: shared\n- moved\n"),
+        (1, 1)
+    );
+}
+
 #[test]
 fn process_background_tick_mounted_same_key_different_path_routes_import_and_does_not_reload_open_page()
  {

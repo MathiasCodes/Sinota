@@ -1004,6 +1004,7 @@ fn route_event_to_import_path(
         import_origin,
     ) {
         Ok(report) => {
+            executor.clear_history_for_page(&report.page_key);
             link_index.borrow_mut().rebuild_for_page_with_schemes(
                 &report.page_key,
                 &executor.document,

@@ -1,15 +1,15 @@
 # Project Status
 
-Version: `0.194.9`
+Version: `0.194.10`
 
 ## Current
 
 No work in progress. Initiative 194 (numbered lists,
 `spec/194-numbered-lists.md`) is complete as `0.194.0`; the bugfixes `0.194.1`
-to `0.194.9` (undo, character selection, clicks behind block references, open
+to `0.194.10` (undo, character selection, clicks behind block references, open
 code fences on save, stale cursor and selection offsets) follow it. All of it is
 on local `main`. The state up to `0.194.7` passed the user's manual test on
-2026-12-23; `0.194.8` and `0.194.9` have not been tested by the user. It is
+2026-12-23; `0.194.8` to `0.194.10` have not been tested by the user. It is
 neither pushed nor released; the latest release tag is `v0.193.0`.
 Development runs in the public `Sinota` repository; `Sinota-Dev` remains a
 frozen private archive.
@@ -20,28 +20,26 @@ frozen private archive.
    decides on the release tag. In the sandbox the script stops at cargo-deny
    (read-only lock of the advisory database); agents run clippy and the tests
    separately, as listed at the end of `check.sh`.
+2. Recommended, not decided: Redo loses text in ordinary use. Type text, move the
+   cursor to another block, Undo, Redo: the text does not come back. Type `a`,
+   Backspace, Undo twice, Redo twice: the `a` stays. Redo can also merge blocks
+   instead of changing text. Reproduced on 2026-12-23, present before `0.194.8`.
+   Cause: `inverse_delta_for` in `undo.rs` rebuilds the opposite step of a
+   `TextEdit` from the cursor of the moment, not from the block of the step. In a
+   copy that used `text_snapshot_inverse` for every `TextEdit`, random Undo and
+   Redo sequences of 14 commands no longer failed; without it about 40 % did.
+   Moving several blocks has the same cause and was not part of that test.
 
 ## Later
 
 Undo and Redo, found by reading:
 
-- Possible data loss, rare: `UndoMerge` in `undo.rs` chooses between Undo and
-  Redo by whether a block with the removed ID exists anywhere. If a block on
-  another page has taken over that ID meanwhile (external edit, Git pull), Undo
-  merges again: it moves that block's children to the merged block and removes
-  the block.
-- `UndoSplit` in `undo.rs` stores neither block type nor ID kind. Redo of Enter in
-  a property block creates a normal block, which is then saved as content instead
-  of frontmatter (reproduced on 2026-12-23). Redo also gives a block a temporary ID if its ID had become
-  permanent before the Undo (Copy Block Reference), so `id::` is no longer saved
-  and the copied reference can break after a restart.
 - `UndoMerge` stores block texts, and a page rename replaces only the page keys in
   the history. Undo or Redo of a merge recorded before a linked page was renamed
   brings back the old link text.
-- When the cursor or selection changed between Undo and Redo, the opposite step
-  of a text edit or of moving several blocks is built from the wrong blocks
-  (`inverse_delta_for` in `undo.rs`), so a later Undo or Redo has no effect or
-  moves another block.
+- A workspace switch that stops at a second save conflict keeps the workspace open
+  after reloading the first page without `clear_history_for_page`
+  (`workspace_switch.rs`).
 - Redo of deleting a block excerpt root without children probably restores its
   text (`ExcerptRootClear`).
 - Undo steps of a deleted page stay in the history and apply to a later page of

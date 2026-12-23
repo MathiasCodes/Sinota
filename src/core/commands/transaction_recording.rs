@@ -44,6 +44,29 @@ pub(super) fn deleted_block_entries(
     entries
 }
 
+/// Remove the steps of an undo or redo stack for which `is_stale` holds, and
+/// the steps which build on a removed one: those which would run after it and
+/// share a touched page with it, transitively (`spec/95-persistence.md` §10.2).
+/// Such a step was recorded for a state which is no longer reached.
+fn remove_with_dependents(stack: &mut Vec<Transaction>, is_stale: impl Fn(&Transaction) -> bool) {
+    let mut stale_pages: HashSet<PageKey> = HashSet::new();
+    // From the top of the stack, which is the order in which the steps run.
+    let kept: Vec<bool> = stack
+        .iter()
+        .rev()
+        .map(|transaction| {
+            let removed =
+                is_stale(transaction) || !transaction.touched_pages.is_disjoint(&stale_pages);
+            if removed {
+                stale_pages.extend(transaction.touched_pages.iter().cloned());
+            }
+            !removed
+        })
+        .collect();
+    let mut kept = kept.into_iter().rev();
+    stack.retain(|_| kept.next().unwrap_or(true));
+}
+
 impl CommandExecutor {
     pub(super) fn create_delta_from_command(
         &self,
@@ -711,7 +734,7 @@ impl CommandExecutor {
                     }
 
                     let (
-                        created_block_text,
+                        created_block,
                         created_parent,
                         created_index_in_parent,
                         created_page_key,
@@ -729,7 +752,7 @@ impl CommandExecutor {
                         let index_in_roots = page
                             .and_then(|p| p.root_blocks.iter().position(|&id| id == created_id));
                         (
-                            created_block.map(|b| b.text.clone()),
+                            created_block.cloned(),
                             parent,
                             index_in_parent,
                             page_key,
@@ -744,9 +767,8 @@ impl CommandExecutor {
                             original_block_id: block_id,
                             original_text: old_text,
                             split_offset,
-                            created_block_id,
+                            created_block,
                             split_text_in_original,
-                            created_block_text,
                             created_parent,
                             created_index_in_parent,
                             created_page_key,
@@ -1292,7 +1314,9 @@ impl CommandExecutor {
         };
 
         let transaction_touches_page = |transaction: &Transaction| {
-            if transaction.touched_pages.contains(page_key) {
+            if transaction.touched_pages.contains(page_key)
+                || transaction.delta.block_ids().into_iter().any(block_in_page)
+            {
                 return true;
             }
 
@@ -1301,14 +1325,11 @@ impl CommandExecutor {
                 .unwrap_or(false);
 
             match &transaction.delta {
-                TransactionDelta::TextEdit { block_id, .. }
-                | TransactionDelta::TaskStatusEdit { block_id, .. } => {
-                    block_in_page(*block_id) || active_block_matches
+                TransactionDelta::TextEdit { .. } | TransactionDelta::TaskStatusEdit { .. } => {
+                    active_block_matches
                 }
                 TransactionDelta::BlockStructure { operation } => match operation {
-                    BlockStructureOp::UndoSplit {
-                        original_block_id, ..
-                    } => block_in_page(*original_block_id) || active_block_matches,
+                    BlockStructureOp::UndoSplit { .. } => active_block_matches,
                     BlockStructureOp::UndoMerge {
                         page_key: tx_page, ..
                     } => tx_page == page_key,
@@ -1322,62 +1343,27 @@ impl CommandExecutor {
                 TransactionDelta::ReorderGroup {
                     page_key: tx_page, ..
                 } => tx_page == page_key,
-                TransactionDelta::DeleteBlocks { blocks } => {
-                    if blocks
-                        .iter()
-                        .any(|entry| entry.page_key.as_ref() == Some(page_key))
-                    {
-                        return true;
-                    }
-
-                    let deleted_ids: HashSet<BlockId> =
-                        blocks.iter().map(|entry| entry.block.id).collect();
-
-                    for entry in blocks {
-                        if let Some(parent_id) = entry.parent {
-                            if deleted_ids.contains(&parent_id) {
-                                continue;
-                            }
-                            if block_in_page(parent_id) {
-                                return true;
-                            }
-                        } else if block_in_page(entry.block.id) {
-                            return true;
-                        }
-                    }
-
-                    active_block_matches
-                }
                 TransactionDelta::SplitBlockPropertyExit {
                     page_key: tx_page, ..
                 } => tx_page == page_key || active_block_matches,
-                TransactionDelta::ExcerptRootClear {
-                    root_block_id,
-                    children,
+                TransactionDelta::DeleteBlocks { blocks: entries }
+                | TransactionDelta::ExcerptRootClear {
+                    children: entries, ..
+                }
+                | TransactionDelta::ListNumbering {
+                    frontmatter: entries,
                     ..
                 } => {
-                    if block_in_page(*root_block_id) {
-                        return true;
-                    }
-                    children
+                    entries
                         .iter()
                         .any(|entry| entry.page_key.as_ref() == Some(page_key))
-                        || active_block_matches
-                }
-                TransactionDelta::ListNumbering { texts, frontmatter } => {
-                    texts.iter().any(|(block_id, _)| block_in_page(*block_id))
-                        || frontmatter
-                            .iter()
-                            .any(|entry| entry.page_key.as_ref() == Some(page_key))
                         || active_block_matches
                 }
                 TransactionDelta::CursorOnly => active_block_matches,
             }
         };
 
-        self.undo_stack
-            .retain(|transaction| !transaction_touches_page(transaction));
-        self.redo_stack
-            .retain(|transaction| !transaction_touches_page(transaction));
+        remove_with_dependents(&mut self.undo_stack, transaction_touches_page);
+        remove_with_dependents(&mut self.redo_stack, transaction_touches_page);
     }
 }

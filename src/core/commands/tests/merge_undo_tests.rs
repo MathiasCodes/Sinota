@@ -16,25 +16,25 @@ const ID: &str = "7932eb1d-027d-4df5-a4eb-54b2e98bbf31";
 
 /// Page "Target" on disk, opened for editing, and page "Source", whose only
 /// block references the block with [`ID`].
-struct Fixture {
-    workspace: tempfile::TempDir,
-    executor: CommandExecutor,
-    page: PageKey,
+pub(super) struct Fixture {
+    pub(super) workspace: tempfile::TempDir,
+    pub(super) executor: CommandExecutor,
+    pub(super) page: PageKey,
 }
 
 #[derive(Debug, PartialEq)]
-struct BlockState {
-    id: BlockId,
-    id_type: BlockIdType,
-    block_type: BlockType,
-    collapsed: bool,
-    parent: Option<BlockId>,
-    children: Vec<BlockId>,
-    text: String,
+pub(super) struct BlockState {
+    pub(super) id: BlockId,
+    pub(super) id_type: BlockIdType,
+    pub(super) block_type: BlockType,
+    pub(super) collapsed: bool,
+    pub(super) parent: Option<BlockId>,
+    pub(super) children: Vec<BlockId>,
+    pub(super) text: String,
 }
 
 impl Fixture {
-    fn new(target: &str) -> Self {
+    pub(super) fn new(target: &str) -> Self {
         let workspace = tempfile::tempdir().unwrap();
         let pages = workspace.path().join("pages");
         std::fs::create_dir_all(&pages).unwrap();
@@ -56,7 +56,7 @@ impl Fixture {
         }
     }
 
-    fn block(&self, text: &str) -> BlockId {
+    pub(super) fn block(&self, text: &str) -> BlockId {
         self.executor
             .document
             .blocks_for_page(&self.page)
@@ -66,22 +66,26 @@ impl Fixture {
             .id
     }
 
-    fn edit(&mut self, block: BlockId, byte_offset: usize) {
+    pub(super) fn edit(&mut self, block: BlockId, byte_offset: usize) {
         self.executor.set_editor_mode(EditorMode::Edit {
             cursor: Cursor::new(block, byte_offset),
             char_selection: None,
         });
     }
 
-    fn run(&mut self, command: Command) {
+    pub(super) fn run(&mut self, command: Command) {
         let result = self.executor.execute(command.clone());
         assert!(result.success, "{command:?} failed");
     }
 
     /// Every block of the page in document order.
-    fn state(&self) -> Vec<BlockState> {
+    pub(super) fn state(&self) -> Vec<BlockState> {
+        self.state_of(&self.page)
+    }
+
+    pub(super) fn state_of(&self, page: &PageKey) -> Vec<BlockState> {
         let document = &self.executor.document;
-        let mut pending = document.get_page(&self.page).unwrap().root_blocks.clone();
+        let mut pending = document.get_page(page).unwrap().root_blocks.clone();
         pending.reverse();
         let mut state = Vec::new();
         while let Some(id) = pending.pop() {
@@ -101,7 +105,7 @@ impl Fixture {
     }
 
     /// Save the page and return its Markdown.
-    fn save(&mut self) -> String {
+    pub(super) fn save(&mut self) -> String {
         let document = &mut self.executor.document;
         document.mark_page_dirty(&self.page);
         save_page(

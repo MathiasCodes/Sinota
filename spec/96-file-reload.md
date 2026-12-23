@@ -58,8 +58,10 @@ When external modification is detected for a page:
 1. **Load new content** — Parse the modified file using `PageFile::load_from_file()`
 2. **Validate content** — Run validation (missing IDs, duplicate IDs, etc.)
 3. **Update document** — Replace page and blocks in `Document`
-4. **Clear undo/redo** — Remove only undo/redo transactions that touch that page
-   (`clear_history_for_page(page_key)` page isolation).
+4. **Clear undo/redo** — Remove only undo/redo transactions that touch that page and
+   those that build on a removed one (`clear_history_for_page(page_key)` page
+   isolation, `95-persistence.md` §10.2).
+   The import of an externally created page file does the same.
 5. **Rebuild indices** — Update `LinkIndex` for modified blocks
 6. **Update mtime** — Store new mtime in `Page` struct
 
