@@ -166,14 +166,14 @@ impl CommandExecutor {
         }
 
         let mut reindexed_links = Vec::new();
+        let mut rewritten_blocks = HashSet::new();
         let block_ids: Vec<_> = self.document.blocks().map(|block| block.id).collect();
         for block_id in block_ids {
             let Some(block) = self.document.get_block(&block_id) else {
                 continue;
             };
             let original = block.text.to_string();
-            let Some(rewritten) =
-                rewrite_page_link_targets(&original, &current_page_key, &new_name)
+            let Some(rewrite) = rewrite_page_link_targets(&original, &current_page_key, &new_name)
             else {
                 continue;
             };
@@ -181,7 +181,19 @@ impl CommandExecutor {
             if let Some(block_mut) = self.document.get_block_mut(&block_id) {
                 let len = block_mut.text_len_bytes();
                 block_mut.delete_text(0, len);
-                block_mut.insert_text(0, &rewritten);
+                block_mut.insert_text(0, &rewrite.text);
+            }
+            rewritten_blocks.insert(block_id);
+
+            if let EditorMode::Edit {
+                cursor,
+                char_selection,
+            } = &mut self.editor_mode
+                && cursor.block_id == block_id
+            {
+                cursor.byte_offset = rewrite.map_offset(cursor.byte_offset);
+                cursor.clear_preferred_visual_x();
+                *char_selection = None;
             }
 
             if let Some(updated_block) = self.document.get_block(&block_id) {
@@ -204,6 +216,7 @@ impl CommandExecutor {
             .remap_single_page_target(&current_page_key, &renamed_key);
         for transaction in self.undo_stack.iter_mut().chain(&mut self.redo_stack) {
             transaction.remap_single_page_target(&current_page_key, &renamed_key);
+            transaction.clear_char_selection_in(&rewritten_blocks);
         }
         {
             let mut index = self.link_index.borrow_mut();

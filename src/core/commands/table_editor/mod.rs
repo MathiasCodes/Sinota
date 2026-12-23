@@ -95,6 +95,15 @@ impl CommandExecutor {
             before_mode,
         );
 
+        // The selection offsets belong to the replaced text.
+        if self
+            .editor_mode
+            .cursor()
+            .is_some_and(|cursor| cursor.block_id == block_id)
+        {
+            self.editor_mode.clear_char_selection();
+        }
+
         let mut invalidations = InvalidationSet::new();
         invalidations.add_block(block_id);
         CommandResult::success(invalidations)

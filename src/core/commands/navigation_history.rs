@@ -8,6 +8,7 @@
 // Primary spec: spec/67-navigation-history.md
 
 use super::executor::CommandExecutor;
+use super::offset_validity::restore_stored_cursor;
 use super::types::{CommandResult, Invalidation, InvalidationSet};
 use crate::core::navigation_history::HistoryEntry;
 use crate::core::view_mode::TasksOverviewProjectionRow;
@@ -447,6 +448,7 @@ impl CommandExecutor {
                 );
         } else {
             self.editor_mode = entry.state.editor_mode.clone();
+            restore_stored_cursor(&self.document, &mut self.editor_mode);
             // An excerpt of a journal frontmatter line turns into its day.
             self.leave_hidden_frontmatter();
         }

@@ -225,6 +225,11 @@ fn test_redo_restores_state() {
 
     // Modify state
     let block_id = cursor_block_id(&executor);
+    executor
+        .document
+        .get_block_mut(&block_id)
+        .unwrap()
+        .insert_text(0, "enough text");
     set_cursor(&mut executor, block_id, 10);
     let modified_cursor = match &executor.editor_mode {
         EditorMode::Edit { cursor, .. } => cursor.clone(),

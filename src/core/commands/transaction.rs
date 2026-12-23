@@ -344,6 +344,18 @@ impl Transaction {
         }
     }
 
+    /// Drop the character selection Undo or Redo would restore in one of
+    /// `blocks`, whose text changed without an undo step.
+    pub(crate) fn clear_char_selection_in(&mut self, blocks: &HashSet<BlockId>) {
+        if self
+            .before_mode
+            .cursor()
+            .is_some_and(|cursor| blocks.contains(&cursor.block_id))
+        {
+            self.before_mode.clear_char_selection();
+        }
+    }
+
     /// Check if this transaction can be coalesced with another
     ///
     /// Coalescing rules (from spec):

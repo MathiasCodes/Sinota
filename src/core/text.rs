@@ -122,6 +122,15 @@ impl TextBuffer {
         grapheme::grapheme_boundary(self, byte_offset)
     }
 
+    /// Get the byte offset of the start of the Unicode character containing the
+    /// given byte offset, limited to the length of the buffer
+    pub fn char_boundary(&self, byte_offset: usize) -> usize {
+        let char_idx = self
+            .rope
+            .byte_to_char(byte_offset.min(self.rope.len_bytes()));
+        self.rope.char_to_byte(char_idx)
+    }
+
     /// Split the buffer at the given byte offset
     /// Returns a new TextBuffer containing the text from byte_offset to the end
     /// The current buffer is modified to contain only the text from 0 to byte_offset

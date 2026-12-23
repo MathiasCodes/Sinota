@@ -384,6 +384,9 @@ The public registry exposes the finite indexed actions as `open_link_1` through
 - Rewrite scope includes content blocks and property blocks
 - Label text in Markdown links is preserved; only link target changes
 - Rewrite is limited to recognized page-link syntax (no plain-text replace)
+- In a rewritten block the cursor keeps its place in the text; a cursor inside a
+  rewritten link moves behind the link. A character selection in that block is
+  cleared, also in the Undo and Redo steps recorded before the rename
 - Command is non-undoable
 
 **Delete Behavior:**

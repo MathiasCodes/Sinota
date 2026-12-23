@@ -76,6 +76,8 @@ mod selection_tests;
 #[cfg(test)]
 mod split_view_tests;
 #[cfg(test)]
+mod stale_selection_tests;
+#[cfg(test)]
 mod structure_tests;
 #[cfg(test)]
 mod table_editor_parsing_tests;

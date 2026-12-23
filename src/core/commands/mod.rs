@@ -28,6 +28,7 @@ mod link_open;
 mod mouse;
 mod navigation;
 mod navigation_history;
+mod offset_validity;
 mod page_open;
 mod pipeline;
 mod selection;

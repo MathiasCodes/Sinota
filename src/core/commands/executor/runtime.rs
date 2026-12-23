@@ -1,6 +1,7 @@
 use super::super::types::BoundaryDirection;
 use super::core::CommandExecutor;
 use crate::core::commands::EditorMode;
+use crate::core::commands::offset_validity::stored_cursor_offset;
 use crate::core::document::BlockId;
 use crate::core::document::PageKey;
 use crate::core::index::LinkIndex;
@@ -778,11 +779,8 @@ impl CommandExecutor {
                             && let Some(page) = self.document.find_page_of_block(&cursor.block_id)
                             && &page.key == page_key
                         {
-                            // Clamp offset: if out of range, set to block start per spec
-                            let len = block.text.len_bytes();
-                            if cursor.byte_offset > len {
-                                cursor.byte_offset = 0;
-                            }
+                            cursor.byte_offset =
+                                stored_cursor_offset(&block.text, cursor.byte_offset);
                             // Restore preferred_visual_x
                             cursor.preferred_visual_x = preferred_visual_x;
                             self.editor_mode = EditorMode::Edit {
@@ -914,14 +912,9 @@ impl CommandExecutor {
                     EditorMode::Edit { mut cursor, .. }
                         if self.document.get_block(&cursor.block_id).is_some() =>
                     {
-                        // Clamp offset
-                        let len = self
-                            .document
-                            .get_block(&cursor.block_id)
-                            .map(|b| b.text.len_bytes())
-                            .unwrap_or(0);
-                        if cursor.byte_offset > len {
-                            cursor.byte_offset = 0;
+                        if let Some(block) = self.document.get_block(&cursor.block_id) {
+                            cursor.byte_offset =
+                                stored_cursor_offset(&block.text, cursor.byte_offset);
                         }
                         // Restore preferred_visual_x
                         cursor.preferred_visual_x = preferred_visual_x;

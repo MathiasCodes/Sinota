@@ -1,4 +1,5 @@
 use super::super::executor::CommandExecutor;
+use super::super::offset_validity::restore_stored_cursor;
 use super::super::types::{CommandResult, InvalidationSet};
 use crate::core::view_mode::ViewMode;
 
@@ -65,6 +66,7 @@ impl CommandExecutor {
 
                 if state_valid {
                     self.editor_mode = state;
+                    restore_stored_cursor(&self.document, &mut self.editor_mode);
                     return CommandResult::success(invalidations);
                 }
             }

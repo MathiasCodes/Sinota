@@ -242,7 +242,11 @@ When entering the destination without a stored ViewState:
 - If the stored block no longer exists: pick the nearest block in render order.
 - If no blocks exist: force Select mode with no selection.
 - If cursor `byte_offset` is out of range: set cursor to block start
-  (`byte_offset = 0`).
+  (`byte_offset = 0`). If it lies inside a grapheme, use the start of that
+  grapheme.
+- A character selection is never restored, only the cursor. This applies to every
+  stored view: `ViewState`, Back/Forward and the page-properties toggle. The text
+  can have changed since, and the stored offsets would then select other text.
 - `scroll_top` is clamped to the current valid range after layout.
 
 ### 2.4 Selection/Cursor Validity (Robustness)
@@ -250,6 +254,7 @@ The editor must remain stable if an active BlockId becomes invalid after a mutat
 
 - After any **document mutation** (including undo/redo), normalize active references:
   - **Edit mode:** `cursor.block_id` must exist; if not, fall back to nearest block in view order (next, else previous, else first). If none exist, switch to Select mode with no selection.
+  - **Edit mode, offsets:** the cursor must lie within the block's text on a Unicode character boundary; otherwise move it to the block end or to the start of the character. A character selection whose anchor is out of range or inside a character is cleared. No command may act on invalid offsets. A cursor between the characters of one grapheme stays where it is: text typed character by character, such as a flag in front of another flag, joins with the text behind the cursor until it is complete.
   - **Select mode:** `selected_block_id` must exist; if not, pick fallback as above or clear selection if no blocks exist.
   - **Multi-block selection:** if any selected BlockId is missing, clear multi-block selection and re-evaluate `selected_block_id` via fallback.
 - Renderer must treat missing active blocks as **no active selection** without panicking.
@@ -311,7 +316,8 @@ section or as the root of a block excerpt, it stays reachable.
 
 **Return state rules:**
 - Store cursor position and mode only (Edit/Select).
-- Selection restoration is optional; if complex, clear selections on return.
+- A character selection is not restored (§2.3.3). Restoring a block selection is
+  optional; if complex, clear it on return.
 - Stored globally and **cleared on page switch**.
 - Only applied when the user executes `GoToPageProperty` from within the property area.
 
@@ -1503,6 +1509,8 @@ Character Offset (accounting for wrapping, indent, bullet, code block decoration
 - `Ctrl+←` / `Ctrl+→` without Shift: Clear selection, then move by word from the current cursor position (§3.1.1).
 - `Ctrl+Home` / `Ctrl+End` without Shift: Clear selection, then use the normal Edit-mode document start/end movement.
 - A selection never outlives a move of the cursor to another block.
+- A page rename that rewrites a link in the block (`spec/50-command-model.md`
+  §3.11) and a confirmed table edit in the block clear the selection.
 
 **State:**
 ```rust

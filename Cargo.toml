@@ -1,6 +1,6 @@
 [package]
 name = "sinota"
-version = "0.194.8"
+version = "0.194.9"
 edition = "2024"
 license = "MIT"
 rust-version = "1.92"

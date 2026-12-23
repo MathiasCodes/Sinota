@@ -8,6 +8,34 @@ struct Replacement {
     value: String,
 }
 
+/// Text with rewritten page links, together with what was replaced.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PageLinkRewrite {
+    pub text: String,
+    /// Ordered by position and not overlapping; offsets refer to the old text.
+    replacements: Vec<Replacement>,
+}
+
+impl PageLinkRewrite {
+    /// Position in the new text of a byte offset in the old text. An offset
+    /// inside a rewritten link moves behind that link.
+    pub fn map_offset(&self, offset: usize) -> usize {
+        let mut old_end = 0;
+        let mut new_end = 0;
+        for replacement in &self.replacements {
+            if offset <= replacement.start {
+                break;
+            }
+            new_end += replacement.start - old_end + replacement.value.len();
+            old_end = replacement.end;
+            if offset < old_end {
+                return new_end;
+            }
+        }
+        new_end + (offset - old_end)
+    }
+}
+
 fn parse_markdown_page_target(raw_span: &str) -> Option<(usize, &str)> {
     let bytes = raw_span.as_bytes();
     if bytes.first().copied() != Some(b'[') {
@@ -54,7 +82,7 @@ pub fn rewrite_page_link_targets(
     text: &str,
     old_key: &PageKey,
     new_display_name: &str,
-) -> Option<String> {
+) -> Option<PageLinkRewrite> {
     // Page link rewriting matches the link index, which ignores external
     // link schemes, so configured schemes must not hide page links here.
     let spans = parse_inline_markup(text, crate::core::config::LinkSchemeTable::built_in());
@@ -99,17 +127,21 @@ pub fn rewrite_page_link_targets(
 
     let mut rewritten = String::with_capacity(text.len());
     let mut cursor = 0usize;
-    for replacement in replacements {
-        if replacement.start < cursor {
-            continue;
+    replacements.retain(|replacement| {
+        let overlaps = replacement.start < cursor;
+        if !overlaps {
+            rewritten.push_str(&text[cursor..replacement.start]);
+            rewritten.push_str(&replacement.value);
+            cursor = replacement.end;
         }
-        rewritten.push_str(&text[cursor..replacement.start]);
-        rewritten.push_str(&replacement.value);
-        cursor = replacement.end;
-    }
+        !overlaps
+    });
     rewritten.push_str(&text[cursor..]);
 
-    Some(rewritten)
+    Some(PageLinkRewrite {
+        text: rewritten,
+        replacements,
+    })
 }
 
 #[cfg(test)]
@@ -121,7 +153,34 @@ mod tests {
         let old = PageKey::from_name("Old Name");
         let updated =
             rewrite_page_link_targets("A [[Old Name]] B", &old, "New Name").expect("rewritten");
-        assert_eq!(updated, "A [[New Name]] B");
+        assert_eq!(updated.text, "A [[New Name]] B");
+    }
+
+    #[test]
+    fn maps_offsets_around_and_inside_rewritten_links() {
+        let old = PageKey::from_name("Old");
+        let text = "ä [[Old]] ü [x]([[Old]]) ö";
+        for new_name in ["Much longer ß", "N"] {
+            let rewrite = rewrite_page_link_targets(text, &old, new_name).expect("rewritten");
+            let new_text = &rewrite.text;
+            let first = text.find("[[").unwrap();
+            let first_end = first + "[[Old]]".len();
+            let second = text.find("[x]").unwrap();
+            let second_end = second + "[x]([[Old]])".len();
+            let new_first_end = new_text.find(" ü").unwrap();
+            let new_second = new_text.find("[x]").unwrap();
+            let new_second_end = new_text.find(" ö").unwrap();
+
+            assert_eq!(rewrite.map_offset(0), 0);
+            assert_eq!(rewrite.map_offset(first), first);
+            assert_eq!(rewrite.map_offset(first + 1), new_first_end);
+            assert_eq!(rewrite.map_offset(first_end - 1), new_first_end);
+            assert_eq!(rewrite.map_offset(first_end), new_first_end);
+            assert_eq!(rewrite.map_offset(second), new_second);
+            assert_eq!(rewrite.map_offset(second + 1), new_second_end);
+            assert_eq!(rewrite.map_offset(second_end), new_second_end);
+            assert_eq!(rewrite.map_offset(text.len()), new_text.len());
+        }
     }
 
     #[test]
@@ -129,7 +188,7 @@ mod tests {
         let old = PageKey::from_name("Old Name");
         let updated = rewrite_page_link_targets("[Reference]([[Old Name]])", &old, "New Name")
             .expect("rewritten");
-        assert_eq!(updated, "[Reference]([[New Name]])");
+        assert_eq!(updated.text, "[Reference]([[New Name]])");
     }
 
     #[test]

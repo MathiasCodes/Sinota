@@ -219,41 +219,6 @@ pub struct CommandExecutor {
 }
 
 impl CommandExecutor {
-    pub(in crate::core::commands) fn clamp_edit_cursor_to_current_block(&mut self) {
-        let (block_id, byte_offset) = match self.editor_mode.cursor() {
-            Some(cursor) => (cursor.block_id, cursor.byte_offset),
-            None => return,
-        };
-
-        let Some(block) = self.document.get_block(&block_id) else {
-            return;
-        };
-        let len = block.text.len_bytes();
-
-        // A stale anchor selects nothing and would panic the commands that
-        // read it.
-        if let EditorMode::Edit {
-            char_selection: Some(selection),
-            ..
-        } = &self.editor_mode
-            && !block
-                .text_content()
-                .is_char_boundary(selection.anchor_offset)
-        {
-            self.editor_mode.clear_char_selection();
-        }
-
-        let clamped_offset = byte_offset.min(len);
-        if clamped_offset == byte_offset {
-            return;
-        }
-
-        if let Some(cursor) = self.editor_mode.cursor_mut() {
-            cursor.byte_offset = clamped_offset;
-            cursor.clear_preferred_visual_x();
-        }
-    }
-
     /// Private helper to initialize common CommandExecutor fields
     fn init_executor(
         document: Document,

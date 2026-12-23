@@ -51,6 +51,9 @@ impl CommandExecutor {
             } else {
                 self.ensure_visible_selection()
             };
+        // The text can have changed since the offsets were taken, for example
+        // by an external reload.
+        let pre_command_offset_fix = self.normalize_edit_offsets();
 
         let previous_view_target = self.current_view_target();
         let remaps_tasks_projection = matches!(
@@ -139,24 +142,6 @@ impl CommandExecutor {
         );
 
         let statically_mutates_document = command.mutates_shared_document();
-
-        if matches!(
-            command,
-            Command::InsertText { .. }
-                | Command::InsertPageLink { .. }
-                | Command::InsertTagAutocomplete { .. }
-                | Command::InsertPropertyAutocomplete { .. }
-                | Command::InsertContentBlockKeyAutocomplete { .. }
-                | Command::DeleteBackward
-                | Command::DeleteForward
-                | Command::DeleteWordBackward
-                | Command::DeleteWordForward
-                | Command::SplitBlock
-                | Command::MergeWithPrevious
-                | Command::CycleTaskStatus
-        ) {
-            self.clamp_edit_cursor_to_current_block();
-        }
 
         let executed_command = command.clone();
         let undo_len_before = self.undo_stack.len();
@@ -481,7 +466,13 @@ impl CommandExecutor {
             result.invalidations.add_viewport();
         }
 
-        if pre_command_visibility_fix {
+        // Mutations, Undo/Redo and restored views must not leave an invalid
+        // offset for rendering.
+        if self.normalize_edit_offsets() {
+            result.invalidations.add_viewport();
+        }
+
+        if pre_command_visibility_fix || pre_command_offset_fix {
             result.invalidations.add_viewport();
         }
 

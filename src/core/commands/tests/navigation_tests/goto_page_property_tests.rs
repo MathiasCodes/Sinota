@@ -172,6 +172,11 @@ fn test_p41_goto_page_property_toggle_returns_to_content() {
     executor
         .document
         .add_root_block_to_page(&page_key, content_id);
+    executor
+        .document
+        .get_block_mut(&content_id)
+        .unwrap()
+        .insert_text(0, "content");
 
     set_cursor(&mut executor, content_id, 3);
     let original_block = cursor_block_id(&executor);
