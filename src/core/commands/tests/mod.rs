@@ -48,6 +48,8 @@ mod mode_carry_over_tests;
 #[cfg(test)]
 mod mouse_tests;
 #[cfg(test)]
+mod multi_block_indent_undo_tests;
+#[cfg(test)]
 mod namespace_tag_target_tests;
 #[cfg(test)]
 mod navigation_tests;

@@ -30,49 +30,61 @@ impl CommandExecutor {
         self.create_delta_from_command(&transaction.command, &self.document, current_mode)
     }
 
-    fn snapshot_tree_operation_multi(&self, entries: &[TreeOperationEntry]) -> TransactionDelta {
-        let mut snap_entries = Vec::new();
-
-        for entry in entries {
-            let Some(block) = self.document.get_block(&entry.block_id) else {
-                continue;
-            };
-
-            let old_parent = block.parent;
-            let old_index_in_parent = old_parent.and_then(|parent_id| {
-                self.document
-                    .get_block(&parent_id)
-                    .and_then(|p| p.children.iter().position(|&id| id == entry.block_id))
-            });
-
-            let (old_index_in_roots, page_key) = if old_parent.is_none() {
-                let page = self.document.find_page_of_block(&entry.block_id);
-                if let Some(page) = page {
-                    let index = page.root_blocks.iter().position(|&id| id == entry.block_id);
-                    (index, page.key.clone())
-                } else {
-                    (None, crate::core::document::PageKey::from_name("unknown"))
+    /// The inverse of a tree operation: where the blocks named in the delta are
+    /// now. The command cannot rebuild it, because the cursor or selection may
+    /// have moved to other blocks since.
+    fn tree_operation_inverse(&self, delta: &TransactionDelta) -> TransactionDelta {
+        match delta {
+            TransactionDelta::TreeOperation {
+                block_id, page_key, ..
+            } => self
+                .current_tree_position(*block_id, page_key)
+                .map(|entry| TransactionDelta::TreeOperation {
+                    block_id: entry.block_id,
+                    old_parent: entry.old_parent,
+                    old_index_in_parent: entry.old_index_in_parent,
+                    old_index_in_roots: entry.old_index_in_roots,
+                    page_key: entry.page_key,
+                })
+                .unwrap_or(TransactionDelta::CursorOnly),
+            TransactionDelta::TreeOperationMulti { entries } => {
+                TransactionDelta::TreeOperationMulti {
+                    entries: entries
+                        .iter()
+                        .filter_map(|entry| {
+                            self.current_tree_position(entry.block_id, &entry.page_key)
+                        })
+                        .collect(),
                 }
-            } else {
-                let page = self.document.find_page_of_block(&entry.block_id);
-                let page_key = page
-                    .map(|p| p.key.clone())
-                    .unwrap_or_else(|| crate::core::document::PageKey::from_name("unknown"));
-                (None, page_key)
-            };
-
-            snap_entries.push(TreeOperationEntry {
-                block_id: entry.block_id,
-                old_parent,
-                old_index_in_parent,
-                old_index_in_roots,
-                page_key,
-            });
+            }
+            _ => TransactionDelta::CursorOnly,
         }
+    }
 
-        TransactionDelta::TreeOperationMulti {
-            entries: snap_entries,
-        }
+    fn current_tree_position(
+        &self,
+        block_id: BlockId,
+        page_key: &PageKey,
+    ) -> Option<TreeOperationEntry> {
+        let old_parent = self.document.get_block(&block_id)?.parent;
+        let old_index_in_parent = old_parent.and_then(|parent_id| {
+            self.document
+                .get_block(&parent_id)
+                .and_then(|p| p.children.iter().position(|&id| id == block_id))
+        });
+        let page = self.document.find_page_of_block(&block_id);
+        let old_index_in_roots = match old_parent {
+            Some(_) => None,
+            None => page.and_then(|p| p.root_blocks.iter().position(|&id| id == block_id)),
+        };
+
+        Some(TreeOperationEntry {
+            block_id,
+            old_parent,
+            old_index_in_parent,
+            old_index_in_roots,
+            page_key: page.map_or_else(|| page_key.clone(), |p| p.key.clone()),
+        })
     }
 
     /// Apply a delta to undo/redo a command
@@ -377,7 +389,9 @@ impl CommandExecutor {
             }
 
             TransactionDelta::TreeOperationMulti { entries } => {
-                for entry in entries.iter().rev() {
+                // Stored indices count the other moved blocks, so detach all
+                // of them first and insert in ascending position.
+                for entry in entries {
                     // Remove from current parent/root
                     let current_parent = self
                         .document
@@ -392,7 +406,17 @@ impl CommandExecutor {
                         self.document
                             .remove_root_block_from_page(&entry.page_key, &entry.block_id);
                     }
+                }
 
+                let mut ordered: Vec<_> = entries.iter().collect();
+                ordered.sort_by_key(|entry| {
+                    let index = match entry.old_parent {
+                        Some(_) => entry.old_index_in_parent,
+                        None => entry.old_index_in_roots,
+                    };
+                    index.unwrap_or(usize::MAX)
+                });
+                for entry in ordered {
                     // Restore to old parent/root
                     if let Some(old_parent_id) = entry.old_parent {
                         if let Some(parent) = self.document.get_block_mut(&old_parent_id) {
@@ -888,10 +912,12 @@ impl CommandExecutor {
                 )
             ) {
                 self.text_snapshot_inverse(&transaction.delta)
-            } else if let TransactionDelta::TreeOperationMulti { entries } = &transaction.delta {
-                // For line-stable outdent/tree-multi ops we need a direct snapshot of
-                // the post-command structure (current state) for deterministic redo.
-                self.snapshot_tree_operation_multi(entries)
+            } else if matches!(
+                transaction.delta,
+                TransactionDelta::TreeOperation { .. }
+                    | TransactionDelta::TreeOperationMulti { .. }
+            ) {
+                self.tree_operation_inverse(&transaction.delta)
             } else {
                 // Create inverse delta for redo (normal case)
                 self.inverse_delta_for(&transaction, &current_mode)
@@ -1003,6 +1029,12 @@ impl CommandExecutor {
                 )
             ) {
                 self.text_snapshot_inverse(&transaction.delta)
+            } else if matches!(
+                transaction.delta,
+                TransactionDelta::TreeOperation { .. }
+                    | TransactionDelta::TreeOperationMulti { .. }
+            ) {
+                self.tree_operation_inverse(&transaction.delta)
             } else {
                 // Create inverse delta for undo (normal case)
                 self.inverse_delta_for(&transaction, &current_mode)
