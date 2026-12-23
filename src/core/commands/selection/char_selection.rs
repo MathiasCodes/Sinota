@@ -1,5 +1,6 @@
 use crate::core::commands::types::{CharSelection, MultiBlockSelection};
 use crate::core::commands::{Command, CommandExecutor, CommandResult, EditorMode, InvalidationSet};
+use crate::core::document::BlockId;
 use crate::core::view_mode::ViewMode;
 
 impl CommandExecutor {
@@ -712,13 +713,10 @@ impl CommandExecutor {
     /// Behavior:
     /// - If no selection exists: Set anchor at current cursor, move cursor left by word
     /// - If selection exists: Move cursor left by word (extends or shrinks selection)
-    /// - Can cross block boundaries
+    /// - Stops at block start (no-op if already there)
     pub(in crate::core::commands) fn execute_extend_selection_word_left(
         &mut self,
     ) -> CommandResult {
-        use super::super::navigation::WordNavResult;
-
-        // Extract values from editor mode
         let (block_id, current_offset) = {
             let EditorMode::Edit { cursor, .. } = &self.editor_mode else {
                 return CommandResult::failure();
@@ -726,56 +724,16 @@ impl CommandExecutor {
             (cursor.block_id, cursor.byte_offset)
         };
 
-        // Use helper to find target position
-        let nav_result = self.find_word_left(block_id, current_offset);
-
-        // Determine target block and offset
-        let (target_block_id, target_offset) = match nav_result {
-            WordNavResult::WithinBlock { offset } => (block_id, offset),
-            WordNavResult::CrossBlock {
-                block_id: target_block_id,
-                offset,
-            } => (target_block_id, offset),
-            WordNavResult::NoMove => {
-                // At document start - no-op
-                return CommandResult::success(InvalidationSet::new());
-            }
-        };
-
-        // Update preferred_visual_x
-        let (_line, x) = match self.visual_pos_for(target_block_id, target_offset) {
-            Some(pos) => pos,
-            None => return CommandResult::failure(),
-        };
-
-        // Update editor mode
-        let EditorMode::Edit {
-            cursor,
-            char_selection,
-        } = &mut self.editor_mode
-        else {
+        let Some(block) = self.document.get_block(&block_id) else {
             return CommandResult::failure();
         };
 
-        // If no selection exists, set anchor at current position
-        if char_selection.is_none() {
-            *char_selection = Some(CharSelection {
-                anchor_offset: current_offset,
-            });
-        }
+        // With only whitespace before the cursor, extend to the block start
+        let target_offset = self
+            .previous_word_boundary(&block.text.to_string(), current_offset)
+            .unwrap_or(0);
 
-        // Move cursor
-        cursor.block_id = target_block_id;
-        cursor.byte_offset = target_offset;
-        cursor.set_preferred_visual_x(x);
-
-        // Invalidate affected blocks
-        let mut inv = InvalidationSet::new();
-        inv.add_block(block_id);
-        if target_block_id != block_id {
-            inv.add_block(target_block_id);
-        }
-        CommandResult::success(inv)
+        self.extend_selection_within_block(block_id, current_offset, target_offset)
     }
 
     /// Extend character selection right by one word (Shift+Ctrl+→)
@@ -783,13 +741,10 @@ impl CommandExecutor {
     /// Behavior:
     /// - If no selection exists: Set anchor at current cursor, move cursor right by word
     /// - If selection exists: Move cursor right by word (extends or shrinks selection)
-    /// - Can cross block boundaries
+    /// - Stops at block end (no-op if already there)
     pub(in crate::core::commands) fn execute_extend_selection_word_right(
         &mut self,
     ) -> CommandResult {
-        use super::super::navigation::WordNavResult;
-
-        // Extract values from editor mode
         let (block_id, current_offset) = {
             let EditorMode::Edit { cursor, .. } = &self.editor_mode else {
                 return CommandResult::failure();
@@ -797,29 +752,37 @@ impl CommandExecutor {
             (cursor.block_id, cursor.byte_offset)
         };
 
-        // Use helper to find target position
-        let nav_result = self.find_word_right(block_id, current_offset);
-
-        // Determine target block and offset
-        let (target_block_id, target_offset) = match nav_result {
-            WordNavResult::WithinBlock { offset } => (block_id, offset),
-            WordNavResult::CrossBlock {
-                block_id: target_block_id,
-                offset,
-            } => (target_block_id, offset),
-            WordNavResult::NoMove => {
-                // At document end - no-op
-                return CommandResult::success(InvalidationSet::new());
-            }
+        let Some(block) = self.document.get_block(&block_id) else {
+            return CommandResult::failure();
         };
 
+        // Without a further word, extend to the block end
+        let target_offset = self
+            .next_word_boundary(&block.text.to_string(), current_offset)
+            .unwrap_or(block.text.len_bytes());
+
+        self.extend_selection_within_block(block_id, current_offset, target_offset)
+    }
+
+    /// Move the cursor to `target_offset` of its block, keeping or setting the
+    /// selection anchor. The anchor is relative to the cursor's block, so the
+    /// cursor must not change blocks.
+    fn extend_selection_within_block(
+        &mut self,
+        block_id: BlockId,
+        current_offset: usize,
+        target_offset: usize,
+    ) -> CommandResult {
+        if target_offset == current_offset {
+            return CommandResult::success(InvalidationSet::new());
+        }
+
         // Update preferred_visual_x
-        let (_line, x) = match self.visual_pos_for(target_block_id, target_offset) {
+        let (_line, x) = match self.visual_pos_for(block_id, target_offset) {
             Some(pos) => pos,
             None => return CommandResult::failure(),
         };
 
-        // Update editor mode
         let EditorMode::Edit {
             cursor,
             char_selection,
@@ -836,16 +799,12 @@ impl CommandExecutor {
         }
 
         // Move cursor
-        cursor.block_id = target_block_id;
         cursor.byte_offset = target_offset;
         cursor.set_preferred_visual_x(x);
 
-        // Invalidate affected blocks
+        // Invalidate the block for rendering
         let mut inv = InvalidationSet::new();
         inv.add_block(block_id);
-        if target_block_id != block_id {
-            inv.add_block(target_block_id);
-        }
         CommandResult::success(inv)
     }
 }

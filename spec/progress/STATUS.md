@@ -1,6 +1,6 @@
 # Project Status
 
-Version: `0.194.1`
+Version: `0.194.2`
 
 ## Current
 
@@ -15,13 +15,14 @@ frozen private archive.
 Run `./check.sh` once where cargo-deny can lock its advisory database (it cannot
 in the agent sandbox) before `main` is pushed.
 
-Then two bugfixes, both older than 194, found by reading and not reproduced:
+Then two bugfixes, both older than 194; 1 is reproduced, 2 was found by reading:
 
-1. Shift+Ctrl+Left/Right across a block boundary keeps the anchor offset of the
-   old block (`char_selection.rs`), so Delete, cut or typing can remove the wrong
-   text or probably panic. Suggested: stop at the boundary like Shift+Left/Right,
-   state it in `spec/20-editor-interaction.md` §11.1 and adapt the test
-   `extending_a_selection_by_a_word_into_the_owner_stops_before_the_line`.
+1. Ctrl+Left/Right and Ctrl+Home/End keep an active character selection
+   (`word_nav.rs`, `cursor_nav.rs`). When they reach another block, the anchor
+   offset is read there: Delete, Backspace, cut and typing remove the wrong text,
+   or these and copy panic if that block is shorter. `spec/20-editor-interaction.md`
+   §11.1 already requires clearing for Ctrl+Home/End; it does not name
+   Ctrl+Left/Right.
 2. Clicks behind a block reference `((id))` use an offset in the resolved text as
    an offset in the stored text (`ClickToPosition` does not check it), so the
    cursor lands wrongly and possibly inside a UTF-8 character.

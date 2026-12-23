@@ -1439,9 +1439,12 @@ Character Offset (accounting for wrapping, indent, bullet, code block decoration
 - `Shift+Ctrl+←/→`: Extend/shrink selection by one word (uses §3.1.1 word boundary rules).
 
 **Block Boundaries:**
-- **Horizontal (`Shift+←/→`)**: Selection stops at block boundaries (cannot select across blocks).
-  - At block start: `Shift+←` is no-op.
-  - At block end: `Shift+→` is no-op.
+- **Horizontal (`Shift+←/→`, `Shift+Ctrl+←/→`)**: Selection stops at block boundaries (cannot select across blocks).
+  - At block start: `Shift+←` and `Shift+Ctrl+←` are no-ops.
+  - At block end: `Shift+→` and `Shift+Ctrl+→` are no-ops.
+  - Unlike `Ctrl+←/→` (§3.1.1), the word variants never move to another block.
+    With only whitespace between the cursor and the block start or end, they
+    extend to that boundary.
 - **Vertical (`Shift+↑/↓`)**: Crossing block boundary triggers **mode transition to Select mode**:
   - Both blocks (start block and target block) become selected.
   - Cursor position is preserved in the target block.

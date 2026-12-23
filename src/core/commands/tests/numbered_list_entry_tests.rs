@@ -115,14 +115,14 @@ fn moving_left_from_the_first_child_places_the_cursor_before_the_line() {
 }
 
 #[test]
-fn extending_a_selection_by_a_word_into_the_owner_stops_before_the_line() {
+fn extending_a_selection_by_a_word_does_not_leave_the_child_for_the_owner() {
     let (mut executor, ids) = executor("Liste", &[OWNER]);
     let first = child(&mut executor, ids[0], "Milch");
     set_cursor(&mut executor, first, 0);
     run(&mut executor, Command::ExtendSelectionWordLeft);
     let mode = executor.editor_mode();
     let cursor = mode.cursor().expect("Edit mode");
-    assert_eq!((cursor.block_id, cursor.byte_offset), (ids[0], TITLE.len()));
+    assert_eq!((cursor.block_id, cursor.byte_offset), (first, 0));
 }
 
 #[test]

@@ -5,8 +5,8 @@ use crate::core::format::end_before_numbering_line;
 
 /// Result of a word navigation operation
 ///
-/// This is used by both MoveWord* and ExtendSelectionWord* commands
-/// to avoid code duplication.
+/// Used by the MoveWord* commands only: the target can be in another block,
+/// which a character selection must never enter.
 #[derive(Debug, Clone, Copy)]
 pub(in crate::core::commands) enum WordNavResult {
     /// Moved within the same block to the given offset
@@ -50,7 +50,6 @@ impl CommandExecutor {
     /// Find the next word boundary to the right
     ///
     /// Returns `WordNavResult` indicating where to move the cursor.
-    /// This is used by both `MoveWordRight` and `ExtendSelectionWordRight`.
     pub(in crate::core::commands) fn find_word_right(
         &self,
         block_id: BlockId,
