@@ -883,11 +883,11 @@ impl CommandExecutor {
             } else if matches!(
                 (&transaction.command, &transaction.delta),
                 (
-                    Command::StartTaskTracking | Command::PauseTaskTracking,
+                    Command::StartTaskTracking | Command::PauseTaskTracking | Command::SplitBlock,
                     TransactionDelta::TextEdit { .. }
                 )
             ) {
-                self.tracking_text_inverse(&transaction.delta)
+                self.text_snapshot_inverse(&transaction.delta)
             } else if let TransactionDelta::TreeOperationMulti { entries } = &transaction.delta {
                 // For line-stable outdent/tree-multi ops we need a direct snapshot of
                 // the post-command structure (current state) for deterministic redo.
@@ -998,11 +998,11 @@ impl CommandExecutor {
             } else if matches!(
                 (&transaction.command, &transaction.delta),
                 (
-                    Command::StartTaskTracking | Command::PauseTaskTracking,
+                    Command::StartTaskTracking | Command::PauseTaskTracking | Command::SplitBlock,
                     TransactionDelta::TextEdit { .. }
                 )
             ) {
-                self.tracking_text_inverse(&transaction.delta)
+                self.text_snapshot_inverse(&transaction.delta)
             } else {
                 // Create inverse delta for undo (normal case)
                 self.inverse_delta_for(&transaction, &current_mode)
@@ -1049,7 +1049,9 @@ impl CommandExecutor {
         }
     }
 
-    fn tracking_text_inverse(&self, delta: &TransactionDelta) -> TransactionDelta {
+    /// The inverse of a text edit whose command cannot rebuild it from the
+    /// current state: the block's text as it is now.
+    fn text_snapshot_inverse(&self, delta: &TransactionDelta) -> TransactionDelta {
         let TransactionDelta::TextEdit { block_id, .. } = delta else {
             return TransactionDelta::CursorOnly;
         };

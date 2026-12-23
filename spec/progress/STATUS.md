@@ -1,6 +1,6 @@
 # Project Status
 
-Version: `0.194.4`
+Version: `0.194.5`
 
 ## Current
 
@@ -22,8 +22,13 @@ panics. Page rename rewrites links in the cursor's block and keeps the offsets
 page properties restore a stored selection without checking it
 (`navigation_history.rs`, `page_property.rs`).
 
-Later: decide whether Enter, Ctrl+Backspace and Ctrl+Delete should delete a
-selected range instead of acting at the cursor; Undo of a cockpit fold or `Ctrl+T` also restores block text
+Later, found by reading in the 0.194.5 review: Redo of Enter in a property block
+creates a normal block, which is then saved as content instead of frontmatter
+(`UndoSplit` in `undo.rs` does not store the block type); deleting a selection
+that adds or removes a block's template status leaves its children wrongly
+indexed until the next rebuild (`sync_link_index_after_mutation`).
+
+Later: Undo of a cockpit fold or `Ctrl+T` also restores block text
 changed meanwhile by non-undoable commands such as page rename; Redo of a text
 edit issued from the cockpit leaves the text unchanged (seen in 192A); cockpit
 page jump moves by task count, not screen height; decide smart quotes in table

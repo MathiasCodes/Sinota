@@ -1254,7 +1254,19 @@ impl CommandExecutor {
         CommandResult::success(invalidations)
     }
 
+    /// True when characters are selected; an anchor at the cursor selects none.
+    fn has_selected_text(&self) -> bool {
+        self.editor_mode
+            .get_selection_range()
+            .is_some_and(|(start, end)| start < end)
+    }
+
     pub(in crate::core::commands) fn execute_delete_word_backward(&mut self) -> CommandResult {
+        // With selected text the word variants delete that and no further word
+        if self.has_selected_text() {
+            return self.execute_delete_selection();
+        }
+
         let (block_id, byte_offset) = {
             let cursor = match self.editor_mode.cursor() {
                 Some(c) => c,
@@ -1314,6 +1326,10 @@ impl CommandExecutor {
     }
 
     pub(in crate::core::commands) fn execute_delete_word_forward(&mut self) -> CommandResult {
+        if self.has_selected_text() {
+            return self.execute_delete_selection();
+        }
+
         let (block_id, byte_offset) = {
             let cursor = match self.editor_mode.cursor() {
                 Some(c) => c,

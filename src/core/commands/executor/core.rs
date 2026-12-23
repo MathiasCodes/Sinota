@@ -228,8 +228,22 @@ impl CommandExecutor {
         let Some(block) = self.document.get_block(&block_id) else {
             return;
         };
+        let len = block.text.len_bytes();
 
-        let clamped_offset = byte_offset.min(block.text.len_bytes());
+        // A stale anchor selects nothing and would panic the commands that
+        // read it.
+        if let EditorMode::Edit {
+            char_selection: Some(selection),
+            ..
+        } = &self.editor_mode
+            && !block
+                .text_content()
+                .is_char_boundary(selection.anchor_offset)
+        {
+            self.editor_mode.clear_char_selection();
+        }
+
+        let clamped_offset = byte_offset.min(len);
         if clamped_offset == byte_offset {
             return;
         }

@@ -4,7 +4,7 @@ use crate::core::clipboard::{clear_test_backend, set_test_backend};
 use crate::core::commands::Invalidation;
 use crate::core::document::Block;
 
-// ===== No selection outlives a cursor move or an edit at the cursor =====
+// ===== No selection outlives a cursor move; Enter and word delete use it =====
 
 const NAVIGATION: [Command; 4] = [
     Command::MoveWordLeft,
@@ -167,14 +167,6 @@ fn assert_acts_as_without_selection(command: &Command, set_up: impl Fn(bool) -> 
     }
 }
 
-/// True when `command` changes text or moves the cursor without a selection.
-fn has_effect(command: &Command, case: Case) -> bool {
-    let (mut executor, _) = set_up(case, false);
-    let before = snapshot(&executor);
-    executor.execute(command.clone());
-    snapshot(&executor) != before
-}
-
 #[test]
 fn navigation_keys_clear_the_selection_and_move_from_the_cursor() {
     for command in NAVIGATION {
@@ -187,16 +179,232 @@ fn navigation_keys_clear_the_selection_and_move_from_the_cursor() {
     }
 }
 
+type Snapshot = (Vec<(usize, String)>, usize, usize, Option<usize>);
+
+/// Runs `commands` as one user action would and returns the state before,
+/// after, after Undo of everything and after Redo of everything.
+fn history(executor: &mut CommandExecutor, commands: &[Command]) -> [Snapshot; 4] {
+    let before = snapshot(executor);
+    for command in commands {
+        run(executor, command.clone());
+    }
+    let after = snapshot(executor);
+    for _ in commands {
+        run(executor, Command::Undo);
+    }
+    let undone = snapshot(executor);
+    for _ in commands {
+        run(executor, Command::Redo);
+    }
+    [before, after, undone, snapshot(executor)]
+}
+
 #[test]
-fn editing_keys_act_at_the_cursor_and_clear_the_selection() {
-    for command in EDITING {
+fn word_deletes_act_on_the_selection_like_backspace() {
+    for command in [Command::DeleteWordBackward, Command::DeleteWordForward] {
         for case in CASES {
-            if has_effect(&command, case) {
-                assert_acts_as_without_selection(&command, |with| set_up(case, with).0);
-                let (mut executor, _) = set_up(case, true);
-                run(&mut executor, command.clone());
-                assert_eq!(state(&executor).2, None, "{command:?} {case:?}");
-            }
+            let (mut word, _) = set_up(case, true);
+            let (mut backspace, _) = set_up(case, true);
+            let word = history(&mut word, std::slice::from_ref(&command));
+            let backspace = history(&mut backspace, &[Command::DeleteBackward]);
+            assert_eq!(word, backspace, "{command:?} {case:?}");
+        }
+    }
+}
+
+/// The block a selection is made in, with its surroundings.
+#[derive(Debug, Clone, Copy)]
+enum Scene {
+    /// The first of two sibling blocks.
+    First(&'static str),
+    /// A block with one child.
+    Parent(&'static str),
+    /// The child of a root block.
+    Child(&'static str),
+    /// A property block behind two content blocks.
+    Property(&'static str),
+    /// The root of a block excerpt.
+    ExcerptRoot(&'static str),
+}
+
+/// Selects `start..end` in the scene's block, in the given direction.
+fn scene(scene: Scene, start: usize, end: usize, forward: bool) -> CommandExecutor {
+    let (mut executor, block_id) = match scene {
+        Scene::First(text) => {
+            let (executor, ids) = siblings(text, "z");
+            (executor, ids[0])
+        }
+        Scene::Parent(text) => {
+            let (executor, parent_id, _) = parent_and_child(text, "kid");
+            (executor, parent_id)
+        }
+        Scene::Child(text) => {
+            let (executor, _, child_id) = parent_and_child("root", text);
+            (executor, child_id)
+        }
+        Scene::Property(text) => {
+            let (mut executor, ids) = siblings("one", "two");
+            let page_key = executor
+                .document
+                .find_page_of_block(&ids[0])
+                .unwrap()
+                .key
+                .clone();
+            let block = Block::new_property(text);
+            let id = block.id;
+            executor.document.insert_block_with_id(block);
+            executor.document.add_root_block_to_page(&page_key, id);
+            (executor, id)
+        }
+        Scene::ExcerptRoot(text) => {
+            let (mut executor, parent_id, _) = parent_and_child(text, "kid");
+            set_selected_block(&mut executor, Some(parent_id));
+            run(&mut executor, Command::OpenBlockExcerpt);
+            (executor, parent_id)
+        }
+    };
+    if forward {
+        select(&mut executor, block_id, start, end);
+    } else {
+        select(&mut executor, block_id, end, start);
+    }
+    executor
+}
+
+const TABLE: &str = "| a | b |\n|---|---|\n| c | d |";
+const NUMBERED: &str = "abc\nlist:: numbered";
+
+#[test]
+fn enter_replaces_the_selection_like_delete_followed_by_enter() {
+    use Scene::*;
+    const PLAIN: &str = "héllo wörld";
+    for (shape, start, end) in [
+        (First(PLAIN), 3, 8),
+        (First(PLAIN), 0, 7),
+        (First(PLAIN), 7, 13),
+        (Parent(PLAIN), 3, 8),
+        (Parent(PLAIN), 0, 7),
+        (Parent(PLAIN), 7, 13),
+        (Child(PLAIN), 3, 8),
+        (First("# Title"), 4, 7),
+        (Property("key:: value"), 7, 9),
+        (Property("key:: value"), 8, 11),
+        (First(TABLE), 2, 3),
+        (First(NUMBERED), 1, 2),
+        (First(NUMBERED), 1, 3),
+        (First(NUMBERED), 1, 6),
+        (ExcerptRoot("abc"), 1, 3),
+    ] {
+        for forward in [true, false] {
+            let context = format!("{shape:?} {start}..{end} forward: {forward}");
+            let mut enter = scene(shape, start, end, forward);
+            let mut two_steps = scene(shape, start, end, forward);
+            let [before, after, undone, redone] = history(&mut enter, &[Command::SplitBlock]);
+            run(&mut two_steps, Command::DeleteForward);
+            run(&mut two_steps, Command::SplitBlock);
+
+            assert_eq!(after, snapshot(&two_steps), "{context}");
+            assert_eq!(undone, before, "{context}");
+            assert_eq!(redone, after, "{context}");
+            // A second Undo must work as well as the first.
+            run(&mut enter, Command::Undo);
+            assert_eq!(snapshot(&enter), before, "{context}");
+        }
+    }
+}
+
+#[test]
+fn enter_splits_a_block_that_the_selection_empties() {
+    use Scene::*;
+    let blocks = |list: &[(usize, &str)]| -> Vec<(usize, String)> {
+        list.iter().map(|(d, t)| (*d, t.to_string())).collect()
+    };
+    for (shape, start, end, expected, cursor_block) in [
+        (First("abc"), 0, 3, blocks(&[(0, ""), (0, ""), (0, "z")]), 1),
+        (
+            Parent("abc"),
+            0,
+            3,
+            blocks(&[(0, ""), (0, ""), (1, "kid")]),
+            1,
+        ),
+        // A nested block is split, not outdented.
+        (
+            Child("abc"),
+            0,
+            3,
+            blocks(&[(0, "root"), (1, ""), (1, "")]),
+            2,
+        ),
+        (
+            First(NUMBERED),
+            0,
+            3,
+            blocks(&[(0, ""), (0, "\nlist:: numbered"), (0, "z")]),
+            1,
+        ),
+        // An emptied property block does not leave the property area.
+        (
+            Property("key:: value"),
+            0,
+            11,
+            blocks(&[(0, "one"), (0, "two"), (0, ""), (0, "")]),
+            3,
+        ),
+    ] {
+        for forward in [true, false] {
+            let context = format!("{shape:?} forward: {forward}");
+            let mut executor = scene(shape, start, end, forward);
+            let [before, after, undone, redone] = history(&mut executor, &[Command::SplitBlock]);
+
+            assert_eq!(
+                after,
+                (expected.clone(), cursor_block, 0, None),
+                "{context}"
+            );
+            assert_eq!(undone, before, "{context}");
+            assert_eq!(redone, after, "{context}");
+            run(&mut executor, Command::Undo);
+            assert_eq!(snapshot(&executor), before, "{context}");
+        }
+    }
+}
+
+#[test]
+fn enter_that_does_nothing_on_an_excerpt_root_keeps_the_selection() {
+    for (start, end) in [(0, 1), (1, 2), (0, 3)] {
+        // Deleting up to the end allows a new child; only the whole text,
+        // which leaves the cursor at position 0, does not.
+        for forward in [true, false] {
+            let mut executor = scene(Scene::ExcerptRoot("abc"), start, end, forward);
+            let before = snapshot(&executor);
+            let undo_steps = executor.undo_stack.len();
+            run(&mut executor, Command::SplitBlock);
+            assert_eq!(snapshot(&executor), before, "{start}..{end}");
+            assert_eq!(executor.undo_stack.len(), undo_steps);
+        }
+    }
+}
+
+#[test]
+fn an_empty_selection_leaves_the_keys_as_they_are() {
+    for command in EDITING {
+        for (block, offset) in [(0, 4), (0, LONG.len()), (1, 0)] {
+            assert_acts_as_without_selection(&command, |with| {
+                let (mut executor, ids) = siblings(LONG, "ab");
+                set_cursor(&mut executor, ids[block], offset);
+                if with {
+                    let (there, back) = if offset == 0 {
+                        (Command::ExtendSelectionRight, Command::ExtendSelectionLeft)
+                    } else {
+                        (Command::ExtendSelectionLeft, Command::ExtendSelectionRight)
+                    };
+                    run(&mut executor, there);
+                    run(&mut executor, back);
+                    assert_eq!(state(&executor).2, Some(offset));
+                }
+                executor
+            });
         }
     }
 }
@@ -254,22 +462,28 @@ fn assert_enter_clears_the_selection(
 }
 
 #[test]
-fn enter_in_a_table_clears_the_selection() {
-    const TABLE: &str = "| a | b |\n|---|---|\n| c | d |";
-    let (blocks, index, offset, _) = assert_enter_clears_the_selection(|with| {
-        let (mut executor, ids) = siblings(TABLE, "ab");
-        if with {
-            select(&mut executor, ids[0], 7, 3);
-        } else {
-            set_cursor(&mut executor, ids[0], 3);
-        }
-        executor
-    });
+fn enter_in_a_table_replaces_the_selection_with_a_line_break() {
+    let mut executor = scene(Scene::First(TABLE), 2, 3, false);
+    run(&mut executor, Command::SplitBlock);
 
     // A line break in the same block, not a split.
-    let broken = "| a\n | b |\n|---|---|\n| c | d |".to_string();
-    assert_eq!(blocks, [(0, broken), (0, "ab".to_string())]);
-    assert_eq!((index, offset), (0, 4));
+    let broken = "| \n | b |\n|---|---|\n| c | d |".to_string();
+    assert_eq!(
+        snapshot(&executor),
+        (vec![(0, broken), (0, "z".to_string())], 0, 3, None)
+    );
+}
+
+#[test]
+fn enter_in_a_table_can_be_undone_again_after_redo() {
+    let (mut executor, ids) = siblings(TABLE, "z");
+    set_cursor(&mut executor, ids[0], 2);
+    let [before, after, undone, redone] = history(&mut executor, &[Command::SplitBlock]);
+    assert_eq!(undone, before);
+    assert_eq!(redone, after);
+
+    run(&mut executor, Command::Undo);
+    assert_eq!(snapshot(&executor), before);
 }
 
 #[test]
@@ -317,34 +531,85 @@ fn enter_on_an_empty_child_block_outdents_and_clears_the_selection() {
 }
 
 #[test]
-fn commands_without_effect_keep_the_selection() {
-    for (command, case) in [
-        (Command::DeleteWordBackward, case(LONG_SHORT, 0, 7, 0)),
-        (Command::DeleteWordForward, case(SHORT_LONG, 1, 7, 18)),
-        (Command::MergeWithPrevious, case(LONG_SHORT, 0, 7, 0)),
-    ] {
-        let (mut executor, _) = set_up(case, true);
-        let before = snapshot(&executor);
-        executor.execute(command.clone());
-        assert_eq!(snapshot(&executor), before, "{command:?}");
-    }
+fn enter_before_a_numbering_line_of_a_blank_block_clears_the_selection() {
+    let (blocks, ..) = assert_enter_clears_the_selection(|with| {
+        let (mut executor, _, child_id) = parent_and_child("root", "   \nlist:: numbered");
+        if with {
+            select(&mut executor, child_id, 3, 1);
+        } else {
+            set_cursor(&mut executor, child_id, 1);
+        }
+        executor
+    });
 
-    // Enter in the middle of an excerpt root does nothing.
-    let (mut executor, parent_id, _) = parent_and_child(LONG, "ab");
-    set_selected_block(&mut executor, Some(parent_id));
-    run(&mut executor, Command::OpenBlockExcerpt);
-    select(&mut executor, parent_id, 13, 4);
-    run(&mut executor, Command::SplitBlock);
-    assert_eq!(state(&executor), (parent_id, 4, Some(13)));
+    // Outdented, as without a selection.
+    assert_eq!(blocks[1], (0, "   \nlist:: numbered".to_string()));
+}
+
+#[test]
+fn a_stale_anchor_is_dropped_before_the_keys_read_it() {
+    // Beyond the end of the block and inside the two-byte "é".
+    for anchor in [99, 2] {
+        for command in EDITING.into_iter().chain([
+            Command::DeleteBackward,
+            Command::DeleteForward,
+            Command::InsertText { text: "x".into() },
+        ]) {
+            for cursor in [0, 4, 5] {
+                let run_with = |stale: bool| {
+                    let (mut executor, ids) = siblings("aé b", "z");
+                    set_cursor(&mut executor, ids[0], cursor);
+                    if stale {
+                        executor.editor_mode = EditorMode::Edit {
+                            cursor: get_cursor(&executor).clone(),
+                            char_selection: Some(CharSelection {
+                                anchor_offset: anchor,
+                            }),
+                        };
+                    }
+                    let success = executor.execute(command.clone()).success;
+                    (success, snapshot(&executor))
+                };
+                assert_eq!(
+                    run_with(true),
+                    run_with(false),
+                    "{command:?} anchor {anchor} cursor {cursor}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn enter_that_cannot_insert_the_new_block_changes_nothing() {
+    // A block that belongs to no page: the new block has nowhere to go.
+    for (start, end) in [(0, 2), (1, 2), (1, 3)] {
+        let (mut executor, _) = siblings("one", "two");
+        let orphan = executor.document.create_block_with_text("abc");
+        select(&mut executor, orphan, start, end);
+        let undo_steps = executor.undo_stack.len();
+
+        assert!(!executor.execute(Command::SplitBlock).success);
+
+        let block = executor.document.get_block(&orphan).unwrap();
+        assert_eq!(block.text_content(), "abc", "{start}..{end}");
+        assert_eq!(state(&executor), (orphan, end, Some(start)));
+        assert_eq!(executor.undo_stack.len(), undo_steps);
+    }
+}
+
+#[test]
+fn commands_without_effect_keep_the_selection() {
+    let (mut executor, _) = set_up(case(LONG_SHORT, 0, 7, 0), true);
+    let before = snapshot(&executor);
+    executor.execute(Command::MergeWithPrevious);
+    assert_eq!(snapshot(&executor), before);
 }
 
 #[test]
 fn the_block_that_held_the_selection_is_invalidated() {
     for command in NAVIGATION.into_iter().chain(EDITING) {
         for case in CASES {
-            if EDITING.contains(&command) && !has_effect(&command, case) {
-                continue;
-            }
             let (mut executor, ids) = set_up(case, true);
             let result = executor.execute(command.clone());
             assert!(
@@ -373,9 +638,7 @@ fn undo_and_redo_restore_text_and_keep_the_anchor_inside_the_block() {
     };
     for command in EDITING {
         for case in CASES {
-            if has_effect(&command, case) {
-                check(&command, set_up(case, true).0);
-            }
+            check(&command, set_up(case, true).0);
         }
     }
     check(&Command::MergeWithPrevious, property_blocks(true).0);

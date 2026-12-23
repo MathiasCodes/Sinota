@@ -1,11 +1,11 @@
 use crate::core::commands::helpers::structure::outdent_block_one_level_line_stable;
-use crate::core::document::BlockId;
+use crate::core::document::{BlockId, Document};
 use crate::core::format::end_before_numbering_line;
 use crate::core::text::TextBuffer;
 use crate::core::view_mode::ViewMode;
 
 use super::super::executor::CommandExecutor;
-use super::super::types::{Command, CommandResult, Invalidation, InvalidationSet};
+use super::super::types::{Command, CommandResult, EditorMode, Invalidation, InvalidationSet};
 use super::table_detection::{
     is_cursor_inside_markdown_table_segment, looks_like_markdown_table_candidate,
 };
@@ -23,14 +23,58 @@ impl CommandExecutor {
         invalidations.add(Invalidation::Viewport);
         CommandResult::success(invalidations)
     }
+    /// Takes back the changes of an Enter that records no transaction.
+    fn restore_before_split(
+        &mut self,
+        block_id: BlockId,
+        before_state: Document,
+        before_mode: EditorMode,
+    ) {
+        self.document = before_state;
+        self.editor_mode = before_mode;
+        self.wrap_cache.invalidate_block(block_id);
+    }
+
+    /// The selected range Enter deletes before it splits `block_id`. A block
+    /// that is already blank keeps Enter's empty-block behaviour.
+    fn selection_replaced_by_enter(&self, block_id: BlockId) -> Option<(usize, usize)> {
+        let (start, end) = self.editor_mode.get_selection_range()?;
+        let text = self.document.get_block(&block_id)?.text_content();
+        let blank = text[..end_before_numbering_line(&text)].trim().is_empty();
+        (start < end && !blank).then_some((start, end))
+    }
+
     pub(in crate::core::commands) fn execute_split_block(&mut self) -> CommandResult {
-        let (current_block_id, byte_offset) = {
+        let (current_block_id, mut byte_offset) = {
             let cursor = match self.editor_mode.cursor() {
                 Some(c) => c,
                 None => return CommandResult::failure(),
             };
             (cursor.block_id, cursor.byte_offset)
         };
+
+        // Save state for transaction BEFORE making any changes
+        let before_state = self.document.clone();
+        let before_mode = self.editor_mode.clone();
+
+        // Selected text is deleted first and the block is split at the
+        // selection start, both in one transaction
+        // (`spec/20-editor-interaction.md` §11.1).
+        let selection = self.selection_replaced_by_enter(current_block_id);
+        let replaces_selection = selection.is_some();
+        if let Some((start, end)) = selection {
+            let Some(block) = self.document.get_block_mut(&current_block_id) else {
+                return CommandResult::failure();
+            };
+            block.delete_text(start, end);
+            self.wrap_cache.invalidate_block(current_block_id);
+
+            byte_offset = start;
+            let cursor = self.editor_mode.cursor_mut().unwrap();
+            cursor.byte_offset = start;
+            cursor.clear_preferred_visual_x();
+            self.editor_mode.clear_char_selection();
+        }
 
         // With the cursor before a trailing numbering line, Enter splits the
         // body as if the line were absent; the line stays with this block
@@ -53,10 +97,6 @@ impl CommandExecutor {
         // line break in the same block instead of splitting block structure.
         let split_inside_table_segment = looks_like_markdown_table_candidate(&body)
             && is_cursor_inside_markdown_table_segment(&body, byte_offset);
-
-        // Save state for transaction BEFORE making any changes
-        let before_state = self.document.clone();
-        let before_mode = self.editor_mode.clone();
 
         if split_inside_table_segment {
             {
@@ -98,8 +138,10 @@ impl CommandExecutor {
             };
             let is_property = block.is_property_block();
             let is_heading = crate::core::format::detect_heading(&body).is_some();
-            let is_empty_property = is_property && body.trim().is_empty();
-            let is_empty_non_property = !is_property && body.trim().is_empty();
+            // A block that the selection has just emptied is split.
+            let is_empty = !replaces_selection && body.trim().is_empty();
+            let is_empty_property = is_property && is_empty;
+            let is_empty_non_property = !is_property && is_empty;
             let can_outdent = block.parent.and_then(|parent_id| {
                 self.document.get_block(&parent_id).map(|parent| {
                     parent.parent.is_some()
@@ -220,6 +262,8 @@ impl CommandExecutor {
             match &split_mode {
                 SplitMode::AtEnd => {}
                 SplitMode::AtStart | SplitMode::InMiddle { .. } => {
+                    // Enter does nothing here, so the selection stays.
+                    self.restore_before_split(current_block_id, before_state, before_mode);
                     return CommandResult::success(InvalidationSet::new());
                 }
             }
@@ -248,6 +292,7 @@ impl CommandExecutor {
                     .insert_block_before(new_block_id, current_block_id, parent_id)
                     .is_err()
                 {
+                    self.restore_before_split(current_block_id, before_state, before_mode);
                     return CommandResult::failure();
                 }
 
@@ -290,6 +335,7 @@ impl CommandExecutor {
                         .insert_block_after(new_block_id, current_block_id, parent_id)
                         .is_err()
                     {
+                        self.restore_before_split(current_block_id, before_state, before_mode);
                         return CommandResult::failure();
                     }
                 }
@@ -334,6 +380,7 @@ impl CommandExecutor {
                     .insert_block_after(new_block_id, current_block_id, parent_id)
                     .is_err()
                 {
+                    self.restore_before_split(current_block_id, before_state, before_mode);
                     return CommandResult::failure();
                 }
 

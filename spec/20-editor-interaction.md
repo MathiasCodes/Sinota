@@ -1463,7 +1463,19 @@ Character Offset (accounting for wrapping, indent, bullet, code block decoration
   - Anchor block is remembered as the start of multi-block selection.
 
 **Operations:**
-- **Delete (`Delete` or `Backspace`)**: Delete selected characters; cursor moves to selection start.
+- **Delete (`Delete`, `Backspace`, `Ctrl+Delete`, `Ctrl+Backspace` or `Alt+Backspace`)**: Delete selected characters; cursor moves to selection start. The word variants delete no further word.
+- **Enter**: Delete selected characters, then split the block at the selection
+  start (§4.1). If that position is still inside a table row after the deletion,
+  insert a line break instead. Both are one undo step.
+  - The rules for an empty block (outdent, leaving the property area) apply only
+    if the block was already empty; a block emptied by the deletion is split.
+  - In a block that is blank apart from a trailing numbering line, Enter deletes
+    nothing and acts at the cursor.
+  - Where Enter at the selection start does nothing (block excerpt root), text
+    and selection stay unchanged.
+- With anchor and cursor at the same position nothing is selected: Enter,
+  `Ctrl+Delete` and `Ctrl+Backspace` act as without a selection and clear it
+  when they change text or move the cursor.
 - **Replace (typing)**: Replace selected text with typed character; cursor moves to insertion point.
   - **Exception:** Auto-pairing characters (`(`, `[`, `{`, `"`, `'`, `` ` ``) wrap the selection instead (see §4.7).
 - **Cut/Copy**: See `spec/70-clipboard-integration.md`.
@@ -1490,9 +1502,6 @@ Character Offset (accounting for wrapping, indent, bullet, code block decoration
 - `Home` / `End` without Shift: Clear selection, then use the normal Edit-mode line start/end movement.
 - `Ctrl+←` / `Ctrl+→` without Shift: Clear selection, then move by word from the current cursor position (§3.1.1).
 - `Ctrl+Home` / `Ctrl+End` without Shift: Clear selection, then use the normal Edit-mode document start/end movement.
-- Enter (§4.1), `Ctrl+Delete` (§4.3.1) and `Ctrl+Backspace` (§4.4.1) act at the
-  cursor, not on the selected range. When they change text or move the cursor,
-  they clear the selection.
 - A selection never outlives a move of the cursor to another block.
 
 **State:**
