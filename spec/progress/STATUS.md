@@ -34,9 +34,19 @@ frozen private archive.
 
 Undo and Redo, found by reading:
 
-- Redo of Enter in a property block creates a normal block, which is then saved
-  as content instead of frontmatter (`UndoSplit` in `undo.rs` does not store the
-  block type).
+- Possible data loss, rare: `UndoMerge` in `undo.rs` chooses between Undo and
+  Redo by whether a block with the removed ID exists anywhere. If a block on
+  another page has taken over that ID meanwhile (external edit, Git pull), Undo
+  merges again: it moves that block's children to the merged block and removes
+  the block.
+- `UndoSplit` in `undo.rs` stores neither block type nor ID kind. Redo of Enter in
+  a property block creates a normal block, which is then saved as content instead
+  of frontmatter. Redo also gives a block a temporary ID if its ID had become
+  permanent before the Undo (Copy Block Reference), so `id::` is no longer saved
+  and the copied reference can break after a restart.
+- `UndoMerge` stores block texts, and a page rename replaces only the page keys in
+  the history. Undo or Redo of a merge recorded before a linked page was renamed
+  brings back the old link text.
 - When the cursor or selection changed between Undo and Redo, the opposite step
   of a text edit or of moving several blocks is built from the wrong blocks
   (`inverse_delta_for` in `undo.rs`), so a later Undo or Redo has no effect or
