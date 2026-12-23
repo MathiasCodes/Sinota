@@ -1,4 +1,3 @@
-use super::helpers::structure::collect_subtree_ids;
 use super::{
     BlockStructureOp, Command, CommandExecutor, DeletedBlockEntry, EditorMode, Transaction,
     TransactionDelta, TreeOperationEntry,
@@ -21,16 +20,16 @@ pub(super) fn deleted_block_entries(
             doc.get_block(&parent_id)
                 .and_then(|p| p.children.iter().position(|&id| id == block_id))
         });
-        let (page_key, index_in_roots, total_roots_on_page) = if parent.is_none() {
+        let (page_key, index_in_roots) = if parent.is_none() {
             doc.find_page_of_block(&block_id)
                 .and_then(|page| {
                     let idx = page.root_blocks.iter().position(|&id| id == block_id)?;
-                    Some((page.key.clone(), idx, page.root_blocks.len()))
+                    Some((page.key.clone(), idx))
                 })
-                .map(|(pk, idx, total)| (Some(pk), Some(idx), Some(total)))
-                .unwrap_or((None, None, None))
+                .map(|(pk, idx)| (Some(pk), Some(idx)))
+                .unwrap_or((None, None))
         } else {
-            (None, None, None)
+            (None, None)
         };
         entries.push(DeletedBlockEntry {
             block: block.clone(),
@@ -38,7 +37,6 @@ pub(super) fn deleted_block_entries(
             index_in_parent,
             page_key,
             index_in_roots,
-            total_roots_on_page,
         });
     }
     entries
@@ -678,7 +676,6 @@ impl CommandExecutor {
                             index_in_parent: None,
                             page_key: Some(page.key.clone()),
                             index_in_roots,
-                            total_roots_on_page: Some(page.root_blocks.len()),
                         };
 
                         let target_content_block_id = self
@@ -708,7 +705,6 @@ impl CommandExecutor {
                                             index_in_parent: None,
                                             page_key,
                                             index_in_roots,
-                                            total_roots_on_page: None,
                                         }
                                     })
                             } else {
@@ -946,88 +942,12 @@ impl CommandExecutor {
                     TransactionDelta::TreeOperationMulti { entries }
                 }
             }
-            Command::DeleteSelectionSubtree => {
-                let Some(selected) = before_mode.selected_block() else {
-                    return TransactionDelta::CursorOnly;
-                };
-
-                let mut deleted_ids = Vec::new();
-                collect_subtree_ids(before_state, selected, &mut deleted_ids);
-                let entries = deleted_block_entries(before_state, deleted_ids);
-                if entries.is_empty() {
-                    TransactionDelta::CursorOnly
-                } else {
-                    TransactionDelta::DeleteBlocks { blocks: entries }
-                }
-            }
-            Command::DeleteMultiBlockSelection => {
-                let EditorMode::Select {
-                    multi_block_selection: Some(selection),
-                    ..
-                } = before_mode
-                else {
-                    return TransactionDelta::CursorOnly;
-                };
-
-                let mut deleted_ids = Vec::new();
-                let mut seen = std::collections::HashSet::new();
-                for block_id in &selection.selected_block_ids {
-                    let mut subtree = Vec::new();
-                    collect_subtree_ids(before_state, *block_id, &mut subtree);
-                    for id in subtree {
-                        if seen.insert(id) {
-                            deleted_ids.push(id);
-                        }
-                    }
-                }
-                let entries = deleted_block_entries(before_state, deleted_ids);
-                if entries.is_empty() {
-                    TransactionDelta::CursorOnly
-                } else {
-                    TransactionDelta::DeleteBlocks { blocks: entries }
-                }
-            }
-            Command::CutBlockSelection => {
-                if let EditorMode::Select {
-                    multi_block_selection: Some(selection),
-                    ..
-                } = before_mode
-                {
-                    let mut deleted_ids = Vec::new();
-                    let mut seen = std::collections::HashSet::new();
-                    for block_id in &selection.selected_block_ids {
-                        let mut subtree = Vec::new();
-                        collect_subtree_ids(before_state, *block_id, &mut subtree);
-                        for id in subtree {
-                            if seen.insert(id) {
-                                deleted_ids.push(id);
-                            }
-                        }
-                    }
-                    let entries = deleted_block_entries(before_state, deleted_ids);
-                    if entries.is_empty() {
-                        TransactionDelta::CursorOnly
-                    } else {
-                        TransactionDelta::DeleteBlocks { blocks: entries }
-                    }
-                } else {
-                    let Some(selected) = before_mode.selected_block() else {
-                        return TransactionDelta::CursorOnly;
-                    };
-
-                    let mut deleted_ids = Vec::new();
-                    collect_subtree_ids(before_state, selected, &mut deleted_ids);
-                    let entries = deleted_block_entries(before_state, deleted_ids);
-                    if entries.is_empty() {
-                        TransactionDelta::CursorOnly
-                    } else {
-                        TransactionDelta::DeleteBlocks { blocks: entries }
-                    }
-                }
-            }
-            Command::PasteBlocksFromClipboard | Command::ApplyTemplate { .. } => {
-                self.block_set_diff_delta(before_state)
-            }
+            // The deletions include the replacement block of an emptied page.
+            Command::DeleteSelectionSubtree
+            | Command::DeleteMultiBlockSelection
+            | Command::CutBlockSelection
+            | Command::PasteBlocksFromClipboard
+            | Command::ApplyTemplate { .. } => self.block_set_diff_delta(before_state),
             _ => TransactionDelta::CursorOnly,
         }
     }

@@ -1,15 +1,15 @@
 # Project Status
 
-Version: `0.194.11`
+Version: `0.194.12`
 
 ## Current
 
 No work in progress. Initiative 194 (numbered lists,
 `spec/194-numbered-lists.md`) is complete as `0.194.0`; the bugfixes `0.194.1`
-to `0.194.11` (undo and redo, character selection, clicks behind block
+to `0.194.12` (undo and redo, character selection, clicks behind block
 references, open code fences on save, stale cursor and selection offsets) follow
 it. All of it is on local `main`. The state up to `0.194.7` passed the user's
-manual test on 2026-12-23; `0.194.8` to `0.194.11` have not been tested by the
+manual test on 2026-12-23; `0.194.8` to `0.194.12` have not been tested by the
 user. It is neither pushed nor released; the latest release tag is `v0.193.0`.
 Development runs in the public `Sinota` repository; `Sinota-Dev` remains a
 frozen private archive.
@@ -23,19 +23,8 @@ frozen private archive.
 
 ## Later
 
-Undo and Redo, found by reading unless stated:
+Undo and Redo, found by reading:
 
-- Reproduced on 2026-12-23, older than `0.194.11`: delete all blocks of a page,
-  type text, Undo twice, Redo twice: the typed text does not come back. Redo of the
-  deletion creates the empty replacement block with a new ID
-  (`ensure_pages_have_root_blocks`), so the steps recorded for the former one find
-  no block.
-- Reproduced on 2026-12-23, older than `0.194.11`: delete a block, Undo, Copy Block
-  Reference, Redo, Undo: the block has a temporary ID again, so `id::` is not saved
-  and the copied reference breaks after a restart. `DeleteBlocks` and
-  `ExcerptRootClear` steps keep the blocks as first recorded instead of as they are
-  before Undo or Redo (`opposite_delta` in `undo.rs`); by reading, this also affects
-  pasted blocks, templates and the collapsed state. `0.194.10` fixed it for Enter.
 - `UndoMerge` stores block texts, and a page rename replaces only the page keys in
   the history. Undo or Redo of a merge recorded before a linked page was renamed
   brings back the old link text.
@@ -46,6 +35,9 @@ Undo and Redo, found by reading unless stated:
   text (`ExcerptRootClear`).
 - Undo steps of a deleted page stay in the history and apply to a later page of
   the same name.
+- Going to the page properties of a normal page can insert an empty property line
+  without a step (`page_property.rs`). Between a deletion and its Undo, the restored
+  blocks then land above that line.
 - Undo of a cockpit fold or `Ctrl+T` also restores block text changed meanwhile
   by non-undoable commands such as page rename.
 
@@ -54,6 +46,8 @@ Other defects, read in the code but not tested unless stated:
 - Deleting a selection that adds or removes a block's template status leaves its
   children wrongly indexed until the next rebuild
   (`sync_link_index_after_mutation`).
+- Clearing a block excerpt root probably leaves the links of its text and children in
+  the link index until the next rebuild (`clear_excerpt_root_block`).
 - Block excerpts: targets in view state and navigation history keep the old page
   key after a page rename; block selection can leave an excerpt with
   Shift+Up/Down; a reload can move the cursor to a matching block outside it.

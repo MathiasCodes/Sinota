@@ -648,19 +648,10 @@ impl CommandExecutor {
                     structural_change = true;
                     dirty_block_ids.extend(entries.iter().map(|entry| entry.block_id));
                 }
+                // A step holds removed and created blocks; the loop below
+                // drops the links of those which no longer exist.
                 TransactionDelta::DeleteBlocks { blocks } => {
-                    for entry in blocks {
-                        if matches!(
-                            command,
-                            Command::DeleteSelectionSubtree
-                                | Command::DeleteMultiBlockSelection
-                                | Command::CutBlockSelection
-                        ) {
-                            removed_block_ids.insert(entry.block.id);
-                        } else {
-                            dirty_block_ids.insert(entry.block.id);
-                        }
-                    }
+                    dirty_block_ids.extend(blocks.iter().map(|entry| entry.block.id));
                 }
                 _ => {}
             }

@@ -185,38 +185,3 @@ fn typing_after_redo_does_not_join_the_step_of_another_block() {
 
     assert_round_trips(&mut fixture, &[before, typed_first, typed_second], |_| {});
 }
-
-#[test]
-fn typing_after_redo_without_its_block_is_a_step_of_its_own() {
-    let mut fixture = Fixture::new("- only\n");
-
-    for round in 0..2 {
-        let only = fixture.block("only");
-        let before = fixture.state();
-        select(&mut fixture, Some(only), None);
-        fixture.run(Command::DeleteSelectionSubtree);
-        let replacement = fixture.block("");
-        fixture.edit(replacement, 0);
-        fixture.run(insert("x"));
-        fixture.run(Command::Undo);
-        fixture.run(Command::Undo);
-        assert_eq!(fixture.state(), before, "round {round}");
-
-        // Redo creates the replacement block with a new ID, so the block of
-        // the `x` step no longer exists.
-        fixture.run(Command::Redo);
-        let replacement = fixture.block("");
-        fixture.edit(replacement, 0);
-        fixture.run(Command::Redo);
-        let redone = fixture.state();
-        fixture.run(insert("y"));
-        assert_eq!(fixture.block("y"), replacement);
-
-        fixture.run(Command::Undo);
-        assert_eq!(fixture.state(), redone, "round {round}");
-        fixture.run(Command::Undo);
-        assert_eq!(fixture.state(), redone, "round {round}");
-        fixture.run(Command::Undo);
-        assert_eq!(fixture.state(), before, "round {round}");
-    }
-}

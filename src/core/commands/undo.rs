@@ -9,7 +9,7 @@ use crate::core::commands::{
     BlockStructureOp, Command, CommandExecutor, CommandResult, DeletedBlockEntry, Invalidation,
     InvalidationSet, Transaction, TransactionDelta, TreeOperationEntry,
 };
-use crate::core::document::{BlockId, PageKey};
+use crate::core::document::{Block, BlockId, PageKey};
 use crate::core::text::TextBuffer;
 
 impl CommandExecutor {
@@ -48,15 +48,57 @@ impl CommandExecutor {
                 ..
             } => self.reorder_group_inverse(block_ids, *parent, page_key),
             TransactionDelta::ListNumbering { texts, frontmatter } => {
-                self.inverse_list_numbering_delta(texts, frontmatter)
+                self.with_current_blocks(self.inverse_list_numbering_delta(texts, frontmatter))
             }
             // Applying these swaps between the two states.
             TransactionDelta::BlockStructure { .. }
             | TransactionDelta::DeleteBlocks { .. }
             | TransactionDelta::SplitBlockPropertyExit { .. }
-            | TransactionDelta::ExcerptRootClear { .. } => delta.clone(),
+            | TransactionDelta::ExcerptRootClear { .. } => self.with_current_blocks(delta.clone()),
             TransactionDelta::CursorOnly => TransactionDelta::CursorOnly,
         }
+    }
+
+    /// `delta` with every block snapshot replaced by the block as it is now, if
+    /// it exists. The step which restores a block then keeps changes without an
+    /// undo step, such as a permanent ID.
+    fn with_current_blocks(&self, mut delta: TransactionDelta) -> TransactionDelta {
+        let snapshots: Vec<&mut Block> = match &mut delta {
+            TransactionDelta::BlockStructure { operation } => match operation {
+                BlockStructureOp::UndoSplit { created_block, .. } => {
+                    created_block.iter_mut().collect()
+                }
+                BlockStructureOp::UndoMerge { deleted_block, .. } => vec![deleted_block],
+            },
+            TransactionDelta::DeleteBlocks { blocks: entries }
+            | TransactionDelta::ExcerptRootClear {
+                children: entries, ..
+            }
+            | TransactionDelta::ListNumbering {
+                frontmatter: entries,
+                ..
+            } => entries.iter_mut().map(|entry| &mut entry.block).collect(),
+            TransactionDelta::SplitBlockPropertyExit {
+                deleted_property,
+                created_content_block,
+                ..
+            } => std::iter::once(deleted_property)
+                .chain(created_content_block)
+                .map(|entry| &mut entry.block)
+                .collect(),
+            TransactionDelta::TextEdit { .. }
+            | TransactionDelta::TaskStatusEdit { .. }
+            | TransactionDelta::TreeOperation { .. }
+            | TransactionDelta::TreeOperationMulti { .. }
+            | TransactionDelta::ReorderGroup { .. }
+            | TransactionDelta::CursorOnly => Vec::new(),
+        };
+        for snapshot in snapshots {
+            if let Some(current) = self.document.get_block(&snapshot.id) {
+                *snapshot = current.clone();
+            }
+        }
+        delta
     }
 
     /// The inverse of a group move: the same blocks at their current position.
@@ -546,25 +588,16 @@ impl CommandExecutor {
                     .filter(|entry| self.document.get_block(&entry.block.id).is_none())
                     .collect();
 
-                if !to_delete.is_empty() {
-                    let mut affected_pages = std::collections::HashSet::new();
-                    for entry in &to_delete {
-                        if entry.parent.is_none()
-                            && let Some(page_key) = &entry.page_key
-                        {
-                            affected_pages.insert(page_key.clone());
-                            self.document
-                                .remove_root_block_from_page(page_key, &entry.block.id);
-                        }
-                        self.document.remove_block(&entry.block.id);
-                    }
-
-                    if !affected_pages.is_empty()
-                        && !matches!(command, Command::ApplyTemplate { .. })
+                let mut affected_pages = HashSet::new();
+                for entry in &to_delete {
+                    if entry.parent.is_none()
+                        && let Some(page_key) = &entry.page_key
                     {
-                        let affected_pages: Vec<_> = affected_pages.into_iter().collect();
-                        let _ = self.ensure_pages_have_root_blocks(&affected_pages);
+                        affected_pages.insert(page_key.clone());
+                        self.document
+                            .remove_root_block_from_page(page_key, &entry.block.id);
                     }
+                    self.document.remove_block(&entry.block.id);
                 }
 
                 if !to_restore.is_empty() {
@@ -581,62 +614,6 @@ impl CommandExecutor {
                         .filter(|entry| entry.parent.is_none() && entry.page_key.is_some())
                         .collect();
                     root_entries.sort_by_key(|entry| entry.index_in_roots.unwrap_or(usize::MAX));
-
-                    let mut root_page_stats: std::collections::HashMap<
-                        PageKey,
-                        (usize, Option<usize>),
-                    > = std::collections::HashMap::new();
-                    for entry in &root_entries {
-                        if let Some(page_key) = entry.page_key.as_ref() {
-                            let stats = root_page_stats
-                                .entry(page_key.clone())
-                                .or_insert((0usize, entry.total_roots_on_page));
-                            stats.0 += 1;
-                            if stats.1.is_none() {
-                                stats.1 = entry.total_roots_on_page;
-                            }
-                        }
-                    }
-
-                    for (page_key, (deleted_root_count, total_roots_before_delete)) in
-                        root_page_stats
-                    {
-                        let Some(total_roots_before_delete) = total_roots_before_delete else {
-                            continue;
-                        };
-                        // Hidden frontmatter stays when all content is deleted.
-                        let hidden = self
-                            .document
-                            .get_page(&page_key)
-                            .map_or(0, |page| self.document.hidden_root_count(page));
-                        if deleted_root_count + hidden != total_roots_before_delete {
-                            continue;
-                        }
-
-                        let placeholder_root = self.document.get_page(&page_key).and_then(|page| {
-                            let &[root_id] = self.document.displayed_root_blocks(page) else {
-                                return None;
-                            };
-                            if restoring_ids.contains(&root_id) {
-                                return None;
-                            }
-                            let root = self.document.get_block(&root_id)?;
-                            if root.parent.is_none()
-                                && root.children.is_empty()
-                                && root.text.to_string().is_empty()
-                            {
-                                Some(root_id)
-                            } else {
-                                None
-                            }
-                        });
-
-                        if let Some(root_id) = placeholder_root {
-                            self.document
-                                .remove_root_block_from_page(&page_key, &root_id);
-                            self.document.remove_block(&root_id);
-                        }
-                    }
 
                     for entry in root_entries {
                         let page_key = entry.page_key.as_ref().expect("root entries need page key");
@@ -703,6 +680,19 @@ impl CommandExecutor {
                         }
                     }
                 }
+
+                // Safety net: a step which names its replacement block has
+                // restored it by now. Only a page without any root block
+                // counts: one may have held just hidden frontmatter before.
+                let empty_pages: Vec<_> = affected_pages
+                    .into_iter()
+                    .filter(|key| {
+                        self.document
+                            .get_page(key)
+                            .is_some_and(|page| page.root_blocks.is_empty())
+                    })
+                    .collect();
+                let _ = self.ensure_pages_have_root_blocks(&empty_pages);
             }
 
             TransactionDelta::SplitBlockPropertyExit {
@@ -915,25 +905,7 @@ impl CommandExecutor {
 
     /// Undo the last command
     pub(super) fn execute_undo(&mut self) -> CommandResult {
-        if let Some(mut transaction) = self.undo_stack.pop() {
-            // The next Redo must restore the created block as it is now,
-            // including changes without an undo step such as a promoted ID.
-            let created_block = match &mut transaction.delta {
-                TransactionDelta::BlockStructure {
-                    operation: BlockStructureOp::UndoSplit { created_block, .. },
-                } => created_block.as_mut(),
-                TransactionDelta::SplitBlockPropertyExit {
-                    created_content_block,
-                    ..
-                } => created_content_block.as_mut().map(|entry| &mut entry.block),
-                _ => None,
-            };
-            if let Some(created_block) = created_block
-                && let Some(current) = self.document.get_block(&created_block.id)
-            {
-                *created_block = current.clone();
-            }
-
+        if let Some(transaction) = self.undo_stack.pop() {
             let current_mode = self.editor_mode.clone();
             let redo_delta = self.opposite_delta(&transaction.delta);
 
@@ -973,17 +945,7 @@ impl CommandExecutor {
 
     /// Redo the last undone command
     pub(super) fn execute_redo(&mut self) -> CommandResult {
-        if let Some(mut transaction) = self.redo_stack.pop() {
-            // The next Undo must restore the block as it is now, including
-            // changes without an undo step such as a promoted ID.
-            if let TransactionDelta::BlockStructure {
-                operation: BlockStructureOp::UndoMerge { deleted_block, .. },
-            } = &mut transaction.delta
-                && let Some(current) = self.document.get_block(&deleted_block.id)
-            {
-                *deleted_block = current.clone();
-            }
-
+        if let Some(transaction) = self.redo_stack.pop() {
             let current_mode = self.editor_mode.clone();
             let undo_delta = self.opposite_delta(&transaction.delta);
             self.apply_delta(&transaction.delta, &transaction.command);

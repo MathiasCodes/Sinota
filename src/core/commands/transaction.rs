@@ -232,9 +232,6 @@ pub struct DeletedBlockEntry {
     pub index_in_parent: Option<usize>,
     pub page_key: Option<PageKey>,
     pub index_in_roots: Option<usize>,
-    /// Number of roots that existed on the owning page before deletion
-    /// (set only for root entries).
-    pub total_roots_on_page: Option<usize>,
 }
 
 impl DeletedBlockEntry {

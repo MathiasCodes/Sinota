@@ -104,6 +104,32 @@ fn test_transaction_no_coalescing_different_blocks() {
 }
 
 #[test]
+fn test_transaction_no_coalescing_with_a_text_step_whose_block_is_gone() {
+    let cursor = Cursor::new(BlockId::new(), 0);
+    let insert = |text: &str| {
+        create_test_transaction(
+            Command::InsertText {
+                text: text.to_string(),
+            },
+            Document::new(),
+            cursor.clone(),
+        )
+    };
+
+    // Redo of a text step without its block leaves a step which changes no
+    // text.
+    let gone = insert("x");
+    let mut typed = insert("y");
+    typed.delta = TransactionDelta::TextEdit {
+        block_id: cursor.block_id,
+        old_text: Default::default(),
+        old_offset: 0,
+    };
+
+    assert!(!gone.can_coalesce_with(&typed, 1000));
+}
+
+#[test]
 fn test_transaction_no_coalescing_structural_commands() {
     let document = Document::new();
     let block_id = BlockId::new();
@@ -493,7 +519,6 @@ fn test_clear_history_for_page_removes_target_delta_when_blocks_missing() {
         index_in_parent: None,
         page_key: Some(page2_key.clone()),
         index_in_roots: Some(0),
-        total_roots_on_page: Some(1),
     };
     let target_transaction = Transaction::new(
         Command::DeleteSelectionSubtree,

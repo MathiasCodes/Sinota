@@ -490,6 +490,10 @@ Undo and Redo target rule:
   NOT be rebuilt from the command and the current cursor or selection.
 - Undo followed by Redo, and Redo followed by Undo, MUST therefore restore the text,
   hierarchy and order of these blocks, for any number of steps.
+- A block which Undo or Redo removes and a later Redo or Undo restores MUST return with
+  the ID, ID kind (temporary or permanent), block type, text and collapsed state it had
+  immediately before that removal. This includes changes without a transaction, such as
+  the permanent ID assigned by `CopyBlockReference`.
 
 Typographic quote exception (`spec/190-typographic-quotes.md` §4): an
 `InsertText` of `"` that is replaced by typographic quotation marks creates two
@@ -517,6 +521,9 @@ Delete transaction symmetry requirements (URH):
 - Undo for these commands MUST restore the exact deleted set, including root ownership on the
   original page for previously-root blocks.
 - Redo after such undo MUST deterministically re-delete the same block set.
+- An empty replacement root block which a deletion or `CutBlockSelection` creates on a page
+  belongs to its transaction: Undo removes it, and Redo restores it with the same ID, so
+  that later steps recorded for it still apply.
 - Implementations MUST avoid asymmetric undo/redo behavior where first undo works but redo is a
   no-op or restores content unexpectedly.
 
@@ -1293,6 +1300,25 @@ Then:
 - `Undo` restores the order before the move and `Redo` the order after it, also when
   both are repeated
 - No other block moves
+
+### C21 – Redo After Emptying A Page Restores Later Text
+Given:
+- All blocks of a page were deleted or cut, and text was typed in the empty replacement
+  block
+When:
+- All steps are undone, then redone
+Then:
+- Undo restores the page before the deletion, without a replacement block
+- Redo restores the replacement block with its former ID and the typed text
+
+### C22 – A Copied Block Reference Survives Undo And Redo
+Given:
+- A block was deleted, cut or pasted, and `CopyBlockReference` made its ID permanent while
+  the block existed
+When:
+- Undo and Redo remove the block and restore it again
+Then:
+- The block still has its permanent ID, and saving writes its `id::` line
 
 ---
 

@@ -118,17 +118,17 @@ impl CommandExecutor {
                         .get_block(&pid)
                         .and_then(|p| p.children.iter().position(|&id| id == block_id))
                 });
-                let (page_key, index_in_roots, total_roots_on_page) = if parent.is_none() {
+                let (page_key, index_in_roots) = if parent.is_none() {
                     self.document
                         .find_page_of_block(&block_id)
                         .and_then(|page| {
                             let idx = page.root_blocks.iter().position(|&id| id == block_id)?;
-                            Some((page.key.clone(), idx, page.root_blocks.len()))
+                            Some((page.key.clone(), idx))
                         })
-                        .map(|(pk, idx, total)| (Some(pk), Some(idx), Some(total)))
-                        .unwrap_or((None, None, None))
+                        .map(|(pk, idx)| (Some(pk), Some(idx)))
+                        .unwrap_or((None, None))
                 } else {
-                    (None, None, None)
+                    (None, None)
                 };
                 Some(DeletedBlockEntry {
                     block: block.clone(),
@@ -136,7 +136,6 @@ impl CommandExecutor {
                     index_in_parent,
                     page_key,
                     index_in_roots,
-                    total_roots_on_page,
                 })
             })
             .collect();
