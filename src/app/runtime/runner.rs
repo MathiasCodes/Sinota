@@ -448,8 +448,7 @@ fn dispatch_primary_click(
             block_id,
             revision,
             render_mode,
-        ) && let Ok(byte_offset) =
-            wrapped.visual_pos_to_byte_offset(line_index, char_offset_in_line)
+        ) && let Ok(byte_offset) = wrapped.click_byte_offset(line_index, char_offset_in_line)
         {
             execute_mouse_command_with_context(
                 executor,
@@ -1109,6 +1108,8 @@ fn pane_under_pointer(
     }
 }
 
+#[cfg(test)]
+mod block_reference_click_tests;
 #[cfg(test)]
 mod code_block_click_tests;
 

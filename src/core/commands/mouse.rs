@@ -26,9 +26,10 @@ impl CommandExecutor {
         char_offset: usize,
     ) -> CommandResult {
         // Verify block exists
-        if self.document.get_block(&block_id).is_none() {
+        let Some(block) = self.document.get_block(&block_id) else {
             return CommandResult::failure();
-        }
+        };
+        let text = block.text_content();
 
         let mut invalidations = InvalidationSet::new();
 
@@ -47,7 +48,12 @@ impl CommandExecutor {
             EditorMode::Edit { cursor, .. } => {
                 // Move cursor to clicked position
                 let old_block = cursor.block_id;
-                let new_cursor = Cursor::new(block_id, char_offset);
+                // Keep the cursor inside the text and on a character boundary.
+                let mut offset = char_offset.min(text.len());
+                while !text.is_char_boundary(offset) {
+                    offset -= 1;
+                }
+                let new_cursor = Cursor::new(block_id, offset);
 
                 // Invalidate old and new blocks if they differ
                 if old_block != block_id {

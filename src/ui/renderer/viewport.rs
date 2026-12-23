@@ -21,8 +21,8 @@ use crate::core::commands::EditorMode;
 use crate::core::config::{BorderStyle, VisualConfig};
 use crate::core::document::{Block, BlockId, Document, ListOwner};
 use crate::core::format::{
-    FormatCache, build_display_mapping_with_options, resolve_block_refs_in_text_with_visibility,
-    without_numbering_line,
+    FormatCache, ResolvedBlockRef, build_display_mapping_with_options,
+    resolve_block_refs_in_text_with_visibility, without_numbering_line,
 };
 use crate::core::index::LinkIndex;
 #[cfg(feature = "perf")]
@@ -629,9 +629,13 @@ impl<'a> ViewportRenderer<'a> {
         width
     }
 
-    fn text_hash(text: &str) -> u64 {
+    /// See [`WrappedBlock::resolved_text_hash`].
+    fn resolved_text_hash(text: &str, refs: &[ResolvedBlockRef]) -> u64 {
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         text.hash(&mut hasher);
+        for reference in refs {
+            (reference.start, reference.end).hash(&mut hasher);
+        }
         hasher.finish()
     }
 
@@ -687,12 +691,12 @@ impl<'a> ViewportRenderer<'a> {
         ) && cached.inset == inset + self.code_decoration_width(cached.code_total_lines)
             && cached.resolved_text_hash.is_none_or(|hash| {
                 let shown = self.get_non_focused_display_text(block_id, revision, &text);
-                let (resolved, _) = resolve_block_refs_in_text_with_visibility(
+                let (resolved, refs) = resolve_block_refs_in_text_with_visibility(
                     &shown,
                     |id| self.document.resolve_block_text(id),
                     &self.config.links.markers,
                 );
-                Self::text_hash(&resolved) == hash
+                Self::resolved_text_hash(&resolved, &refs) == hash
             })
         {
             return Ok(cached.clone());
@@ -717,11 +721,15 @@ impl<'a> ViewportRenderer<'a> {
 
             // For non-focused blocks: resolve block references first
             // This transforms ((block-id)) to the referenced block's text
-            let (resolved_text, resolved_refs) = resolve_block_refs_in_text_with_visibility(
+            let (resolved_text, mut resolved_refs) = resolve_block_refs_in_text_with_visibility(
                 &non_focused_text,
                 |id| self.document.resolve_block_text(id),
                 &self.config.links.markers,
             );
+
+            let resolved_text_hash = text
+                .contains("((")
+                .then(|| Self::resolved_text_hash(&resolved_text, &resolved_refs));
 
             // A callout renders snippets, tables and inline images as plain
             // text lines.
@@ -768,8 +776,11 @@ impl<'a> ViewportRenderer<'a> {
                 cockpit_text::strip_display_prefix(&mut mapping, task_status.content_start);
             }
             if let Some(hidden) = self.hidden_line(block) {
+                // The mapping counts with the hidden line from here on.
+                let refs = hidden.restore_in_refs(&resolved_refs);
                 let hidden = hidden.resolved(&resolved_refs);
                 mapping.insert_hidden_raw(hidden.start, hidden.len, hidden.line_follows);
+                resolved_refs = refs;
             }
             let display_text = mapping.display_text.clone();
 
@@ -782,7 +793,6 @@ impl<'a> ViewportRenderer<'a> {
             } else {
                 Self::code_snippet_total_lines(&resolved_text)
             };
-            let resolved_text_hash = text.contains("((").then(|| Self::text_hash(&resolved_text));
             #[cfg(feature = "perf")]
             let _wrap_timer = RenderWrapTimer::new();
             WrappedBlock::from_text_inset(
@@ -797,6 +807,7 @@ impl<'a> ViewportRenderer<'a> {
             .map(|wrapped| WrappedBlock {
                 code_total_lines,
                 resolved_text_hash,
+                resolved_refs,
                 ..wrapped
             })
         }?;

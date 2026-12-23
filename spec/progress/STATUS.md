@@ -1,6 +1,6 @@
 # Project Status
 
-Version: `0.194.2`
+Version: `0.194.3`
 
 ## Current
 
@@ -15,17 +15,14 @@ frozen private archive.
 Run `./check.sh` once where cargo-deny can lock its advisory database (it cannot
 in the agent sandbox) before `main` is pushed.
 
-Then two bugfixes, both older than 194; 1 is reproduced, 2 was found by reading:
+Then one bugfix, older than 194 and reproduced:
 
-1. Ctrl+Left/Right and Ctrl+Home/End keep an active character selection
-   (`word_nav.rs`, `cursor_nav.rs`). When they reach another block, the anchor
-   offset is read there: Delete, Backspace, cut and typing remove the wrong text,
-   or these and copy panic if that block is shorter. `spec/20-editor-interaction.md`
-   §11.1 already requires clearing for Ctrl+Home/End; it does not name
-   Ctrl+Left/Right.
-2. Clicks behind a block reference `((id))` use an offset in the resolved text as
-   an offset in the stored text (`ClickToPosition` does not check it), so the
-   cursor lands wrongly and possibly inside a UTF-8 character.
+- Ctrl+Left/Right and Ctrl+Home/End keep an active character selection
+  (`word_nav.rs`, `cursor_nav.rs`). When they reach another block, the anchor
+  offset is read there: Delete, Backspace, cut and typing remove the wrong text,
+  or these and copy panic if that block is shorter. `spec/20-editor-interaction.md`
+  §11.1 already requires clearing for Ctrl+Home/End; it does not name
+  Ctrl+Left/Right.
 
 Later: Undo of a cockpit fold or `Ctrl+T` also restores block text
 changed meanwhile by non-undoable commands such as page rename; Redo of a text
@@ -46,7 +43,9 @@ blocks probably do nothing (freshness stamp missing in the click lookup); the
 borderless `[lang]` label is not reserved in the wrap width; several snippets in
 one block share the line-number width of the first; syntax colours of a code
 block behind a block reference can be shifted after the referenced text changes
-(highlight cache in `span_helpers.rs`); with a hand-typed `list:: numbered`
+(highlight cache in `span_helpers.rs`); page search highlights behind a block
+reference use offsets in the stored text as offsets in the resolved text
+(`add_page_search_spans`); with a hand-typed `list:: numbered`
 between table rows, table row selection and the table editor see only the rows
 above it; the children of a block with an unclosed code fence are read back as
 part of its text after save and reload, and merging a code block behind text

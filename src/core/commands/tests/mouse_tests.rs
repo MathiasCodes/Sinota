@@ -231,3 +231,34 @@ fn click_below_collapsed_ancestor_expands_and_dirties_in_edit_and_select_mode() 
         assert_eq!(executor.document.dirty_page_count(), 1);
     }
 }
+
+#[test]
+fn test_click_to_position_clamps_to_a_character_boundary() {
+    let mut document = Document::new();
+    let block_id = document.create_block();
+    document
+        .get_block_mut(&block_id)
+        .unwrap()
+        .insert_text(0, "a漢b€");
+    let mut executor = CommandExecutor::with_document_and_cursor(
+        document,
+        Cursor::new(block_id, 0),
+        Rc::new(RefCell::new(LinkIndex::new())),
+        1000,
+    );
+
+    // Inside `漢`, inside `€`, at a boundary, at the end and beyond it.
+    for (requested, expected) in [(2, 1), (3, 1), (4, 4), (7, 5), (8, 8), (9, 8), (500, 8)] {
+        let result = executor.execute(Command::ClickToPosition {
+            block_id,
+            char_offset: requested,
+        });
+
+        assert!(result.success);
+        assert_eq!(
+            cursor_byte_offset(&executor),
+            expected,
+            "offset {requested}"
+        );
+    }
+}

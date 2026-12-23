@@ -12,12 +12,13 @@
 
 use crate::core::cache::RenderTextVariant;
 use crate::core::document::BlockId;
-use crate::core::format::DisplayMapping;
+use crate::core::format::{DisplayMapping, ResolvedBlockRef};
 #[cfg(feature = "perf")]
 use crate::{perf_wrap_cache_hit, perf_wrap_cache_miss, perf_wrap_reflow};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
+mod block_refs;
 mod line_breaking;
 
 /// A single wrapped row within a block
@@ -60,9 +61,10 @@ pub struct WrappedBlock {
     /// Whoever reuses cached rows derives the expected decoration from it.
     pub code_total_lines: Option<usize>,
 
-    /// Hash of the display text with block references resolved; `None` for
-    /// text without references. Referenced blocks change without a new
-    /// revision of this one, so whoever reuses cached rows compares it.
+    /// Hash of the display text with block references resolved and of the
+    /// start and end of each reference in it; `None` for text without
+    /// references. Referenced blocks change without a new revision of this
+    /// one, so whoever reuses cached rows compares it.
     pub resolved_text_hash: Option<u64>,
 
     /// Render mode (raw vs display)
@@ -73,6 +75,10 @@ pub struct WrappedBlock {
 
     /// Display mapping (only present for NonFocusedDisplay)
     pub display_mapping: Option<DisplayMapping>,
+
+    /// Block references resolved in the text the display mapping is built
+    /// from, in the order of the text.
+    pub resolved_refs: Vec<ResolvedBlockRef>,
 
     /// Visual lines (rows) after wrapping
     pub rows: Vec<WrappedRow>,
@@ -179,6 +185,7 @@ impl WrappedBlock {
             render_mode,
             text: String::new(),
             display_mapping: None,
+            resolved_refs: Vec::new(),
             rows: Vec::new(),
         }
     }
@@ -206,6 +213,7 @@ impl WrappedBlock {
             render_mode,
             text: text.to_string(),
             display_mapping,
+            resolved_refs: Vec::new(),
             rows,
         })
     }

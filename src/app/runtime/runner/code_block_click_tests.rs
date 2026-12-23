@@ -18,19 +18,19 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 
-const WIDTH: u16 = 48;
+pub(super) const WIDTH: u16 = 48;
 const HEIGHT: u16 = 40;
 const SNIPPET: &str = "Intro\n```rust\nlet alpha = 1;\nlet beta = alpha + alpha + alpha + alpha + gamma_end;\n```\nOutro";
 
-struct Fixture {
-    executor: CommandExecutor,
+pub(super) struct Fixture {
+    pub(super) executor: CommandExecutor,
     runtime: AppRuntimeState,
-    config: AppConfig,
+    pub(super) config: AppConfig,
     anchor: BlockId,
-    code: BlockId,
+    pub(super) code: BlockId,
 }
 
-fn fixture(source: &str, numbered: bool, borders: bool, line_numbers: bool) -> Fixture {
+pub(super) fn fixture(source: &str, numbered: bool, borders: bool, line_numbers: bool) -> Fixture {
     let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
     let page = PageKey::from_name("default");
     let anchor = executor.cursor_block_id();
@@ -83,7 +83,7 @@ fn fixture(source: &str, numbered: bool, borders: bool, line_numbers: bool) -> F
 
 impl Fixture {
     /// Build and paint the page as the render cycle does.
-    fn render(&mut self) -> Buffer {
+    pub(super) fn render(&mut self) -> Buffer {
         let width =
             effective_wrap_width(self.runtime.last_viewport_area.width, &self.config.editor);
         let editor_mode = self.executor.editor_mode();
@@ -110,16 +110,69 @@ impl Fixture {
         buffer
     }
 
-    fn click(&mut self, column: u16, row: u16) {
+    pub(super) fn show_journal_stream(&mut self) {
+        let today = chrono::Utc::now().date_naive();
+        self.executor.view_mode = ViewMode::JournalStream {
+            anchor_date: today,
+            loaded_range: DateRange::new(today, today),
+        };
+    }
+
+    /// Like [`Self::render`] for the block as content of today's journal.
+    pub(super) fn render_stream(&mut self) -> Buffer {
+        let width =
+            effective_wrap_width(self.runtime.last_viewport_area.width, &self.config.editor);
+        let blocks = [StreamBlock::content_block(
+            self.code,
+            PageKey::from_name("default"),
+            chrono::Utc::now().date_naive(),
+        )];
+        let editor_mode = self.executor.editor_mode();
+        let index = LinkIndex::new();
+        let mut renderer = ViewportRenderer::new(
+            &self.executor.document,
+            &editor_mode,
+            &mut self.runtime.wrap_cache,
+            &mut self.runtime.format_cache,
+            &mut self.runtime.highlight_cache,
+            &mut self.runtime.viewport,
+            width,
+            &self.config.visual,
+            &index,
+        );
+        let (rows, _, error) = renderer.build_stream_visual_rows(&blocks);
+        assert!(!error);
+        drop(renderer);
+        let mut buffer = Buffer::empty(self.runtime.last_viewport_area);
+        StreamViewportWidget::new(rows.clone(), None, false, &self.config.visual, 0)
+            .render(self.runtime.last_viewport_area, &mut buffer);
+        self.runtime.last_stream_rows = rows.into();
+        buffer
+    }
+
+    /// Move the focus off the block under test, so that it shows its display
+    /// text.
+    fn focus_anchor(&mut self) {
         self.executor.set_editor_mode(EditorMode::Edit {
             cursor: Cursor::new(self.anchor, 0),
             char_selection: None,
         });
+    }
+
+    /// [`Self::render`] after a click left the block under test focused.
+    pub(super) fn render_unfocused(&mut self) -> Buffer {
+        self.focus_anchor();
+        self.render()
+    }
+
+    pub(super) fn click(&mut self, column: u16, row: u16) {
+        self.focus_anchor();
         // As in the app, render before the next click: the previous one
         // invalidated the rows of the blocks it touched.
-        if matches!(self.executor.view_mode, ViewMode::SinglePage(_)) {
-            self.render();
-        }
+        match self.executor.view_mode {
+            ViewMode::JournalStream { .. } => self.render_stream(),
+            _ => self.render(),
+        };
         dispatch_primary_click(
             &mut self.executor,
             &mut self.runtime,
@@ -129,14 +182,14 @@ impl Fixture {
         );
     }
 
-    fn cursor(&self) -> (BlockId, usize) {
+    pub(super) fn cursor(&self) -> (BlockId, usize) {
         let cursor = self.executor.editor_mode().cursor().unwrap().clone();
         (cursor.block_id, cursor.byte_offset)
     }
 
     /// Click the painted cell where `needle` starts and expect the cursor at
     /// the start of `needle` in the stored text.
-    fn assert_click_on(&mut self, buffer: &Buffer, needle: &str) {
+    pub(super) fn assert_click_on(&mut self, buffer: &Buffer, needle: &str) {
         let (column, row) = find(buffer, needle);
         self.click(column, row);
         let text = self
@@ -153,7 +206,7 @@ impl Fixture {
     }
 }
 
-fn find(buffer: &Buffer, needle: &str) -> (u16, u16) {
+pub(super) fn find(buffer: &Buffer, needle: &str) -> (u16, u16) {
     let area = buffer.area;
     for y in 0..area.height {
         for x in 0..area.width {
@@ -234,37 +287,8 @@ fn clicks_on_gutter_and_borders_follow_the_mapping_rules() {
 #[test]
 fn click_on_a_code_row_in_the_journal_stream() {
     let mut fixture = fixture(SNIPPET, false, true, true);
-    let end = chrono::Utc::now().date_naive();
-    fixture.executor.view_mode = ViewMode::JournalStream {
-        anchor_date: end,
-        loaded_range: DateRange::new(end, end),
-    };
-    let width = effective_wrap_width(WIDTH, &fixture.config.editor);
-    let blocks = [StreamBlock::content_block(
-        fixture.code,
-        PageKey::from_name("default"),
-        end,
-    )];
-    let editor_mode = fixture.executor.editor_mode();
-    let index = LinkIndex::new();
-    let mut renderer = ViewportRenderer::new(
-        &fixture.executor.document,
-        &editor_mode,
-        &mut fixture.runtime.wrap_cache,
-        &mut fixture.runtime.format_cache,
-        &mut fixture.runtime.highlight_cache,
-        &mut fixture.runtime.viewport,
-        width,
-        &fixture.config.visual,
-        &index,
-    );
-    let (rows, _, error) = renderer.build_stream_visual_rows(&blocks);
-    assert!(!error);
-    drop(renderer);
-    let mut buffer = Buffer::empty(fixture.runtime.last_viewport_area);
-    StreamViewportWidget::new(rows.clone(), None, false, &fixture.config.visual, 0)
-        .render(fixture.runtime.last_viewport_area, &mut buffer);
-    fixture.runtime.last_stream_rows = rows.into();
+    fixture.show_journal_stream();
+    let buffer = fixture.render_stream();
 
     fixture.assert_click_on(&buffer, "pha = 1");
 }

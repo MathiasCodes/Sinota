@@ -290,6 +290,7 @@ The public registry exposes the finite indexed actions as `open_link_1` through
 - **Edge Cases:**
   - Invalid block_id → command fails
   - char_offset beyond block length → clamp to block length
+  - char_offset inside a character → start of that character
 
 ### 3.9 Selection Commands
 

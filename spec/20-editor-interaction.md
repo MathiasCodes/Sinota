@@ -1343,6 +1343,18 @@ Mouse events are captured via crossterm and processed in the event loop.
 - **Empty Page:** Position cursor at offset 0 of first block
 - **Click on Header (Page/Date):** Jump to first character of first block on that page/day
 - **Click Right of Text:** Position cursor at end of visual line
+- **Block References:** A non-focused block shows the text of a referenced block
+  instead of `((block-id))` (`spec/60-content-formatting.md` §4.4.1). The cursor
+  is always placed in the stored text:
+  - A click on the displayed text of a reference, including its visible markers
+    and `[Block not found]`, positions the cursor directly before its `((`.
+  - A click before or behind a reference positions the cursor on the clicked
+    character of the stored text.
+  - A click right of text positions the cursor directly behind the `))` if the
+    visual line ends with the end of the reference, and directly before the `((`
+    if the reference continues on the next visual line.
+  - In a displayed table, padding right of a cell's text and the `…` of a clipped
+    cell stand for the end of the cell, also when the cell ends with a reference.
 
 **Coordinate Mapping Details:**
 

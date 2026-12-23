@@ -1835,6 +1835,10 @@ Mouse interaction requires bidirectional mapping between screen coordinates and 
    - If block has multiple visual lines (wrapping), determine which visual line was clicked
    - Accumulate character offsets from previous visual lines
    - Add offset within current visual line
+   - If block references were resolved for display, convert the offset in the
+     resolved text to the offset in the stored text; an offset within the
+     displayed text of a reference becomes the start of the reference
+     (`spec/20-editor-interaction.md` §10.3)
 
 **Edge Cases:**
 - **Click on indent/bullet:** Treat as offset 0 of that visual line

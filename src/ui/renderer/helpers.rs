@@ -626,7 +626,7 @@ pub fn screen_to_stream_visual_row_index(
 /// # Note
 /// The returned `char_offset_in_line` is relative to the visual row's text, not the absolute
 /// block text. For wrapped lines, this is the offset within that specific wrapped line.
-/// The caller must use WrapCache::visual_pos_to_byte_offset(line_index, char_offset_in_line)
+/// The caller must use WrappedBlock::click_byte_offset(line_index, char_offset_in_line)
 /// to convert this to an absolute byte offset in the block.
 ///
 /// # Edge Cases

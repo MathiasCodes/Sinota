@@ -49,6 +49,23 @@ impl HiddenLine {
         HiddenLine { start, ..self }
     }
 
+    /// `refs`, resolved in the text without the line, with their offsets in
+    /// the full text, stored and resolved.
+    pub(super) fn restore_in_refs(self, refs: &[ResolvedBlockRef]) -> Vec<ResolvedBlockRef> {
+        refs.iter()
+            .cloned()
+            .map(|mut reference| {
+                if reference.source_start >= self.start {
+                    reference.source_start += self.len;
+                    reference.source_end += self.len;
+                    reference.start += self.len;
+                    reference.end += self.len;
+                }
+                reference
+            })
+            .collect()
+    }
+
     /// Offset in the full text of the line starting at `offset` of the text
     /// without the hidden line.
     pub(super) fn line_start(self, offset: usize) -> usize {
