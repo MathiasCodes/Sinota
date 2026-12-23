@@ -486,6 +486,8 @@ Non-undoable lifecycle and navigation exceptions:
 - `ConfirmRenamePage`, `ConfirmDeletePage`, and `ConfirmMovePageToWorkspace` do not create undo/redo transactions.
 - They are executed as one-shot persistence/lifecycle operations.
 - If rename fails at any step, the operation must abort without partial in-memory rewrite.
+- A successful `ConfirmRenamePage` keeps both history stacks. Undo and Redo of
+  steps recorded before the rename MUST apply to the renamed page.
 - A successful `MissingPage` outcome produced by `FollowLink`,
   `FollowLinkInReferencePane`, `OpenFirstLink`, `OpenLinkAtIndex`,
   `OpenActionableTarget`, or `OpenActionableTargetInReferencePane` is a narrow

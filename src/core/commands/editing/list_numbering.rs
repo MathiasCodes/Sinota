@@ -189,7 +189,6 @@ impl CommandExecutor {
     }
 
     fn remove_frontmatter_entry(&mut self, entry: &DeletedBlockEntry) {
-        // The page may have been renamed since the entry was stored.
         if let Some(page_key) = self.page_key_of(&entry.block.id) {
             self.document
                 .remove_root_block_from_page(&page_key, &entry.block.id);
@@ -231,8 +230,8 @@ impl CommandExecutor {
             let (Some(page_key), Some(index)) = (&entry.page_key, entry.index_in_roots) else {
                 continue;
             };
-            // Without its page, as after a rename, the line stays away
-            // rather than becoming a block which no page holds.
+            // Without its page the line stays away rather than becoming a
+            // block which no page holds.
             let Some(end) = self
                 .document
                 .get_page(page_key)

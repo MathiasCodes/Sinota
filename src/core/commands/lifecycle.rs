@@ -202,6 +202,9 @@ impl CommandExecutor {
             .remap_single_page_target(&current_page_key, &renamed_key);
         self.pane_state
             .remap_single_page_target(&current_page_key, &renamed_key);
+        for transaction in self.undo_stack.iter_mut().chain(&mut self.redo_stack) {
+            transaction.remap_single_page_target(&current_page_key, &renamed_key);
+        }
         {
             let mut index = self.link_index.borrow_mut();
             index.remap_page_registration(&current_page_key, &renamed_key, new_name.clone());

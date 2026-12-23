@@ -457,8 +457,13 @@ fn assert_roots_match_blocks(executor: &CommandExecutor, page: &PageKey) {
 }
 
 #[test]
-fn undo_after_a_page_rename_leaves_no_dangling_or_orphan_block() {
+fn undo_after_a_page_rename_restores_the_frontmatter_line() {
     for start_numbered in [false, true] {
+        let before: &[&str] = if start_numbered {
+            &["list:: numbered", "Milch"]
+        } else {
+            &["Milch"]
+        };
         let mut document = Document::new();
         let key = page(&mut document, "Shopping");
         if start_numbered {
@@ -471,10 +476,9 @@ fn undo_after_a_page_rename_leaves_no_dangling_or_orphan_block() {
         executor.document.clear_all_dirty_flags();
 
         assert!(executor.execute(Command::Undo).success);
-        assert_eq!(root_texts(&executor, &renamed), ["Milch"]);
+        assert_eq!(root_texts(&executor, &renamed), before);
         assert_roots_match_blocks(&executor, &renamed);
-        // Only the removal of the added line changes the renamed page.
-        assert_eq!(is_dirty(&executor, &renamed), !start_numbered);
+        assert!(is_dirty(&executor, &renamed));
 
         assert!(executor.execute(Command::Redo).success);
         assert_roots_match_blocks(&executor, &renamed);

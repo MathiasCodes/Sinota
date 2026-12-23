@@ -106,6 +106,59 @@ pub enum TransactionDelta {
     CursorOnly,
 }
 
+fn remap_page_key(page_key: &mut PageKey, old_key: &PageKey, new_key: &PageKey) {
+    if page_key == old_key {
+        *page_key = new_key.clone();
+    }
+}
+
+impl TransactionDelta {
+    // No wildcard arm: a new variant has to state which page keys it holds.
+    fn remap_single_page_target(&mut self, old_key: &PageKey, new_key: &PageKey) {
+        match self {
+            TransactionDelta::TextEdit { .. }
+            | TransactionDelta::TaskStatusEdit { .. }
+            | TransactionDelta::CursorOnly => {}
+            TransactionDelta::BlockStructure { operation } => {
+                operation.remap_single_page_target(old_key, new_key);
+            }
+            TransactionDelta::TreeOperation { page_key, .. }
+            | TransactionDelta::ReorderGroup { page_key, .. } => {
+                remap_page_key(page_key, old_key, new_key);
+            }
+            TransactionDelta::TreeOperationMulti { entries } => {
+                for entry in entries {
+                    remap_page_key(&mut entry.page_key, old_key, new_key);
+                }
+            }
+            TransactionDelta::DeleteBlocks { blocks: entries }
+            | TransactionDelta::ExcerptRootClear {
+                children: entries, ..
+            }
+            | TransactionDelta::ListNumbering {
+                frontmatter: entries,
+                ..
+            } => {
+                for entry in entries {
+                    entry.remap_single_page_target(old_key, new_key);
+                }
+            }
+            TransactionDelta::SplitBlockPropertyExit {
+                page_key,
+                deleted_property,
+                created_content_block,
+                ..
+            } => {
+                remap_page_key(page_key, old_key, new_key);
+                deleted_property.remap_single_page_target(old_key, new_key);
+                if let Some(entry) = created_content_block {
+                    entry.remap_single_page_target(old_key, new_key);
+                }
+            }
+        }
+    }
+}
+
 /// Snapshot entry for multi-block tree operations.
 #[derive(Debug, Clone)]
 pub struct TreeOperationEntry {
@@ -127,6 +180,14 @@ pub struct DeletedBlockEntry {
     /// Number of roots that existed on the owning page before deletion
     /// (set only for root entries).
     pub total_roots_on_page: Option<usize>,
+}
+
+impl DeletedBlockEntry {
+    fn remap_single_page_target(&mut self, old_key: &PageKey, new_key: &PageKey) {
+        if let Some(page_key) = &mut self.page_key {
+            remap_page_key(page_key, old_key, new_key);
+        }
+    }
 }
 
 /// Block structure operations for undo
@@ -177,6 +238,24 @@ pub enum BlockStructureOp {
         /// Index in parent's children (if had parent)
         deleted_index_in_parent: Option<usize>,
     },
+}
+
+impl BlockStructureOp {
+    // No wildcard arm: a new variant has to state which page keys it holds.
+    fn remap_single_page_target(&mut self, old_key: &PageKey, new_key: &PageKey) {
+        match self {
+            BlockStructureOp::UndoSplit {
+                created_page_key, ..
+            } => {
+                if let Some(page_key) = created_page_key {
+                    remap_page_key(page_key, old_key, new_key);
+                }
+            }
+            BlockStructureOp::UndoMerge { page_key, .. } => {
+                remap_page_key(page_key, old_key, new_key);
+            }
+        }
+    }
 }
 
 /// Transaction for undo/redo
@@ -235,6 +314,33 @@ impl Transaction {
             touched_pages: HashSet::new(),
             timestamp: std::time::Instant::now(),
             coalescing_barrier: false,
+        }
+    }
+
+    /// Replace `old_key` with `new_key` wherever Undo or Redo reads a page
+    /// key. Keys inside `command` are not read and stay as they are.
+    pub(crate) fn remap_single_page_target(&mut self, old_key: &PageKey, new_key: &PageKey) {
+        if old_key == new_key {
+            return;
+        }
+
+        self.delta.remap_single_page_target(old_key, new_key);
+        if let EditorMode::Select {
+            table_row_selection: Some(selection),
+            ..
+        } = &mut self.before_mode
+            && let Some(page_key) = &mut selection.source_page_key
+        {
+            remap_page_key(page_key, old_key, new_key);
+        }
+        match &mut self.before_stream_cursor_context {
+            StreamCursorContext::MainContent => {}
+            StreamCursorContext::Backlinks { host_page_key } => {
+                remap_page_key(host_page_key, old_key, new_key);
+            }
+        }
+        if self.touched_pages.remove(old_key) {
+            self.touched_pages.insert(new_key.clone());
         }
     }
 

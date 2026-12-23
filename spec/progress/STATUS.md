@@ -1,6 +1,6 @@
 # Project Status
 
-Version: `0.194.6`
+Version: `0.194.7`
 
 ## Current
 
@@ -28,6 +28,15 @@ creates a normal block, which is then saved as content instead of frontmatter
 that adds or removes a block's template status leaves its children wrongly
 indexed until the next rebuild (`sync_link_index_after_mutation`).
 
+Later, found by reading for 0.194.7: when the cursor or selection changed
+between Undo and Redo, the opposite step of a text edit or of moving several
+blocks is built from the wrong blocks (`inverse_delta_for` in `undo.rs`), so a
+later Undo or Redo has no effect or moves another block; Redo of deleting a
+block excerpt root without children probably restores its text
+(`ExcerptRootClear`); block excerpt targets in view state and navigation history
+keep the old page key after a page rename; undo steps of a deleted page stay in
+the history and apply to a later page of the same name.
+
 Later: Undo of a cockpit fold or `Ctrl+T` also restores block text
 changed meanwhile by non-undoable commands such as page rename; Redo of a text
 edit issued from the cockpit leaves the text unchanged (seen in 192A); cockpit
@@ -54,9 +63,7 @@ between table rows, table row selection and the table editor see only the rows
 above it; the children of a block with an unclosed code fence are read back as
 part of its text after save and reload, and merging a code block behind text
 leaves its fence unclosed; block selection can leave a block excerpt with
-Shift+Up/Down; undo steps recorded before a page rename keep the old page key, so Undo of a
-root block merge can restore the block without a page and the next save drops it
-with its children (data loss, reported by the 0.194.1 review); a
+Shift+Up/Down; a
 reload can move the cursor of a block excerpt to a matching block outside it.
 
 No push, tag or release without an explicit request.
