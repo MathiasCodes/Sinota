@@ -188,16 +188,15 @@ impl CommandExecutor {
                     }
                     BlockStructureOp::UndoMerge {
                         merged_block_id,
-                        deleted_block_id,
-                        deleted_text,
+                        deleted_block,
                         merged_text_before,
                         merged_text_after,
                         merged_offset_before: _,
                         page_key,
-                        deleted_parent,
                         deleted_index_in_parent,
-                        moved_child_ids,
                     } => {
+                        let deleted_block_id = &deleted_block.id;
+
                         // Bidirectional merge delta:
                         // - If deleted block exists: re-apply merge (redo path)
                         // - If deleted block does not exist: undo merge
@@ -212,7 +211,7 @@ impl CommandExecutor {
                             // Only Delete puts a merged child's children at its
                             // former position; the other merges append them.
                             let reparent_insert_at = if *command == Command::DeleteForward
-                                && *deleted_parent == Some(*merged_block_id)
+                                && deleted_block.parent == Some(*merged_block_id)
                             {
                                 *deleted_index_in_parent
                             } else {
@@ -247,13 +246,12 @@ impl CommandExecutor {
                             block.increment_revision();
                         }
 
-                        // Recreate the deleted block
-                        let restored_block =
-                            Block::with_id_and_text(*deleted_block_id, deleted_text);
-                        self.document.insert_block_with_id(restored_block);
+                        // Restore the deleted block, including its links to its
+                        // parent and children
+                        self.document.insert_block_with_id(deleted_block.clone());
 
-                        // Restore parent-child relationships
-                        if let Some(parent_id) = deleted_parent {
+                        // Restore the links to it
+                        if let Some(parent_id) = &deleted_block.parent {
                             // Block had a parent - restore as child
                             if let Some(parent) = self.document.get_block_mut(parent_id) {
                                 if let Some(index) = deleted_index_in_parent {
@@ -266,11 +264,6 @@ impl CommandExecutor {
                                 } else {
                                     parent.children.push(*deleted_block_id);
                                 }
-                            }
-
-                            // Update block's parent
-                            if let Some(block) = self.document.get_block_mut(deleted_block_id) {
-                                block.parent = Some(*parent_id);
                             }
                         } else {
                             // Block was a root block - restore to page
@@ -302,9 +295,9 @@ impl CommandExecutor {
                             }
                         }
 
-                        if !moved_child_ids.is_empty() {
+                        if !deleted_block.children.is_empty() {
                             let moved_set: std::collections::HashSet<BlockId> =
-                                moved_child_ids.iter().copied().collect();
+                                deleted_block.children.iter().copied().collect();
 
                             if let Some(merged_block) = self.document.get_block_mut(merged_block_id)
                             {
@@ -313,13 +306,7 @@ impl CommandExecutor {
                                     .retain(|child_id| !moved_set.contains(child_id));
                             }
 
-                            if let Some(deleted_block) =
-                                self.document.get_block_mut(deleted_block_id)
-                            {
-                                deleted_block.children = moved_child_ids.clone();
-                            }
-
-                            for child_id in moved_child_ids {
+                            for child_id in &deleted_block.children {
                                 if let Some(child_block) = self.document.get_block_mut(child_id) {
                                     child_block.parent = Some(*deleted_block_id);
                                 }
@@ -955,7 +942,17 @@ impl CommandExecutor {
 
     /// Redo the last undone command
     pub(super) fn execute_redo(&mut self) -> CommandResult {
-        if let Some(transaction) = self.redo_stack.pop() {
+        if let Some(mut transaction) = self.redo_stack.pop() {
+            // The next Undo must restore the block as it is now, including
+            // changes without an undo step such as a promoted ID.
+            if let TransactionDelta::BlockStructure {
+                operation: BlockStructureOp::UndoMerge { deleted_block, .. },
+            } = &mut transaction.delta
+                && let Some(current) = self.document.get_block(&deleted_block.id)
+            {
+                *deleted_block = current.clone();
+            }
+
             // For PasteBlocksFromClipboard, we need to create the undo delta AFTER applying the redo delta
             // because the undo delta should contain the blocks that were inserted during redo
             let needs_post_redo_delta = matches!(

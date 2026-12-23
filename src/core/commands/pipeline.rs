@@ -635,12 +635,12 @@ impl CommandExecutor {
                 TransactionDelta::BlockStructure { operation } => match operation {
                     BlockStructureOp::UndoMerge {
                         merged_block_id,
-                        deleted_block_id,
+                        deleted_block,
                         ..
                     } => {
                         structural_change = true;
                         dirty_block_ids.insert(*merged_block_id);
-                        removed_block_ids.insert(*deleted_block_id);
+                        removed_block_ids.insert(deleted_block.id);
                     }
                     BlockStructureOp::UndoSplit {
                         original_block_id, ..

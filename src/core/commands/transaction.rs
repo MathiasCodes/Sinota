@@ -9,7 +9,7 @@
 // - Transaction: Atomic unit of work that can be undone/redone
 
 use super::types::{Command, EditorMode};
-use crate::core::document::{BlockId, PageKey};
+use crate::core::document::{Block, BlockId, PageKey};
 use crate::core::text::TextBuffer;
 use crate::core::view_mode::{SinglePageCursorContext, StreamCursorContext};
 use std::collections::HashSet;
@@ -161,10 +161,10 @@ pub enum BlockStructureOp {
     UndoMerge {
         /// The block that absorbed the previous block
         merged_block_id: BlockId,
-        /// The previous block that was deleted
-        deleted_block_id: BlockId,
-        /// Text that was in the deleted block
-        deleted_text: String,
+        /// The block removed by the merge as it was before, so that Undo also
+        /// restores its ID kind, block type and collapsed state. Its children
+        /// moved to the merged block; their order is preserved here.
+        deleted_block: Block,
         /// Text that was in the merged block before merge
         merged_text_before: String,
         /// Text that the merged block contains after merge.
@@ -174,13 +174,8 @@ pub enum BlockStructureOp {
         merged_offset_before: usize,
         /// Page where the blocks exist
         page_key: PageKey,
-        /// Parent of the deleted block (if any)
-        deleted_parent: Option<BlockId>,
         /// Index in parent's children (if had parent)
         deleted_index_in_parent: Option<usize>,
-        /// Children moved from deleted block to merged block during merge.
-        /// Order is preserved and required for deterministic undo/redo.
-        moved_child_ids: Vec<BlockId>,
     },
 }
 

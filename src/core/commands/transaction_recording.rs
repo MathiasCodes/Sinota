@@ -496,8 +496,7 @@ impl CommandExecutor {
                             TransactionDelta::BlockStructure {
                                 operation: BlockStructureOp::UndoMerge {
                                     merged_block_id: prev_id,
-                                    deleted_block_id: block_id,
-                                    deleted_text: deleted_block.text_content(),
+                                    deleted_block: deleted_block.clone(),
                                     merged_text_before: merged_block.text_content(),
                                     merged_text_after: format!(
                                         "{}{}",
@@ -506,9 +505,7 @@ impl CommandExecutor {
                                     ),
                                     merged_offset_before: merged_block.text.len_bytes(),
                                     page_key,
-                                    deleted_parent: deleted_block.parent,
                                     deleted_index_in_parent,
-                                    moved_child_ids: deleted_block.children.clone(),
                                 },
                             }
                         } else {
@@ -586,8 +583,7 @@ impl CommandExecutor {
                             TransactionDelta::BlockStructure {
                                 operation: BlockStructureOp::UndoMerge {
                                     merged_block_id: block_id,
-                                    deleted_block_id: next_id,
-                                    deleted_text: deleted_block.text_content(),
+                                    deleted_block: deleted_block.clone(),
                                     merged_text_before: merged_block.text_content(),
                                     merged_text_after: format!(
                                         "{}{}",
@@ -596,9 +592,7 @@ impl CommandExecutor {
                                     ),
                                     merged_offset_before: merged_block.text.len_bytes(),
                                     page_key,
-                                    deleted_parent: deleted_block.parent,
                                     deleted_index_in_parent,
-                                    moved_child_ids: deleted_block.children.clone(),
                                 },
                             }
                         } else {
@@ -824,15 +818,12 @@ impl CommandExecutor {
                         TransactionDelta::BlockStructure {
                             operation: BlockStructureOp::UndoMerge {
                                 merged_block_id: prev_id,
-                                deleted_block_id: block_id,
-                                deleted_text,
+                                deleted_block: deleted_block.clone(),
                                 merged_text_before,
                                 merged_text_after,
                                 merged_offset_before: merged_block.text.len_bytes(),
                                 page_key,
-                                deleted_parent: deleted_block.parent,
                                 deleted_index_in_parent,
-                                moved_child_ids: deleted_block.children.clone(),
                             },
                         }
                     } else {

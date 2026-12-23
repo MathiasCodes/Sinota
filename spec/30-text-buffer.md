@@ -163,6 +163,8 @@ When:
 - Undo
 Then:
 - Blocks restored with correct cursor position
+- The removed block has its former ID, ID kind (temporary or permanent), block
+  type, collapsed state and children again
 
 ---
 

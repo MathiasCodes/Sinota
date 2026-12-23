@@ -1,6 +1,6 @@
 # Project Status
 
-Version: `0.194.0`
+Version: `0.194.1`
 
 ## Current
 
@@ -15,7 +15,7 @@ frozen private archive.
 Run `./check.sh` once where cargo-deny can lock its advisory database (it cannot
 in the agent sandbox) before `main` is pushed.
 
-Then three bugfixes, all older than 194, found by reading and not reproduced:
+Then two bugfixes, both older than 194, found by reading and not reproduced:
 
 1. Shift+Ctrl+Left/Right across a block boundary keeps the anchor offset of the
    old block (`char_selection.rs`), so Delete, cut or typing can remove the wrong
@@ -25,9 +25,6 @@ Then three bugfixes, all older than 194, found by reading and not reproduced:
 2. Clicks behind a block reference `((id))` use an offset in the resolved text as
    an offset in the stored text (`ClickToPosition` does not check it), so the
    cursor lands wrongly and possibly inside a UTF-8 character.
-3. Undo of a block merge recreates the merged block with a temporary ID and
-   expanded (`undo.rs`, `UndoMerge`), so `id::` and `collapsed::` are missing
-   after the next save and references to it can break.
 
 Later: Undo of a cockpit fold or `Ctrl+T` also restores block text
 changed meanwhile by non-undoable commands such as page rename; Redo of a text

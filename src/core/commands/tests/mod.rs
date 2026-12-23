@@ -42,6 +42,8 @@ mod link_index_sync_tests;
 #[cfg(test)]
 mod link_tests;
 #[cfg(test)]
+mod merge_undo_tests;
+#[cfg(test)]
 mod mode_carry_over_tests;
 #[cfg(test)]
 mod mouse_tests;

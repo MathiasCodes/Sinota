@@ -1439,8 +1439,7 @@ impl CommandExecutor {
                 Some(b) => b,
                 None => return CommandResult::failure(),
             };
-            let deleted_parent = current_block.parent;
-            let deleted_index_in_parent = deleted_parent.and_then(|parent_id| {
+            let deleted_index_in_parent = current_block.parent.and_then(|parent_id| {
                 self.document.get_block(&parent_id).and_then(|parent| {
                     parent
                         .children
@@ -1457,15 +1456,12 @@ impl CommandExecutor {
             TransactionDelta::BlockStructure {
                 operation: BlockStructureOp::UndoMerge {
                     merged_block_id: prev_block_id,
-                    deleted_block_id: current_block_id,
-                    deleted_text: current_block.text_content(),
+                    deleted_block: current_block.clone(),
                     merged_text_before: prev_block.text_content(),
                     merged_text_after,
                     merged_offset_before: merge_point,
                     page_key,
-                    deleted_parent,
                     deleted_index_in_parent,
-                    moved_child_ids: current_block.children.clone(),
                 },
             }
         };
@@ -1584,8 +1580,7 @@ impl CommandExecutor {
                 Some(b) => b,
                 None => return CommandResult::failure(),
             };
-            let deleted_parent = next_block.parent;
-            let deleted_index_in_parent = deleted_parent.and_then(|parent_id| {
+            let deleted_index_in_parent = next_block.parent.and_then(|parent_id| {
                 self.document
                     .get_block(&parent_id)
                     .and_then(|parent| parent.children.iter().position(|&id| id == next_block_id))
@@ -1599,15 +1594,12 @@ impl CommandExecutor {
             TransactionDelta::BlockStructure {
                 operation: BlockStructureOp::UndoMerge {
                     merged_block_id: current_block_id,
-                    deleted_block_id: next_block_id,
-                    deleted_text: next_block.text_content(),
+                    deleted_block: next_block.clone(),
                     merged_text_before: current_block.text_content(),
                     merged_text_after,
                     merged_offset_before: merge_point,
                     page_key,
-                    deleted_parent,
                     deleted_index_in_parent,
-                    moved_child_ids: next_block.children.clone(),
                 },
             }
         };
