@@ -83,6 +83,11 @@ pub fn rewrite_page_link_targets(
     old_key: &PageKey,
     new_display_name: &str,
 ) -> Option<PageLinkRewrite> {
+    // Most texts have no link; a rename checks the whole document and history.
+    if !text.contains("[[") {
+        return None;
+    }
+
     // Page link rewriting matches the link index, which ignores external
     // link schemes, so configured schemes must not hide page links here.
     let spans = parse_inline_markup(text, crate::core::config::LinkSchemeTable::built_in());

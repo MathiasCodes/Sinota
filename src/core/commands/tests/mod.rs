@@ -72,6 +72,8 @@ mod property_split_tests;
 #[cfg(test)]
 mod query_result_row_tests;
 #[cfg(test)]
+mod rename_link_undo_tests;
+#[cfg(test)]
 mod rename_undo_tests;
 #[cfg(test)]
 mod restored_block_identity_tests;

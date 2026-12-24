@@ -384,9 +384,12 @@ The public registry exposes the finite indexed actions as `open_link_1` through
 - Rewrite scope includes content blocks and property blocks
 - Label text in Markdown links is preserved; only link target changes
 - Rewrite is limited to recognized page-link syntax (no plain-text replace)
+- The rewrite includes the block texts held by the Undo and Redo steps recorded
+  before the rename, so that neither brings back a link to the old name
 - In a rewritten block the cursor keeps its place in the text; a cursor inside a
-  rewritten link moves behind the link. A character selection in that block is
-  cleared, also in the Undo and Redo steps recorded before the rename
+  rewritten link moves behind the link. Selected table rows stay selected. A
+  character selection in that block is cleared. This also applies to the cursor and
+  selection which these steps restore
 - Command is non-undoable
 
 **Delete Behavior:**
@@ -505,7 +508,8 @@ Non-undoable lifecycle and navigation exceptions:
 - They are executed as one-shot persistence/lifecycle operations.
 - If rename fails at any step, the operation must abort without partial in-memory rewrite.
 - A successful `ConfirmRenamePage` keeps both history stacks. Undo and Redo of
-  steps recorded before the rename MUST apply to the renamed page.
+  steps recorded before the rename MUST apply to the renamed page and MUST restore
+  block texts with the rewritten links (§3.11).
 - A successful `MissingPage` outcome produced by `FollowLink`,
   `FollowLinkInReferencePane`, `OpenFirstLink`, `OpenLinkAtIndex`,
   `OpenActionableTarget`, or `OpenActionableTargetInReferencePane` is a narrow
@@ -1319,6 +1323,16 @@ When:
 - Undo and Redo remove the block and restore it again
 Then:
 - The block still has its permanent ID, and saving writes its `id::` line
+
+### C23 – Undo And Redo Keep Links Rewritten By A Rename
+Given:
+- A block with `[[Old Name]]` was edited, split, merged, moved or deleted
+When:
+- Page `Old Name` is renamed to `New Name`, before `Undo` or between `Undo` and `Redo`
+Then:
+- `Undo` and `Redo` restore the texts before and after the edit with `[[New Name]]`, also
+  when repeated and after several renames
+- The cursor they restore is at its former place in the text
 
 ---
 

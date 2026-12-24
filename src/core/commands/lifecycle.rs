@@ -23,6 +23,7 @@ use crate::log_event;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use super::history_rename::map_stored_offset;
 use super::types::CommandFailureReason;
 use super::{CommandExecutor, CommandResult, EditorMode, InvalidationSet};
 
@@ -166,7 +167,7 @@ impl CommandExecutor {
         }
 
         let mut reindexed_links = Vec::new();
-        let mut rewritten_blocks = HashSet::new();
+        let mut rewritten_blocks = HashMap::new();
         let block_ids: Vec<_> = self.document.blocks().map(|block| block.id).collect();
         for block_id in block_ids {
             let Some(block) = self.document.get_block(&block_id) else {
@@ -183,17 +184,16 @@ impl CommandExecutor {
                 block_mut.delete_text(0, len);
                 block_mut.insert_text(0, &rewrite.text);
             }
-            rewritten_blocks.insert(block_id);
 
-            if let EditorMode::Edit {
-                cursor,
-                char_selection,
-            } = &mut self.editor_mode
-                && cursor.block_id == block_id
+            map_stored_offset(&mut self.editor_mode, |id| {
+                (id == block_id).then_some(&rewrite)
+            });
+            if self
+                .editor_mode
+                .cursor()
+                .is_some_and(|cursor| cursor.block_id == block_id)
             {
-                cursor.byte_offset = rewrite.map_offset(cursor.byte_offset);
-                cursor.clear_preferred_visual_x();
-                *char_selection = None;
+                self.editor_mode.clear_char_selection();
             }
 
             if let Some(updated_block) = self.document.get_block(&block_id) {
@@ -206,6 +206,7 @@ impl CommandExecutor {
                     ),
                 ));
             }
+            rewritten_blocks.insert(block_id, rewrite);
         }
 
         self.view_state_store
@@ -214,10 +215,12 @@ impl CommandExecutor {
             .remap_single_page_target(&current_page_key, &renamed_key);
         self.pane_state
             .remap_single_page_target(&current_page_key, &renamed_key);
-        for transaction in self.undo_stack.iter_mut().chain(&mut self.redo_stack) {
-            transaction.remap_single_page_target(&current_page_key, &renamed_key);
-            transaction.clear_char_selection_in(&rewritten_blocks);
-        }
+        self.rename_page_in_history(
+            &current_page_key,
+            &renamed_key,
+            &new_name,
+            &rewritten_blocks,
+        );
         {
             let mut index = self.link_index.borrow_mut();
             index.remap_page_registration(&current_page_key, &renamed_key, new_name.clone());

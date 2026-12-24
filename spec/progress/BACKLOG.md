@@ -19,19 +19,15 @@ fixed, decided or moved to a task file; Git history is the archive.
 
 ## Can change content or structure
 
-- **Undo after page rename** (reproduced): a rename replaces only the page keys in
-  the history, not the block texts (`remap_single_page_target` in
-  `transaction.rs`). Undo or Redo of an earlier step on a block with a link to the
-  renamed page brings back the old link, also in the saved file. Seen with typing,
-  task status, Enter and merge (Undo and Redo) and deletion (Undo).
+- **Rename does not save other pages** (reproduced at command level): a rename
+  rewrites the links in all pages but marks only the renamed page as changed
+  (`execute_confirm_rename_page`). The files of the other pages keep the old link
+  until something else changes them, so after a restart it leads to a missing page.
 - **Undo steps of a deleted page** (reproduced): they stay in the history. If a page
   of that name is created with Quick Open or by renaming another page, Undo of a
   deletion or merge inserts blocks of the deleted page into it; after a merge the
   block refers to children which no longer exist. Following a link to the missing
   page is not affected, because it clears the history.
-- **Cockpit undo restores old text**: Undo of a cockpit fold or `Ctrl+T` also
-  restores block text changed meanwhile by non-undoable commands such as page
-  rename.
 - **Redo of an excerpt root deletion**: for a block excerpt root without children
   it probably restores the text (`ExcerptRootClear`).
 - **Undo above a new property line**: going to the page properties of a normal page
@@ -57,9 +53,9 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Template status and link index**: deleting a selection that adds or removes a
   block's template status leaves its children wrongly indexed until the next
   rebuild (`sync_link_index_after_mutation`).
-- **Cleared excerpt root in the link index**: clearing a block excerpt root
-  probably leaves the links of its text and children in the link index until the
-  next rebuild (`clear_excerpt_root_block`).
+- **Cleared excerpt root in the link index** (reproduced): clearing a block excerpt
+  root leaves the links of its text and children in the link index until the next
+  rebuild. `sync_link_index_after_mutation` has no case for `ExcerptRootClear`.
 - **Excerpt targets after page rename**: block excerpt targets in view state and
   navigation history keep the old page key.
 - **Leaving a block excerpt**: block selection can leave an excerpt with

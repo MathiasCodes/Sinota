@@ -21,6 +21,7 @@ mod editing;
 pub mod executor;
 mod git;
 mod helpers;
+mod history_rename;
 mod insert_template;
 mod journal;
 mod lifecycle;
