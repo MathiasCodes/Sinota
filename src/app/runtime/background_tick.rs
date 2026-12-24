@@ -9,12 +9,11 @@ use crate::core::config::{
     load_theme_file_setting_from_config_path, resolve_theme_config_path,
 };
 use crate::core::cursor::Cursor;
-use crate::core::document::{PageKey, PageOrigin};
+use crate::core::document::PageKey;
 use crate::core::file_watcher::same_watch_path_identity;
 use crate::core::git::{GitOperation, GitStatus, GitWorker};
 use crate::core::index::LinkIndex;
 use crate::core::logging::LogLevel;
-use crate::core::mounts::load_workspace_mounts;
 use crate::core::persistence::{
     SaveConflictKind, detect_page_conflict, file_signature_from_path, is_externally_modified,
     page_file_path_for_page,
@@ -28,6 +27,10 @@ use crate::ui::status_bar::GitStatusDisplay;
 use super::conflict_resolution::{
     announce_conflict_resolved, block_for_retry, queue_due_conflict_resolutions,
     report_reload_failed_after_copy, write_copy_or_block,
+};
+use super::page_relocation::{
+    PageLocation, location_at, other_file_of_page, resolve_import_origin_for_event_path,
+    takeover_location,
 };
 use super::state::AppRuntimeState;
 
@@ -61,6 +64,10 @@ pub(crate) fn process_background_tick(
     };
 
     queue_due_conflict_resolutions(config, workspace_dir, executor, runtime_state);
+    // A removed or renamed page forgets its duplicate.
+    runtime_state
+        .duplicate_paths
+        .retain(|key, _| executor.document.get_page(key).is_some());
 
     if let Some(watcher) = runtime_state.file_watcher.as_ref() {
         while let Some(event) = watcher.try_recv() {
@@ -411,6 +418,30 @@ fn handle_deleted_page_event(
     }
     runtime_state.pending_delete_checks.remove(&page_key);
 
+    // The file may live on elsewhere, for example when another program copied
+    // it and deleted the original later. The page then continues there.
+    if let Some(page) = executor.document.get_page(&page_key)
+        && let Some(path) = other_file_of_page(
+            workspace_dir,
+            page,
+            runtime_state.duplicate_paths.get(&page_key),
+            &config.persistence,
+        )
+    {
+        runtime_state.retry_manager.clear(&page_key);
+        runtime_state.pending_file_events.push_back(
+            crate::core::file_watcher::FileEvent::Modified(page_key.as_str().to_string(), path),
+        );
+        crate::log_event!(
+            LogLevel::Debug,
+            "EXTERNAL_EVENT_ROUTED",
+            "event" => "delete",
+            "page" => page_key.as_str(),
+            "route" => "other_file"
+        );
+        return;
+    }
+
     // A dirty page whose file vanished keeps its local version as a conflict
     // copy before the page is removed (spec/96-file-reload.md section 4.3).
     let mut conflict_notice = None;
@@ -565,21 +596,17 @@ fn handle_modified_page_event(
 
         match route {
             ExistingPageEventRoute::ReloadCurrentPath => {}
-            ExistingPageEventRoute::UpdateMountedPathAndReload { relative_path } => {
-                if let Some(page_mut) = executor.document.get_page_mut(&page_key)
-                    && let PageOrigin::Mounted {
-                        relative_path: current_relative_path,
-                        ..
-                    } = &mut page_mut.origin
-                {
-                    *current_relative_path = relative_path;
+            ExistingPageEventRoute::UpdatePathAndReload(location) => {
+                if let Some(page_mut) = executor.document.get_page_mut(&page_key) {
+                    page_mut.origin = location.origin;
+                    page_mut.local_path = location.local_path;
                     suppress_duplicate_flash = true;
                     crate::log_event!(
                         LogLevel::Debug,
                         "EXTERNAL_EVENT_APPLIED",
                         "event" => "modify",
                         "page" => page_key.as_str(),
-                        "outcome" => "mounted_path_metadata_updated"
+                        "outcome" => "path_metadata_updated"
                     );
                 }
             }
@@ -591,6 +618,15 @@ fn handle_modified_page_event(
                     "page" => page_key.as_str(),
                     "route" => "import_path"
                 );
+                // Remember a duplicate which can take over later.
+                if event_file_path.is_file()
+                    && location_at(workspace_dir, event_file_path, page, &config.persistence)
+                        .is_some()
+                {
+                    runtime_state
+                        .duplicate_paths
+                        .insert(page_key.clone(), event_file_path.to_path_buf());
+                }
                 route_event_to_import_path(
                     &page_key,
                     event_file_path,
@@ -736,6 +772,7 @@ fn handle_modified_page_event(
     ) {
         Ok(report) => {
             runtime_state.retry_manager.clear(&page_key);
+            runtime_state.duplicate_paths.remove(&page_key);
             executor.clear_history_for_page(&page_key);
             link_index.borrow_mut().rebuild_for_page_with_schemes(
                 &page_key,
@@ -938,7 +975,7 @@ fn should_defer_reload_error(error: &ReloadError) -> bool {
 
 enum ExistingPageEventRoute {
     ReloadCurrentPath,
-    UpdateMountedPathAndReload { relative_path: std::path::PathBuf },
+    UpdatePathAndReload(PageLocation),
     RouteViaImportPath,
 }
 
@@ -953,25 +990,13 @@ fn resolve_existing_page_event_route(
         return Some(ExistingPageEventRoute::ReloadCurrentPath);
     }
 
-    match &page.origin {
-        PageOrigin::Mounted { mount_alias, .. } => {
-            let mounts = load_workspace_mounts(workspace_dir).ok()?;
-            let Some(mount) = mounts.iter().find(|m| m.alias == *mount_alias) else {
-                return Some(ExistingPageEventRoute::RouteViaImportPath);
-            };
-            if event_file_path.starts_with(&mount.path) {
-                let relative_path = event_file_path
-                    .strip_prefix(&mount.path)
-                    .ok()?
-                    .to_path_buf();
-                return Some(ExistingPageEventRoute::UpdateMountedPathAndReload { relative_path });
-            }
-            Some(ExistingPageEventRoute::RouteViaImportPath)
-        }
-        PageOrigin::LocalNormal | PageOrigin::LocalJournal => {
-            Some(ExistingPageEventRoute::RouteViaImportPath)
-        }
-    }
+    // A file moved outside Sinota. While the page's file exists, the other one
+    // is a duplicate, which the import rejects.
+    let location = takeover_location(workspace_dir, event_file_path, page, persistence);
+    Some(location.map_or(
+        ExistingPageEventRoute::RouteViaImportPath,
+        ExistingPageEventRoute::UpdatePathAndReload,
+    ))
 }
 
 struct ImportPathRouteContext<'a> {
@@ -1000,6 +1025,7 @@ fn route_event_to_import_path(
         &mut executor.document,
         page_key,
         event_file_path,
+        workspace_dir,
         config,
         import_origin,
     ) {
@@ -1059,26 +1085,6 @@ fn route_event_to_import_path(
     }
 }
 
-fn resolve_import_origin_for_event_path(
-    workspace_dir: &Path,
-    event_file_path: &Path,
-) -> Option<crate::core::document::PageOrigin> {
-    let mounts = load_workspace_mounts(workspace_dir).ok()?;
-    for mount in mounts {
-        if event_file_path.starts_with(&mount.path) {
-            let relative_path = event_file_path
-                .strip_prefix(&mount.path)
-                .ok()?
-                .to_path_buf();
-            return Some(crate::core::document::PageOrigin::Mounted {
-                mount_alias: mount.alias,
-                relative_path,
-            });
-        }
-    }
-    None
-}
-
 fn matches_pending_local_save(
     runtime_state: &AppRuntimeState,
     page_key: &PageKey,
@@ -1098,6 +1104,10 @@ fn matches_pending_local_save(
 #[cfg(test)]
 #[path = "tests/background_tick_regression_tests.rs"]
 mod regression_tests;
+
+#[cfg(test)]
+#[path = "tests/file_move_tests.rs"]
+mod file_move_tests;
 
 #[cfg(test)]
 #[path = "tests/rename_conflict_tests.rs"]

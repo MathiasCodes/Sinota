@@ -114,7 +114,31 @@ pub fn page_file_path(
     }
 }
 
+/// Whether the loader reads a local page from `path`: a journal file anywhere
+/// below the journal directory, or a file directly in the pages directory or
+/// the workspace root.
+pub(super) fn is_local_page_path(
+    path: &Path,
+    workspace_dir: &Path,
+    config: &crate::core::config::PersistenceConfig,
+) -> bool {
+    if path.extension().is_none_or(|extension| extension != "md") {
+        return false;
+    }
+    if path.starts_with(workspace_dir.join(&config.journal_directory)) {
+        return path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(journal_date_from_filename)
+            .is_some();
+    }
+    path.parent().is_some_and(|parent| {
+        parent == workspace_dir || parent == workspace_dir.join(&config.pages_directory)
+    })
+}
+
 /// Construct the full file path for a concrete page using its origin metadata.
+/// A local page with a known file keeps it; a new one gets the computed path.
 pub fn page_file_path_for_page(
     page: &Page,
     workspace_dir: &Path,
@@ -122,13 +146,22 @@ pub fn page_file_path_for_page(
     ensure_dirs: bool,
 ) -> std::io::Result<PathBuf> {
     match &page.origin {
-        PageOrigin::LocalNormal | PageOrigin::LocalJournal => page_file_path(
-            &page.key,
-            &page.display_name,
-            workspace_dir,
-            config,
-            ensure_dirs,
-        ),
+        PageOrigin::LocalNormal | PageOrigin::LocalJournal => {
+            let Some(local_path) = &page.local_path else {
+                return page_file_path(
+                    &page.key,
+                    &page.display_name,
+                    workspace_dir,
+                    config,
+                    ensure_dirs,
+                );
+            };
+            let full_path = workspace_dir.join(local_path);
+            if ensure_dirs && let Some(parent) = full_path.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            Ok(full_path)
+        }
         PageOrigin::Mounted {
             mount_alias,
             relative_path,

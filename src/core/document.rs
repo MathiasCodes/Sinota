@@ -377,6 +377,11 @@ pub struct Page {
     pub origin: PageOrigin,
     pub root_blocks: Vec<BlockId>,
 
+    /// File of a local page relative to the workspace root, as loaded or
+    /// imported (spec/95-persistence.md §2.1). `None` for a new page, which
+    /// gets the computed path, and for a mounted page.
+    pub local_path: Option<PathBuf>,
+
     /// File modification time (for external edit detection)
     /// None if page has never been saved/loaded from disk
     pub mtime: Option<std::time::SystemTime>,
@@ -429,6 +434,7 @@ impl Page {
                 PageOrigin::LocalNormal
             },
             root_blocks: Vec::new(),
+            local_path: None,
             mtime: None,
             file_signature: None,
             last_local_save_signature: None,
@@ -440,6 +446,21 @@ impl Page {
 
     pub fn is_default(&self) -> bool {
         self.key.as_str() == PageKey::from_name(Self::DEFAULT_NAME).as_str()
+    }
+
+    /// Give a page which has a file the file name of its display name, in the
+    /// same folder.
+    pub(crate) fn rename_file_to_display_name(&mut self) {
+        let path = match &mut self.origin {
+            PageOrigin::Mounted { relative_path, .. } => relative_path,
+            PageOrigin::LocalNormal | PageOrigin::LocalJournal => {
+                let Some(local_path) = &mut self.local_path else {
+                    return;
+                };
+                local_path
+            }
+        };
+        path.set_file_name(crate::core::persistence::page_filename(&self.display_name));
     }
 
     pub fn new_with_origin(name: String, origin: PageOrigin) -> Self {

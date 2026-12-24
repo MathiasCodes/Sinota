@@ -107,6 +107,7 @@ impl PageFile {
                 PageOrigin::LocalNormal
             },
             root_blocks: self.page.root_blocks.clone(),
+            local_path: None,
             mtime: self.page.mtime,
             file_signature: self.file_signature,
             last_local_save_signature: self.last_local_save_signature,
@@ -190,6 +191,7 @@ impl PageFile {
                 PageOrigin::LocalNormal
             },
             root_blocks: content_root_blocks,
+            local_path: None,
             mtime: None,
             file_signature: None,
             last_local_save_signature: None,

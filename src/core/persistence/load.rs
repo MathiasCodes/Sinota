@@ -127,6 +127,9 @@ pub(super) fn load_document(
         for id in loaded.blocks.keys() {
             block_owners.insert(*id, loaded.page.key.as_str().to_string());
         }
+        if !matches!(loaded.page.origin, PageOrigin::Mounted { .. }) {
+            loaded.page.local_path = Some(local_page_path(&loaded.source_path, workspace_dir));
+        }
         document.insert_page(loaded.page);
         for (_, block) in loaded.blocks {
             document.insert_block(block);
@@ -134,6 +137,14 @@ pub(super) fn load_document(
     }
 
     Ok(document)
+}
+
+/// `path` as kept in `Page::local_path`. A content directory outside the
+/// workspace root keeps the full path.
+fn local_page_path(path: &Path, workspace_dir: &Path) -> PathBuf {
+    path.strip_prefix(workspace_dir)
+        .unwrap_or(path)
+        .to_path_buf()
 }
 
 /// Fixed load order: root load order, then the root-relative path in byte order.

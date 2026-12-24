@@ -60,6 +60,7 @@ impl Document {
                     super::PageOrigin::LocalNormal
                 },
                 root_blocks: Vec::new(),
+                local_path: None,
                 mtime: None,
                 file_signature: None,
                 last_local_save_signature: None,
@@ -138,18 +139,7 @@ impl Document {
         }
         page.key = new_key.clone();
         page.display_name = new_display_name;
-        if let super::PageOrigin::Mounted {
-            ref mut relative_path,
-            ..
-        } = page.origin
-        {
-            let parent = relative_path.parent().map(|p| p.to_path_buf());
-            let filename = crate::core::persistence::page_filename(&page.display_name);
-            *relative_path = match parent {
-                Some(parent) => parent.join(filename),
-                None => std::path::PathBuf::from(filename),
-            };
-        }
+        page.rename_file_to_display_name();
         page.dirty = true;
         self.pages.insert(new_key.clone(), page);
         self.bump_workspace_generation();

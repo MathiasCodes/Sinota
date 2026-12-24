@@ -1750,9 +1750,9 @@ fn process_background_tick_mounted_move_updates_relative_path_without_flash() {
         PathBuf::from("old/Move Me.md"),
     );
     page.key = key.clone();
-    // A page without an agreed disk base cannot be in conflict, so the dirty
-    // page keeps its content while only the mounted path metadata moves.
-    page.file_signature = None;
+    // A saved page whose file was moved unchanged: there is no conflict, so the
+    // dirty page keeps its content while only the mounted path metadata moves.
+    page.file_signature = file_signature_from_path(&moved_path);
     executor.document.insert_page(page);
 
     let mut runtime_state =
@@ -1815,9 +1815,9 @@ fn process_background_tick_mounted_ambiguous_multi_event_order_converges_without
         PathBuf::from("old/Converge.md"),
     );
     page.key = key.clone();
-    // A page without an agreed disk base cannot be in conflict, so the dirty
-    // page keeps its content while only the mounted path metadata moves.
-    page.file_signature = None;
+    // A saved page whose file was moved unchanged: there is no conflict, so the
+    // dirty page keeps its content while only the mounted path metadata moves.
+    page.file_signature = file_signature_from_path(&moved_path);
     executor.document.insert_page(page);
     let block_id = executor.document.create_block_with_text("old content");
     executor.document.add_root_block_to_page(&key, block_id);
@@ -1848,14 +1848,19 @@ fn process_background_tick_mounted_ambiguous_multi_event_order_converges_without
 
     let page = executor.document.get_page(&key).unwrap();
     let block = executor.document.get_block(&block_id).unwrap();
-    assert!(matches!(&page.origin, PageOrigin::Mounted { .. }));
+    assert!(matches!(
+        &page.origin,
+        PageOrigin::Mounted { relative_path, .. }
+            if relative_path == Path::new("new/Converge.md")
+    ));
     assert_eq!(block.text_content(), "old content");
     assert!(runtime_state.flash_message.is_none());
 }
 
+/// The page continues with the file reported first, although the other one is
+/// the moved file. The unsaved edits must survive in a conflict copy.
 #[test]
-fn process_background_tick_mounted_ambiguous_multi_event_reverse_order_converges_without_flash_spam()
- {
+fn process_background_tick_mounted_other_file_reported_before_the_moved_one_keeps_all_versions() {
     let temp_dir = tempfile::tempdir().unwrap();
     let mut config = AppConfig::default();
     config.reload.enabled = false;
@@ -1890,9 +1895,8 @@ fn process_background_tick_mounted_ambiguous_multi_event_reverse_order_converges
         PathBuf::from("old/Converge.md"),
     );
     page.key = key.clone();
-    // A page without an agreed disk base cannot be in conflict, so the dirty
-    // page keeps its content while only the mounted path metadata moves.
-    page.file_signature = None;
+    // A saved page whose file was moved unchanged.
+    page.file_signature = file_signature_from_path(&moved_path);
     executor.document.insert_page(page);
     let block_id = executor.document.create_block_with_text("old content");
     executor.document.add_root_block_to_page(&key, block_id);
@@ -1903,7 +1907,7 @@ fn process_background_tick_mounted_ambiguous_multi_event_reverse_order_converges
         .pending_file_events
         .push_back(FileEvent::Modified(
             key.as_str().to_string(),
-            collision_path,
+            collision_path.clone(),
         ));
     runtime_state
         .pending_file_events
@@ -1922,10 +1926,31 @@ fn process_background_tick_mounted_ambiguous_multi_event_reverse_order_converges
     );
 
     let page = executor.document.get_page(&key).unwrap();
-    let block = executor.document.get_block(&block_id).unwrap();
-    assert!(matches!(&page.origin, PageOrigin::Mounted { .. }));
-    assert_eq!(block.text_content(), "old content");
-    assert!(runtime_state.flash_message.is_none());
+    assert!(matches!(
+        &page.origin,
+        PageOrigin::Mounted { relative_path, .. }
+            if relative_path == Path::new("other/Converge.md")
+    ));
+    let first = executor.document.get_block(&page.root_blocks[0]).unwrap();
+    assert_eq!(first.text_content(), "collision file");
+    assert_eq!(
+        std::fs::read_to_string(&collision_path).unwrap(),
+        "- collision file\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&moved_path).unwrap(),
+        "- moved then modified\n"
+    );
+    let copies: Vec<_> = std::fs::read_dir(collision_path.parent().unwrap())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.to_string_lossy().contains("(conflict "))
+        .collect();
+    assert_eq!(copies.len(), 1);
+    assert_eq!(
+        std::fs::read_to_string(&copies[0]).unwrap(),
+        "- old content\n"
+    );
 }
 
 #[test]

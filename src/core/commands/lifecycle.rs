@@ -6,7 +6,7 @@
 
 use crate::core::config::DeleteStrategy;
 use crate::core::cursor::Cursor;
-use crate::core::document::{BlockId, Page, PageOrigin};
+use crate::core::document::{BlockId, PageOrigin};
 use crate::core::format::find_markdown_image_targets_in_block;
 use crate::core::index::BlockLinks;
 use crate::core::logging::LogLevel;
@@ -114,19 +114,7 @@ impl CommandExecutor {
             let mut renamed_page_preview = current_page.clone();
             renamed_page_preview.key = validation.canonical_key.clone();
             renamed_page_preview.display_name = new_name.clone();
-            if let PageOrigin::Mounted {
-                ref mut relative_path,
-                ..
-            } = renamed_page_preview.origin
-            {
-                let parent = relative_path.parent().map(|p| p.to_path_buf());
-                let filename =
-                    crate::core::persistence::page_filename(&renamed_page_preview.display_name);
-                *relative_path = match parent {
-                    Some(parent) => parent.join(filename),
-                    None => std::path::PathBuf::from(filename),
-                };
-            }
+            renamed_page_preview.rename_file_to_display_name();
             let new_path = match page_file_path_for_page(
                 &renamed_page_preview,
                 workspace_dir,
@@ -240,23 +228,9 @@ impl CommandExecutor {
         invalidations.add_page(renamed_key);
         invalidations.extend_pages(rewritten_blocks.keys().filter_map(|block_id| {
             let page = self.document.find_page_of_block(block_id)?;
-            self.is_saved_to_its_own_file(page)
-                .then(|| page.key.clone())
+            Some(page.key.clone())
         }));
         CommandResult::success(invalidations)
-    }
-
-    /// Whether a save writes the file `page` was loaded from, or creates its
-    /// first one. Files in the workspace root and journals in another folder
-    /// layout are loaded, but saved to a different path. There the file seems
-    /// to be deleted, and the save would replace the page by a conflict copy.
-    fn is_saved_to_its_own_file(&self, page: &Page) -> bool {
-        let Some(workspace_dir) = &self.workspace_dir else {
-            return true;
-        };
-        page.file_signature.is_none()
-            || page_file_path_for_page(page, workspace_dir, &self.persistence_config, false)
-                .is_ok_and(|path| path.exists())
     }
 
     pub(crate) fn deletable_current_page(&self) -> bool {
@@ -615,6 +589,7 @@ impl CommandExecutor {
             if let Some(mounted_origin) = mounted_target_origin {
                 if let Some(current_page) = self.document.get_page_mut(&current_page_key) {
                     current_page.origin = mounted_origin;
+                    current_page.local_path = None;
                 } else {
                     return CommandResult::failure();
                 }

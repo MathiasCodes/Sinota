@@ -2,12 +2,11 @@
 
 ## Current
 
-Fix the backlog entries "Pages saved to another path than loaded", then "Undo steps of
-a deleted page" (`spec/progress/BACKLOG.md`).
+Fix the backlog entry "Undo steps of a deleted page" (`spec/progress/BACKLOG.md`).
 
 ## Next
 
-Choose the next entry of the backlog.
+Fix the backlog entry "Pages with `/` in the name loaded twice".
 
 ## Waiting for the user
 
@@ -23,6 +22,9 @@ Choose the next entry of the backlog.
 - Test by hand: open the rename dialog of a page, change its file outside Sinota, then
   confirm the new name. If the change was not loaded before, the page must show the
   external version under the new name, and a conflict copy must hold the old one.
+- Test by hand: edit and rename a page whose file is in the workspace root. The file must
+  change there, and no conflict copy may appear. Then move a journal file to a year
+  folder (`journals/2026/`) outside Sinota and edit that day. The moved file must change.
 - Test the cargo-deny install of `check-docker.sh`; agents have no access to Docker.
 - Decisions: see the first section of the backlog.
 

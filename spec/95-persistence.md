@@ -131,6 +131,18 @@ pub struct PersistenceConfig {
 - Example: `"%A, %Y-%m-%d"` -> `Sunday, 2025-12-28`
 - Display only: does not affect journal key, lookup, or filename
 
+**File location of a page:**
+- A page is saved, reloaded, renamed, deleted and moved in the file it was loaded or
+  imported from, also if configuration and file name rules would give another path.
+  Examples: `README.md` in the workspace root, a journal in the folder layout which is
+  not configured, `pages/100%.md`. Sinota does not move such files.
+- The configured directories and the rules in §7.1 and §7.2 give the path of a new page.
+- If the file is moved, or copied and then deleted, outside Sinota and the other file is
+  at a place that is scanned and has the same page key, the page continues with that
+  file. While the page's own file exists, the other one is a duplicate and is not
+  loaded.
+- Crash recovery keeps the location and, for a mounted page, the mount.
+
 **File discovery:**
 - All `.md` files in `journals/` directory are scanned recursively on startup
 - All `.md` files in `pages/` directory are scanned (non-recursive) on startup
@@ -775,7 +787,7 @@ Journal pages follow the same rules:
 - Page key: `YYYY_MM_DD`
 
 **Journal file path construction:**
-When creating or loading a journal page for a specific date:
+When creating a journal page for a specific date (a loaded one keeps its file, §2.1):
 1. Get `journal_directory`, `journal_year_subdir`, and `journal_title_template` from configuration
 2. Build filename: `YYYY_MM_DD.md`
 3. If `journal_year_subdir = true`: `<workspace>/{journal_directory}/YYYY/YYYY_MM_DD.md`
@@ -799,7 +811,7 @@ When loading the workspace:
 - The canonical target key (`PageKey::from_name(new_name)`) must not already exist.
 - Rename updates:
   - In-memory page key and display name.
-  - File path/name for the page.
+  - File name of the page. The file stays in its folder.
   - All page-link targets that resolve to the old page key across the entire document.
 - The renamed page counts as changed.
 - Rename keeps the agreed base of the page (`96-file-reload.md` §4.3). If the file

@@ -712,7 +712,14 @@ fn test_import_new_page_rejects_duplicate_alias_conflict() {
     fs::write(&file_path, "alias:: shared\n- body\n").unwrap();
 
     let imported_key = crate::core::document::PageKey::from_name("Imported");
-    let result = import_new_page(&mut doc, &imported_key, &file_path, &config, None);
+    let result = import_new_page(
+        &mut doc,
+        &imported_key,
+        &file_path,
+        temp_dir.path(),
+        &config,
+        None,
+    );
     assert!(matches!(result, Err(ReloadError::DuplicateConflict(_))));
     assert!(doc.get_page(&imported_key).is_none());
 }
@@ -732,6 +739,7 @@ fn test_import_new_page_mounted_date_like_keeps_normal_display_name() {
         &mut doc,
         &imported_key,
         &file_path,
+        temp_dir.path(),
         &config,
         Some(PageOrigin::Mounted {
             mount_alias: "kb".to_string(),

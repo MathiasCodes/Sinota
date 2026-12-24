@@ -5,6 +5,7 @@ pub(crate) mod event_loop;
 pub(crate) mod init;
 pub(crate) mod input_dispatch;
 pub(crate) mod key_debug_writer;
+pub(crate) mod page_relocation;
 pub(crate) mod persistence_tick;
 pub(crate) mod render_cycle;
 pub(crate) mod runner;

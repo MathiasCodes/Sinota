@@ -124,7 +124,8 @@ Resolution (conflict copy):
    `<display name> (conflict YYYY-MM-DD HHMM)`, using local time; if that name
    is taken, it appends ` 2`, ` 3`, … The copy is a normal page next to the
    original file (same pages directory or mount directory); a copy of a
-   journal page is created as a normal local page. The copy keeps page
+   journal page or of a page in the workspace root is created as a normal
+   local page in the pages directory. The copy keeps page
    properties and block content but writes no `id::` lines and no `alias::`
    page property; its blocks get temporary IDs, so no permanent ID or alias is
    duplicated.

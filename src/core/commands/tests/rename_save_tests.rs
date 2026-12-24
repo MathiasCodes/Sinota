@@ -168,31 +168,113 @@ fn save_after_rename_of_an_unchanged_file_has_no_conflict() {
     assert_eq!(fixture.file("pages/Bar.md"), "- renamed target\n");
 }
 
-/// Loaded from a file which is not the one a save writes, so that a save would
-/// take the page for deleted and replace it by a conflict copy.
+/// Files where a new page would not be put.
 #[test]
-fn rename_leaves_pages_alone_which_are_saved_to_another_path() {
+fn rename_saves_the_links_in_pages_outside_the_computed_path() {
     let elsewhere = ["README.md", "journals/2025/2025_12_20.md"];
     let mut fixture = Fixture::new(&[
         ("pages/Foo.md", "- target\n"),
         (elsewhere[0], "- see [[Foo]]\n"),
         (elsewhere[1], "- see [[Foo]]\n"),
     ]);
-    let pages = fixture.executor.document.pages().count();
-    assert_eq!(pages, 3);
 
     fixture.rename("Bar");
-    assert_eq!(fixture.changed_pages(), BTreeSet::from(["Bar".to_string()]));
     fixture.save();
 
     for path in elsewhere {
-        assert_eq!(fixture.file(path), "- see [[Foo]]\n");
+        assert_eq!(fixture.file(path), "- see [[Bar]]\n");
     }
-    let document = &fixture.executor.document;
-    let links = document
-        .blocks()
-        .filter(|block| block.text_content() == "see [[Bar]]");
-    assert_eq!(links.count(), 2);
+    assert!(!fixture.workspace.path().join("pages/README.md").exists());
+}
+
+#[test]
+fn rename_keeps_the_folder_of_a_page() {
+    let mut fixture = Fixture::new(&[("Foo.md", "- target\n")]);
+
+    fixture.rename("Bar");
+    fixture.save();
+
+    assert_eq!(fixture.file("Bar.md"), "- target\n");
+    assert!(!fixture.workspace.path().join("Foo.md").exists());
+    assert!(!fixture.workspace.path().join("pages/Bar.md").exists());
+}
+
+#[test]
+fn rename_does_not_overwrite_a_file_in_the_folder_of_the_page() {
+    let mut fixture = Fixture::new(&[("Foo.md", "- target\n")]);
+    std::fs::write(fixture.workspace.path().join("Bar.md"), "- other\n").unwrap();
+
+    let result = fixture.executor.execute(Command::ConfirmRenamePage {
+        new_name: "Bar".to_string(),
+    });
+
+    assert!(!result.success);
+    assert_eq!(fixture.file("Foo.md"), "- target\n");
+    assert_eq!(fixture.file("Bar.md"), "- other\n");
+}
+
+#[test]
+fn delete_removes_the_file_the_page_was_loaded_from() {
+    let mut fixture = Fixture::new(&[("Foo.md", "- target\n")]);
+    let mut persistence = AppConfig::default().persistence;
+    persistence.delete.strategy = crate::core::config::DeleteStrategy::HardDelete;
+    fixture
+        .executor
+        .set_persistence_context(fixture.workspace.path().to_path_buf(), persistence);
+
+    assert!(fixture.executor.execute(Command::ConfirmDeletePage).success);
+
+    assert!(!fixture.workspace.path().join("Foo.md").exists());
+}
+
+#[test]
+fn move_to_another_workspace_removes_the_source_file() {
+    for target_is_mount in [false, true] {
+        let target_dir = tempfile::tempdir().unwrap();
+        // Mount paths are compared as resolved.
+        let target = std::fs::canonicalize(target_dir.path()).unwrap();
+        let mut fixture = Fixture::new(&[("Foo.md", "- target\n")]);
+        if target_is_mount {
+            let path = crate::core::mounts::path_to_toml_string_for_tests(&target);
+            std::fs::create_dir_all(fixture.workspace.path().join(".sinota")).unwrap();
+            std::fs::write(
+                fixture.workspace.path().join(".sinota/mounts.toml"),
+                format!("[mounts.kb]\npath = {path}\n"),
+            )
+            .unwrap();
+        }
+
+        let result = fixture
+            .executor
+            .execute(Command::ConfirmMovePageToWorkspace {
+                target_workspace_path: target.clone(),
+                target_workspace_creation_confirmed: true,
+                keep_placeholder_page: false,
+                linked_page_keys: Vec::new(),
+                placeholder_text: None,
+            });
+
+        assert!(result.success);
+        assert!(!fixture.workspace.path().join("Foo.md").exists());
+        let moved = target.join("pages/Foo.md");
+        assert_eq!(std::fs::read_to_string(&moved).unwrap(), "- target\n");
+        // A move into a mount keeps the page, which is now saved there.
+        if target_is_mount {
+            let page = fixture
+                .executor
+                .document
+                .get_page(&PageKey::from_name("Foo"))
+                .unwrap();
+            let path = crate::core::persistence::page_file_path_for_page(
+                page,
+                fixture.workspace.path(),
+                &AppConfig::default().persistence,
+                false,
+            )
+            .unwrap();
+            assert_eq!(path, moved);
+        }
+    }
 }
 
 /// Saving would write the whole file in the form Sinota uses.

@@ -328,6 +328,7 @@ pub(crate) fn process_pending_workspace_switch(
     runtime_state.statusbar_time_refresh_deadline = None;
     runtime_state.pending_local_saves.clear();
     runtime_state.pending_delete_checks.clear();
+    runtime_state.duplicate_paths.clear();
     runtime_state.conflict_blocked_pages.clear();
     runtime_state.conflict_copy_records.clear();
     runtime_state.info_overlays = Default::default();

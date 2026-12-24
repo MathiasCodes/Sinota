@@ -133,6 +133,7 @@ pub fn reload_page(
         .get_page(page_key)
         .ok_or_else(|| ReloadError::PageNotFound(page_key.as_str().to_string()))?;
     let old_origin = old_page.origin.clone();
+    let old_local_path = old_page.local_path.clone();
 
     // Collect old block IDs before removing them
     let old_block_ids: Vec<BlockId> = document
@@ -153,6 +154,7 @@ pub fn reload_page(
     let (mut new_page, new_blocks, validation_report) = page_file.to_page_and_blocks();
     log_validation_report(page_key, &validation_report);
     new_page.origin = old_origin.clone();
+    new_page.local_path = old_local_path;
 
     if matches!(old_origin, PageOrigin::LocalJournal)
         && let Some(date) = crate::core::view_mode::parse_journal_date(page_key.as_str())
@@ -322,6 +324,7 @@ pub fn import_new_page(
     document: &mut Document,
     page_key: &PageKey,
     file_path: &Path,
+    workspace_dir: &Path,
     config: &crate::core::config::AppConfig,
     page_origin: Option<PageOrigin>,
 ) -> Result<ImportReport, ReloadError> {
@@ -337,6 +340,10 @@ pub fn import_new_page(
 
     if let Some(origin) = page_origin {
         page.origin = origin;
+    }
+    if !matches!(page.origin, PageOrigin::Mounted { .. }) {
+        let local_path = file_path.strip_prefix(workspace_dir).unwrap_or(file_path);
+        page.local_path = Some(local_path.to_path_buf());
     }
     // Journal pages need a formatted display name derived from the date.
     if matches!(page.origin, PageOrigin::LocalJournal)

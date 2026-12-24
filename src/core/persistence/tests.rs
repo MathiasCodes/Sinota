@@ -3398,7 +3398,8 @@ fn test_import_new_page_duplicate_becomes_temporary_and_logs() {
     )
     .unwrap();
     let key = PageKey::from_name("c");
-    crate::core::reload::import_new_page(&mut doc, &key, &new_path, &config, None).unwrap();
+    crate::core::reload::import_new_page(&mut doc, &key, &new_path, dir.path(), &config, None)
+        .unwrap();
 
     let keeper = BlockId::from_str(cross).unwrap();
     assert_eq!(doc.get_block(&keeper).unwrap().text_content(), "Keeper");
@@ -3446,6 +3447,7 @@ fn test_import_rejected_page_logs_nothing() {
         &mut doc,
         &PageKey::from_name("a"),
         &path,
+        dir.path(),
         &config,
         None,
     );

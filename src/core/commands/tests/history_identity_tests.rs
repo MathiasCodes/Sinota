@@ -159,6 +159,7 @@ fn import_other(fixture: &mut Fixture, content: &str) {
         &mut fixture.executor.document,
         &other_page(),
         &path,
+        fixture.workspace.path(),
         &AppConfig::default(),
         None,
     )
@@ -554,6 +555,7 @@ fn steps_which_depend_on_a_removed_one_through_another_page_are_dropped() {
             &mut fixture.executor.document,
             &third,
             &path,
+            fixture.workspace.path(),
             &AppConfig::default(),
             None,
         )

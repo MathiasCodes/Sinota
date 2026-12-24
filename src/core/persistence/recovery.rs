@@ -1,9 +1,10 @@
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::core::document::{BlockId, Document, FileSignature, PageKey};
+use crate::core::document::{BlockId, Document, FileSignature, PageKey, PageOrigin};
+use crate::core::mounts::load_workspace_mounts;
 
 use super::{PageFile, PersistenceError};
 
@@ -28,6 +29,16 @@ struct RecoveryPageSnapshot {
     /// in artifacts of older versions and for pages never saved.
     #[serde(default)]
     base: Option<RecoveryBase>,
+    /// Mount of a mounted page, needed if the page is not loaded at recovery:
+    /// it was never saved or its file is gone.
+    #[serde(default)]
+    mount: Option<RecoveryMount>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct RecoveryMount {
+    alias: String,
+    relative_path: PathBuf,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -60,6 +71,13 @@ fn recovery_artifact_path(workspace_dir: &Path) -> PathBuf {
         .join(".sinota")
         .join("recovery")
         .join(RECOVERY_ARTIFACT_FILE)
+}
+
+/// Whether a recorded path names a Markdown file below its mount.
+fn is_mount_file(path: &Path) -> bool {
+    path.components()
+        .all(|component| matches!(component, Component::Normal(_)))
+        && path.extension().is_some_and(|extension| extension == "md")
 }
 
 /// Persist a recovery artifact for all dirty pages.
@@ -117,6 +135,17 @@ fn write_recovery_artifact_impl(
             display_name: page.display_name.clone(),
             markdown,
             base: page.file_signature.map(RecoveryBase::from_signature),
+            mount: match &page.origin {
+                // A path which is not UTF-8 cannot be written to JSON.
+                PageOrigin::Mounted {
+                    mount_alias,
+                    relative_path,
+                } if relative_path.to_str().is_some() => Some(RecoveryMount {
+                    alias: mount_alias.clone(),
+                    relative_path: relative_path.clone(),
+                }),
+                _ => None,
+            },
         });
     }
 
@@ -196,6 +225,7 @@ pub fn recover_dirty_pages(
     }
 
     let mut recovered_keys = Vec::new();
+    let mounts = load_workspace_mounts(workspace_dir).unwrap_or_default();
 
     for snapshot in artifact.pages {
         let page_file =
@@ -209,8 +239,22 @@ pub fn recover_dirty_pages(
 
         let page_key = recovered_page.key.clone();
         let recorded_base = snapshot.base;
-        let preserved_signatures = document.get_page(&page_key).map(|page| {
+        // Without its mount configured, the page is recovered as a local one.
+        if let Some(mount) = snapshot
+            .mount
+            .filter(|mount| is_mount_file(&mount.relative_path))
+            .filter(|mount| mounts.iter().any(|found| found.alias == mount.alias))
+        {
+            recovered_page.origin = PageOrigin::Mounted {
+                mount_alias: mount.alias,
+                relative_path: mount.relative_path,
+            };
+        }
+        // The loaded page knows where the file is now.
+        let preserved = document.get_page(&page_key).map(|page| {
             (
+                page.origin.clone(),
+                page.local_path.clone(),
                 page.mtime,
                 page.file_signature,
                 page.last_local_save_signature,
@@ -227,9 +271,17 @@ pub fn recover_dirty_pages(
             document.remove_block(&block_id);
         }
 
-        if let Some((mtime, file_signature, last_local_save_signature, line_ending)) =
-            preserved_signatures
+        if let Some((
+            origin,
+            local_path,
+            mtime,
+            file_signature,
+            last_local_save_signature,
+            line_ending,
+        )) = preserved
         {
+            recovered_page.origin = origin;
+            recovered_page.local_path = local_path;
             recovered_page.mtime = mtime;
             recovered_page.line_ending = line_ending;
             recovered_page.file_signature = file_signature;

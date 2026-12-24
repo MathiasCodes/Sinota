@@ -276,6 +276,14 @@ pub fn page_file_path_for_page(
     pathing::page_file_path_for_page(page, workspace_dir, config, ensure_dirs)
 }
 
+pub(crate) fn is_local_page_path(
+    path: &std::path::Path,
+    workspace_dir: &std::path::Path,
+    config: &crate::core::config::PersistenceConfig,
+) -> bool {
+    pathing::is_local_page_path(path, workspace_dir, config)
+}
+
 pub fn content_root_dir_for_page(
     page: &crate::core::document::Page,
     workspace_dir: &std::path::Path,
@@ -410,6 +418,9 @@ pub(crate) use validation_log::log_validation_report;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod file_location_tests;
 
 #[cfg(test)]
 mod line_ending_tests;

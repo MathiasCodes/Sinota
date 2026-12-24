@@ -120,7 +120,7 @@ pub fn write_conflict_copy(
         mount_alias,
         relative_path: parent.unwrap_or_default().join(&filename),
     });
-    let imported = match import_new_page(document, &key, &path, config, origin) {
+    let imported = match import_new_page(document, &key, &path, workspace_dir, config, origin) {
         Ok(_) => true,
         Err(error) => {
             log_import_failure(&key, &error);

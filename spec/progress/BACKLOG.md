@@ -19,12 +19,11 @@ fixed, decided or moved to a task file; Git history is the archive.
 
 ## Can change content or structure
 
-- **Pages saved to another path than loaded** (reproduced at command level): files in
-  the workspace root (`README.md`) and journals in a layout other than
-  `journal_year_subdir` are loaded, but saved to the computed path
-  (`page_file_path`). After an edit the save reports the file as deleted, writes a
-  conflict copy and removes the page. A page rename therefore does not save the
-  rewritten links in such pages (`is_saved_to_its_own_file`).
+- **Pages with `/` in the name loaded twice** (reproduced at event level): the file
+  watcher does not decode file names (`path_to_page_key` in `file_watcher.rs`), the
+  loader does. An event for `Work%2FAlpha.md`, also after Sinota's own save, therefore
+  loads the file as a second page, and the open page `Work/Alpha` misses external
+  changes and deletions. Two pages then share one file.
 - **One unwritable page stops other saves**: a write error ends the whole autosave,
   shutdown save or workspace switch (`save_pipeline.rs`, `save_dirty_pages`), for
   example a linking page in a read-only mount after a rename.
@@ -78,6 +77,11 @@ fixed, decided or moved to a task file; Git history is the archive.
   navigation history keep the old page key.
 - **Leaving a block excerpt**: block selection can leave an excerpt with
   Shift+Up/Down; a reload can move the cursor to a matching block outside it.
+- **Workspace root is not watched**: pages in the workspace root are loaded, but the file
+  watcher reports only the pages, journals and mount directories. External changes there
+  are noticed only when the page is saved.
+- **Page moved into the assets folder of a mount**: it stays loaded and is saved there,
+  but is missing after a restart, because the loader skips that folder.
 - **Clicks on query blocks**: clicks on non-focused query blocks probably do
   nothing (freshness stamp missing in the click lookup).
 - **Numbering line between table rows**: with a hand-typed `list:: numbered`

@@ -280,6 +280,9 @@ pub(crate) struct AppRuntimeState {
     pub(crate) pending_autosave_git_sync: bool,
     pub(crate) pending_local_saves: HashMap<crate::core::document::PageKey, PendingLocalSave>,
     pub(crate) pending_delete_checks: HashMap<crate::core::document::PageKey, u8>,
+    /// Other file seen for a loaded page, rejected as a duplicate. It takes
+    /// over if the page's own file is deleted.
+    pub(crate) duplicate_paths: HashMap<crate::core::document::PageKey, std::path::PathBuf>,
     /// Pages with an unresolved save conflict (spec/96-file-reload.md section
     /// 4.3), mapped to the next time resolution is retried. Autosave skips them.
     pub(crate) conflict_copy_records:
@@ -432,6 +435,7 @@ impl AppRuntimeState {
             pending_autosave_git_sync: false,
             pending_local_saves: HashMap::new(),
             pending_delete_checks: HashMap::new(),
+            duplicate_paths: HashMap::new(),
             conflict_blocked_pages: HashMap::new(),
             conflict_copy_records: HashMap::new(),
             pending_file_events: VecDeque::new(),

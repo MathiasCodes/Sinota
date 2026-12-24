@@ -7,7 +7,7 @@
 
 use std::time::{Duration, SystemTime};
 
-use crate::core::document::{BlockId, Document, PageKey};
+use crate::core::document::{BlockId, Document, Page, PageKey};
 use crate::core::index::LinkIndex;
 
 /// Statistics for a single page, used by the status bar.
@@ -59,12 +59,7 @@ impl PageStats {
         let backlink_count = link_index.get_page_backlinks(page_key).len();
 
         // Compute last modified: read file mtime from filesystem
-        let last_modified = Self::read_file_mtime(
-            &page.key,
-            &page.display_name,
-            workspace_dir,
-            persistence_config,
-        );
+        let last_modified = Self::read_file_mtime(page, workspace_dir, persistence_config);
 
         Some(Self {
             char_count,
@@ -87,17 +82,15 @@ impl PageStats {
     ///
     /// Returns None if the file doesn't exist or mtime cannot be read.
     fn read_file_mtime(
-        page_key: &PageKey,
-        display_name: &str,
+        page: &Page,
         workspace_dir: &std::path::Path,
         persistence_config: &crate::core::config::PersistenceConfig,
     ) -> Option<SystemTime> {
-        use crate::core::persistence::page_file_path;
+        use crate::core::persistence::page_file_path_for_page;
 
         // ensure_dirs = false because this is a read operation (get file mtime)
-        let file_path = page_file_path(
-            page_key,
-            display_name,
+        let file_path = page_file_path_for_page(
+            page,
             workspace_dir,
             persistence_config,
             false, // ensure_dirs: don't create directories for read operations
@@ -446,6 +439,30 @@ mod tests {
                 .unwrap();
         assert_eq!(stats.char_count, 16); // 4 + 6 + 6
         assert_eq!(stats.backlink_count, 0);
+    }
+
+    #[test]
+    fn test_compute_reads_the_time_of_the_page_own_file() {
+        use crate::core::config::AppConfig;
+        use crate::core::persistence::load_document;
+
+        let workspace = tempfile::tempdir().unwrap();
+        let path = workspace.path().join("README.md");
+        std::fs::write(&path, "- text\n").unwrap();
+        let config = AppConfig::default();
+        let document = load_document(workspace.path(), &config).unwrap();
+
+        let stats = PageStats::compute(
+            &document,
+            &LinkIndex::new(),
+            &PageKey::from_name("README"),
+            workspace.path(),
+            &config.persistence,
+        )
+        .unwrap();
+
+        let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
+        assert_eq!(stats.last_modified, Some(modified));
     }
 
     #[test]
