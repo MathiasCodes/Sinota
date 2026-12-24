@@ -18,8 +18,10 @@ use crate::core::logging::LogLevel;
 #[cfg(not(test))]
 use crate::core::logging::switch_log_path;
 use crate::core::mounts::load_workspace_mounts;
-use crate::core::persistence::{clear_recovery_artifact, ensure_workspace_dir, save_dirty_pages};
-use crate::core::reload::RetryManager;
+use crate::core::persistence::{
+    SaveConflictKind, clear_recovery_artifact, ensure_workspace_dir, save_dirty_pages,
+};
+use crate::core::reload::{ResolvedConflict, RetryManager};
 use crate::core::syntax::SyntaxHighlighter;
 use crate::core::view_mode::ViewMode;
 use crate::core::workspace_state::{WorkspaceState, normalize_workspace_path, workspace_name};
@@ -32,6 +34,7 @@ use crate::ui::renderer::SyntaxHighlightCache;
 use crate::ui::stream_cache::StreamBlockCache;
 use crate::ui::workspace_switcher::WorkspaceSwitcherState;
 
+use super::conflict_resolution::{register_save_conflict, write_copy_or_block};
 use super::save_pipeline::{SavePipeline, flush_autosave_pipeline};
 use super::state::{AppRuntimeState, PaneRenderState};
 
@@ -90,28 +93,51 @@ pub(crate) fn process_pending_workspace_switch(
             Ok(report) => {
                 // Keep both versions of pages that changed on disk before the
                 // document is replaced (spec/96-file-reload.md section 4.3).
+                // Only the copies are written here, because the switch can
+                // still be aborted: the background tick then resolves the
+                // registered conflicts completely and reuses the copies.
                 for conflict in &report.conflicts {
-                    match crate::core::reload::resolve_conflict_noted(
-                        &mut executor.document,
-                        &conflict.page_key,
-                        conflict.kind,
-                        workspace_dir,
+                    register_save_conflict(runtime_state, &conflict.page_key);
+                }
+                if report
+                    .conflicts
+                    .iter()
+                    .any(|conflict| conflict.kind == SaveConflictKind::Unreadable)
+                {
+                    let message = "Workspace switch failed to save: page file state cannot be read"
+                        .to_string();
+                    runtime_state.flash_message = Some(message.clone());
+                    ui_state.workspace_switcher.set_error(message);
+                    return;
+                }
+                for conflict in &report.conflicts {
+                    let page_name = executor
+                        .document
+                        .get_page(&conflict.page_key)
+                        .map(|page| page.display_name.clone())
+                        .unwrap_or_else(|| conflict.page_key.as_str().to_string());
+                    let Some(copy) = write_copy_or_block(
                         config,
-                        chrono::Local::now().naive_local(),
-                    ) {
-                        Ok(mut outcome) => {
-                            // The old document is discarded; the copy holds
-                            // the local version.
-                            outcome.reload_pending = false;
-                            resolved_conflicts.push(outcome);
-                        }
-                        Err(e) => {
-                            let message = format!("Workspace switch failed to save: {}", e);
-                            runtime_state.flash_message = Some(message.clone());
+                        workspace_dir,
+                        executor,
+                        runtime_state,
+                        link_index,
+                        &conflict.page_key,
+                    ) else {
+                        // The flash message names the page and the cause.
+                        if let Some(message) = runtime_state.flash_message.clone() {
                             ui_state.workspace_switcher.set_error(message);
-                            return;
                         }
-                    }
+                        return;
+                    };
+                    resolved_conflicts.push(ResolvedConflict {
+                        page_key: conflict.page_key.clone(),
+                        page_name,
+                        kind: conflict.kind,
+                        copy,
+                        // The document is discarded by the switch.
+                        reload_pending: false,
+                    });
                 }
                 if !report.warnings.is_empty() {
                     executor.set_status_warning(

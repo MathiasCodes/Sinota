@@ -6,14 +6,15 @@ No work in progress.
 
 ## Next
 
-Reproduce three backlog entries that can change content, and fix those which are
-confirmed: "Merge undo after page rename", "Workspace switch with two conflicts"
-and "Undo steps of a deleted page" (`spec/progress/BACKLOG.md`).
+Fix two reproduced backlog entries that can change content: "Undo after page
+rename", then "Undo steps of a deleted page" (`spec/progress/BACKLOG.md`).
 
 ## Waiting for the user
 
-- Run the full `./check.sh` before the next push. The first CI run after it also
-  compiles the Windows branch of `link_open.rs`, which was changed but only read.
+- Run the full `./check.sh` before the next push.
+- Test by hand: edit a page, change its file outside Sinota at once, and switch to a
+  workspace with a broken `.sinota/mounts.toml`. The external version must be loaded,
+  a conflict copy announced, and Undo must not bring back the local text.
 - Test the cargo-deny install of `check-docker.sh`; agents have no access to Docker.
 - Decisions: see the first section of the backlog.
 

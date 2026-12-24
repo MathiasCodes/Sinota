@@ -268,6 +268,10 @@ Restore guarantee after switch:
 - If the selected path is empty, show an inline error and keep the dialog open.
 - If creating or opening the workspace directory fails, show an error and
   abort the switch (remain in current workspace).
+- If a page with a save conflict cannot be read or its conflict copy cannot be
+  written, show an error and abort the switch. After any aborted switch the
+  current workspace resolves open save conflicts as usual
+  (`96-file-reload.md` §4.3).
 - If the target workspace's format marker is refused (§2.6), show the
   refusal message inline and abort the switch before step 1 of §5.3; the
   current workspace stays active and `workspaces.toml` is unchanged. In

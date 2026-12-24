@@ -142,11 +142,14 @@ Resolution (conflict copy):
    Sinota retries only the reload; it writes another copy only when the disk
    content or the local page content has changed since the copy.
 7. Shutdown and workspace switch resolve conflicts the same way and show or
-   log the warning. The crash recovery artifact records each dirty page's
-   agreed base. A page whose local version is already in a conflict copy is
-   not recovered over the original. On recovery, a page whose file no longer
-   matches its recorded base is resolved as a conflict instead of overlaying
-   the disk version.
+   log the warning. A workspace switch writes the copies before it opens the
+   target. If it is aborted, the current workspace resolves these conflicts as
+   at any other time (steps 3 to 6), including the page-isolated history
+   clearing and the warning, and reuses the copies already written.
+   The crash recovery artifact records each dirty page's agreed base. A page
+   whose local version is already in a conflict copy is not recovered over the
+   original. On recovery, a page whose file no longer matches its recorded base
+   is resolved as a conflict instead of overlaying the disk version.
 
 **Known limit (Alpha):** a page created in Sinota has no recorded disk
 version until its first save. If a file of that name appears on disk before

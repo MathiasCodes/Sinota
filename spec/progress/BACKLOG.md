@@ -19,14 +19,16 @@ fixed, decided or moved to a task file; Git history is the archive.
 
 ## Can change content or structure
 
-- **Merge undo after page rename**: `UndoMerge` stores block texts, and a page
-  rename replaces only the page keys in the history. Undo or Redo of a merge
-  recorded before a linked page was renamed brings back the old link text.
-- **Workspace switch with two conflicts**: if resolving the second save conflict
-  fails, the workspace stays open after reloading the first page without
-  `clear_history_for_page` (`workspace_switch.rs`, loop over `report.conflicts`).
-- **Undo steps of a deleted page**: they stay in the history and apply to a later
-  page of the same name.
+- **Undo after page rename** (reproduced): a rename replaces only the page keys in
+  the history, not the block texts (`remap_single_page_target` in
+  `transaction.rs`). Undo or Redo of an earlier step on a block with a link to the
+  renamed page brings back the old link, also in the saved file. Seen with typing,
+  task status, Enter and merge (Undo and Redo) and deletion (Undo).
+- **Undo steps of a deleted page** (reproduced): they stay in the history. If a page
+  of that name is created with Quick Open or by renaming another page, Undo of a
+  deletion or merge inserts blocks of the deleted page into it; after a merge the
+  block refers to children which no longer exist. Following a link to the missing
+  page is not affected, because it clears the history.
 - **Cockpit undo restores old text**: Undo of a cockpit fold or `Ctrl+T` also
   restores block text changed meanwhile by non-undoable commands such as page
   rename.
