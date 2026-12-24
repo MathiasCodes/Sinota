@@ -1139,7 +1139,8 @@ History-pruning isolation rule:
   second case arises when a block was removed from page `A` in Sinota and an
   external change puts a block with the same ID on page `B`: Undo on `A` MUST NOT
   change the block on `B`.
-- Pruning also runs after the import of a page file that was created externally.
+- Pruning also runs after the import of a page file that was created externally, and
+  when a page is deleted or moved to another workspace in Sinota.
 - Deleted/orphaned block IDs from unrelated pages MUST NOT cause cross-page history pruning.
 
 ### 10.3 Repair Strategies

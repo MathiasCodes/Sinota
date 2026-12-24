@@ -1240,16 +1240,15 @@ impl CommandExecutor {
                 return true;
             }
 
-            let active_block_matches = get_active_block(&transaction.before_mode)
-                .map(block_in_page)
-                .unwrap_or(false);
-
+            // The recorded cursor decides only for a step which has neither
+            // content nor a page. A step created by Undo or Redo holds the
+            // cursor of that moment, which can be on any page.
             match &transaction.delta {
                 TransactionDelta::TextEdit { .. } | TransactionDelta::TaskStatusEdit { .. } => {
-                    active_block_matches
+                    false
                 }
                 TransactionDelta::BlockStructure { operation } => match operation {
-                    BlockStructureOp::UndoSplit { .. } => active_block_matches,
+                    BlockStructureOp::UndoSplit { .. } => false,
                     BlockStructureOp::UndoMerge {
                         page_key: tx_page, ..
                     } => tx_page == page_key,
@@ -1265,7 +1264,7 @@ impl CommandExecutor {
                 } => tx_page == page_key,
                 TransactionDelta::SplitBlockPropertyExit {
                     page_key: tx_page, ..
-                } => tx_page == page_key || active_block_matches,
+                } => tx_page == page_key,
                 TransactionDelta::DeleteBlocks { blocks: entries }
                 | TransactionDelta::ExcerptRootClear {
                     children: entries, ..
@@ -1273,13 +1272,13 @@ impl CommandExecutor {
                 | TransactionDelta::ListNumbering {
                     frontmatter: entries,
                     ..
-                } => {
-                    entries
-                        .iter()
-                        .any(|entry| entry.page_key.as_ref() == Some(page_key))
-                        || active_block_matches
+                } => entries
+                    .iter()
+                    .any(|entry| entry.page_key.as_ref() == Some(page_key)),
+                TransactionDelta::CursorOnly => {
+                    transaction.touched_pages.is_empty()
+                        && get_active_block(&transaction.before_mode).is_some_and(block_in_page)
                 }
-                TransactionDelta::CursorOnly => active_block_matches,
             }
         };
 

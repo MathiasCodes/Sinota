@@ -64,6 +64,8 @@ mod numbered_list_tests;
 #[cfg(test)]
 mod page_name_creation_tests;
 #[cfg(test)]
+mod page_removal_history_tests;
+#[cfg(test)]
 mod property_editing_tests;
 #[cfg(test)]
 mod property_merge_tests;

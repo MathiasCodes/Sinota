@@ -27,13 +27,6 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **One unwritable page stops other saves**: a write error ends the whole autosave,
   shutdown save or workspace switch (`save_pipeline.rs`, `save_dirty_pages`), for
   example a linking page in a read-only mount after a rename.
-- **Undo steps of a deleted page** (reproduced): they stay in the history. If a page
-  of that name is created with Quick Open or by renaming another page, Undo of a
-  deletion or merge inserts blocks of the deleted page into it; after a merge the
-  block refers to children which no longer exist. Following a link to the missing
-  page is not affected, because it clears the history. `execute_confirm_delete_page`
-  does not call `clear_history_for_page`; moving a page to another workspace
-  (`remove_page_from_document_and_state`) probably has the same defect.
 - **Autosave overwrites a restored older version**: the save worker remembers its last
   write per file for good (`written_signatures` in `save_pipeline.rs`). If another
   program restores exactly that content later, an autosave before the watcher event

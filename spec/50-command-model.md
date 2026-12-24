@@ -506,6 +506,12 @@ any neighbouring transaction, including after undo and redo.
 Non-undoable lifecycle and navigation exceptions:
 - `ConfirmRenamePage`, `ConfirmDeletePage`, and `ConfirmMovePageToWorkspace` do not create undo/redo transactions.
 - They are executed as one-shot persistence/lifecycle operations.
+- A successful `ConfirmDeletePage` or `ConfirmMovePageToWorkspace` removes the undo and
+  redo steps of every page whose blocks it removed, also if a placeholder page stays
+  (`95-persistence.md` §10.2, history-pruning rule). Undo and Redo MUST NOT bring blocks
+  of such a page into a later page of the same name. A page moved into a mounted
+  workspace stays in the document and keeps its history. If the command fails, both
+  stacks stay unchanged.
 - If rename fails at any step, the operation must abort without partial in-memory rewrite.
 - A successful `ConfirmRenamePage` keeps both history stacks. Undo and Redo of
   steps recorded before the rename MUST apply to the renamed page and MUST restore

@@ -361,6 +361,9 @@ impl CommandExecutor {
             return CommandResult::failure_with_cause(reason, error.cause.to_string());
         }
 
+        // Pruning finds steps through the blocks, so it runs before their removal.
+        self.clear_history_for_page(&current_page_key);
+
         let mut to_remove = Vec::new();
         for root_id in &page.root_blocks {
             self.collect_subtree(*root_id, &mut to_remove);
@@ -543,6 +546,10 @@ impl CommandExecutor {
 
             let previous_document = self.document.clone();
             let previous_editor_mode = self.editor_mode.clone();
+            let previous_undo_stack = self.undo_stack.clone();
+            let previous_redo_stack = self.redo_stack.clone();
+            // Pruning finds steps through the blocks, which the placeholder replaces.
+            self.clear_history_for_page(&current_page_key);
             if self
                 .replace_current_page_with_placeholder(
                     &current_page_key,
@@ -557,6 +564,8 @@ impl CommandExecutor {
                 let _ = restore_move_sources(&move_plan.linked_pages);
                 self.document = previous_document;
                 self.editor_mode = previous_editor_mode;
+                self.undo_stack = previous_undo_stack;
+                self.redo_stack = previous_redo_stack;
                 self.link_index
                     .borrow_mut()
                     .rebuild_from_document_with_schemes(&self.document, &self.link_schemes);
@@ -710,6 +719,8 @@ impl CommandExecutor {
         let Some(page) = self.document.get_page(current_page_key).cloned() else {
             return;
         };
+
+        self.clear_history_for_page(current_page_key);
 
         let mut to_remove = Vec::new();
         for root_id in &page.root_blocks {

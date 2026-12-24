@@ -2,11 +2,12 @@
 
 ## Current
 
-Fix the backlog entry "Undo steps of a deleted page" (`spec/progress/BACKLOG.md`).
+No work in progress.
 
 ## Next
 
-Fix the backlog entry "Pages with `/` in the name loaded twice".
+Fix the backlog entry "Pages with `/` in the name loaded twice"
+(`spec/progress/BACKLOG.md`).
 
 ## Waiting for the user
 
@@ -25,6 +26,8 @@ Fix the backlog entry "Pages with `/` in the name loaded twice".
 - Test by hand: edit and rename a page whose file is in the workspace root. The file must
   change there, and no conflict copy may appear. Then move a journal file to a year
   folder (`journals/2026/`) outside Sinota and edit that day. The moved file must change.
+- Test by hand: edit page A, then delete blocks on page B, delete B and create it again
+  with Quick Open. Undo must not change the new B and must still undo the edit on A.
 - Test the cargo-deny install of `check-docker.sh`; agents have no access to Docker.
 - Decisions: see the first section of the backlog.
 
