@@ -12,7 +12,9 @@ overwrites an external change", "Pages saved to another path than loaded", then
 
 ## Waiting for the user
 
-- Run the full `./check.sh` before the next push.
+- Set `jobs = 4` under `[build]` in `~/.cargo/config.toml`, so that builds cannot
+  exhaust the memory even if an agent forgets the limit in `AGENTS.md`.
+- Run the full check before the next push: `CARGO_BUILD_JOBS=4 ./check.sh`.
 - Test by hand: edit a page, change its file outside Sinota at once, and switch to a
   workspace with a broken `.sinota/mounts.toml`. The external version must be loaded,
   a conflict copy announced, and Undo must not bring back the local text.

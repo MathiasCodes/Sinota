@@ -90,7 +90,7 @@ Owner marks the risk in the task file; when in doubt, it is risky.
 - `./check.sh` takes several minutes. Run it as its own command, not chained
   to edits or builds, in the foreground with enough time (in Claude Code: a
   Bash `timeout` of 600000 ms, no `run_in_background`):
-  `./check.sh > "$TMPDIR/check.out" 2>&1; echo "exit $?"; tail -20 "$TMPDIR/check.out"`.
+  `CARGO_BUILD_JOBS=4 ./check.sh > "$TMPDIR/check.out" 2>&1; echo "exit $?"; tail -20 "$TMPDIR/check.out"`.
 - Never write wait or poll loops (`while`, `until`, `sleep`, `pgrep`, `tail -f`)
   for any command: they outlive the run and never end. If the harness moves a
   run to the background, wait for its completion notice; never start a second

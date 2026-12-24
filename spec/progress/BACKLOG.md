@@ -36,7 +36,13 @@ fixed, decided or moved to a task file; Git history is the archive.
   of that name is created with Quick Open or by renaming another page, Undo of a
   deletion or merge inserts blocks of the deleted page into it; after a merge the
   block refers to children which no longer exist. Following a link to the missing
-  page is not affected, because it clears the history.
+  page is not affected, because it clears the history. `execute_confirm_delete_page`
+  does not call `clear_history_for_page`; moving a page to another workspace
+  (`remove_page_from_document_and_state`) probably has the same defect.
+- **Blocks moved out of the frontmatter on save**: `repair_frontmatter_children`
+  (`save.rs`) makes them root blocks without entering them in
+  `root_block_page_index`, so `find_page_of_block` does not find their page. A
+  change in such a block is probably not marked for saving until the next load.
 - **Redo of an excerpt root deletion**: for a block excerpt root without children
   it probably restores the text (`ExcerptRootClear`).
 - **Undo above a new property line**: going to the page properties of a normal page
