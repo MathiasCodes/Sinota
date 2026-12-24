@@ -15,6 +15,10 @@ use std::rc::Rc;
 const BLOCK: &str = "see [[Foo]] and [Label]([[foo]]) end";
 const PAGE: &str = "- one\n- see [[Foo]] and [Label]([[foo]]) end\n    - child [[Foo]]\n- last\n";
 
+/// Only the case changes, so the page key stays the same. On Windows this rename
+/// fails, because the page's own file counts as an existing target.
+const OTHER_CASE: &str = if cfg!(windows) { "C" } else { "FOO" };
+
 /// Page "Links", which is edited, and page "Foo", which is renamed.
 struct Fixture {
     workspace: tempfile::TempDir,
@@ -211,8 +215,7 @@ fn assert_links_stay_rewritten_in(
         for renames in [
             vec![(at, "A longer n\u{e4}me")],
             vec![(at, "B")],
-            // Only the case changes, so the page key stays the same.
-            vec![(at, "FOO")],
+            vec![(at, OTHER_CASE)],
             vec![(at, "A longer n\u{e4}me"), (at, "B")],
             vec![(at, "B"), (at + 1, "A longer n\u{e4}me")],
         ] {

@@ -19,10 +19,19 @@ fixed, decided or moved to a task file; Git history is the archive.
 
 ## Can change content or structure
 
-- **Rename does not save other pages** (reproduced at command level): a rename
-  rewrites the links in all pages but marks only the renamed page as changed
-  (`execute_confirm_rename_page`). The files of the other pages keep the old link
-  until something else changes them, so after a restart it leads to a missing page.
+- **Rename overwrites an external change** (reproduced at command level): if the file
+  of a page was changed outside Sinota and not yet reloaded, renaming the page takes
+  the changed file as the agreed state (`execute_confirm_rename_page` reads the
+  signature after the file rename). The next save overwrites it without a conflict.
+- **Pages saved to another path than loaded** (reproduced at command level): files in
+  the workspace root (`README.md`) and journals in a layout other than
+  `journal_year_subdir` are loaded, but saved to the computed path
+  (`page_file_path`). After an edit the save reports the file as deleted, writes a
+  conflict copy and removes the page. A page rename therefore does not save the
+  rewritten links in such pages (`is_saved_to_its_own_file`).
+- **One unwritable page stops other saves**: a write error ends the whole autosave,
+  shutdown save or workspace switch (`save_pipeline.rs`, `save_dirty_pages`), for
+  example a linking page in a read-only mount after a rename.
 - **Undo steps of a deleted page** (reproduced): they stay in the history. If a page
   of that name is created with Quick Open or by renaming another page, Undo of a
   deletion or merge inserts blocks of the deleted page into it; after a merge the
@@ -56,6 +65,9 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Cleared excerpt root in the link index** (reproduced): clearing a block excerpt
   root leaves the links of its text and children in the link index until the next
   rebuild. `sync_link_index_after_mutation` has no case for `ExcerptRootClear`.
+- **Changing only the case of a page name on Windows**: the rename fails, because
+  the page's own file counts as an existing target (`new_path.exists()` in
+  `execute_confirm_rename_page`).
 - **Excerpt targets after page rename**: block excerpt targets in view state and
   navigation history keep the old page key.
 - **Leaving a block excerpt**: block selection can leave an excerpt with
@@ -81,5 +93,11 @@ fixed, decided or moved to a task file; Git history is the archive.
 
 ## Upkeep
 
+- **Test logs left in the temporary folder**: `init_test_logging` (`logging.rs`)
+  keeps its folder in a static, which is never dropped. Every test run leaves a
+  `test.log` of about 6 MB in `/tmp`, which many systems hold in memory.
+- **Memory use of test builds**: more than 20 integration test programs are linked
+  separately, with about 650 MB each. Fewer programs would need less memory, time
+  and disk space.
 - **Docker build volume**: the volume `sinota-target` of `check-docker.sh` gains a
   set of build files per version, which `cargo clean -p sinota` does not reach.

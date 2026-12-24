@@ -127,6 +127,11 @@ pub fn rewrite_page_link_targets(
     }
 
     let mut replacements = replacements?;
+    // After a rename that changes only the case, a link can already be right.
+    replacements.retain(|r| r.value != text[r.start..r.end]);
+    if replacements.is_empty() {
+        return None;
+    }
 
     replacements.sort_by_key(|r| r.start);
 
@@ -159,6 +164,15 @@ mod tests {
         let updated =
             rewrite_page_link_targets("A [[Old Name]] B", &old, "New Name").expect("rewritten");
         assert_eq!(updated.text, "A [[New Name]] B");
+    }
+
+    #[test]
+    fn leaves_links_with_the_new_name_alone() {
+        let old = PageKey::from_name("Foo");
+        assert!(rewrite_page_link_targets("[[FOO]] [x]([[FOO]])", &old, "FOO").is_none());
+        let updated = rewrite_page_link_targets("[[FOO]] [[foo]]", &old, "FOO").expect("rewritten");
+        assert_eq!(updated.text, "[[FOO]] [[FOO]]");
+        assert_eq!(updated.map_offset(3), 3);
     }
 
     #[test]

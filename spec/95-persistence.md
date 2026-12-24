@@ -811,6 +811,9 @@ When loading the workspace:
 - Rewrite includes links in:
   - Content blocks
   - Property blocks (frontmatter lines stored as property blocks)
+- Every page with a rewritten link counts as changed and MUST be saved like an
+  edited page, also if it was not open or edited before. Pages without such a link
+  MUST NOT be marked as changed.
 - Rewrite does not change labels (e.g. `[Label](...)` keeps `Label`).
 - Rewrite does not perform raw substring replacement.
 

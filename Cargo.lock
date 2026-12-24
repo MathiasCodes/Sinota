@@ -2475,7 +2475,7 @@ dependencies = [
 
 [[package]]
 name = "sinota"
-version = "0.194.14"
+version = "0.194.15"
 dependencies = [
  "arboard",
  "chrono",

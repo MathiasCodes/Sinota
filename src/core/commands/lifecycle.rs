@@ -6,8 +6,7 @@
 
 use crate::core::config::DeleteStrategy;
 use crate::core::cursor::Cursor;
-use crate::core::document::BlockId;
-use crate::core::document::PageOrigin;
+use crate::core::document::{BlockId, Page, PageOrigin};
 use crate::core::format::find_markdown_image_targets_in_block;
 use crate::core::index::BlockLinks;
 use crate::core::logging::LogLevel;
@@ -230,7 +229,7 @@ impl CommandExecutor {
                 index.set_block_links_with_membership(block_id, links, indexed);
             }
         }
-        self.view_mode = ViewMode::single_page(renamed_key);
+        self.view_mode = ViewMode::single_page(renamed_key.clone());
 
         if let Some(path) = renamed_source_path
             && let Some(signature) = file_signature_from_path(&path)
@@ -244,7 +243,28 @@ impl CommandExecutor {
         let mut invalidations = InvalidationSet::new();
         invalidations.add_viewport();
         invalidations.add_page(current_page_key.clone());
+        // Affected pages are marked as changed, so that their files are saved
+        // with the new links.
+        invalidations.add_page(renamed_key);
+        invalidations.extend_pages(rewritten_blocks.keys().filter_map(|block_id| {
+            let page = self.document.find_page_of_block(block_id)?;
+            self.is_saved_to_its_own_file(page)
+                .then(|| page.key.clone())
+        }));
         CommandResult::success(invalidations)
+    }
+
+    /// Whether a save writes the file `page` was loaded from, or creates its
+    /// first one. Files in the workspace root and journals in another folder
+    /// layout are loaded, but saved to a different path. There the file seems
+    /// to be deleted, and the save would replace the page by a conflict copy.
+    fn is_saved_to_its_own_file(&self, page: &Page) -> bool {
+        let Some(workspace_dir) = &self.workspace_dir else {
+            return true;
+        };
+        page.file_signature.is_none()
+            || page_file_path_for_page(page, workspace_dir, &self.persistence_config, false)
+                .is_ok_and(|path| path.exists())
     }
 
     pub(crate) fn deletable_current_page(&self) -> bool {
