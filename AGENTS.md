@@ -102,6 +102,15 @@ Owner marks the risk in the task file; when in doubt, it is risky.
   command keeps dependencies and `target/release/sinota`, which the user runs for
   manual tests. Run a plain `cargo clean`, which removes both, only in finished
   worktrees.
+- Limit Cargo to four jobs unless the machine has more than 16 GB of memory: pass
+  `-j 4` to `cargo build`, `test` and `clippy`, and run `./check.sh` with
+  `CARGO_BUILD_JOBS=4`. The two large test programs need about 2 GB each to compile
+  and every integration test about 650 MB to link; twelve jobs at once exhausted
+  16 GB several times. Never run two builds at the same time, also not in
+  different checkouts.
+- Never put a Cargo target directory or a built copy of the repository in `$TMPDIR`
+  or `/tmp`, which can be held in memory. Reproduce defects with a temporary test in
+  the checkout.
 - Report failures with the relevant output only, not complete logs.
 - Linux is the primary platform; scripts must also work in Git Bash on Windows.
 
