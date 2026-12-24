@@ -88,9 +88,12 @@ Decisions, tests and upkeep:
   regression test for the table editor and dialogs.
 - Check the 30-minute CI timeout; test the `check-docker.sh` cargo-deny install;
   neutralise "Logseq" in `src/core` comments.
-- Build folders grow to 20-90 GB per checkout and filled the disk once. Run
-  `cargo clean` in finished worktrees; in the main checkout it also removes
-  `target/release/sinota`, which the user runs for manual tests.
+- Build folders grew to 20-90 GB per checkout and filled the disk once, because
+  every version bump added about 10 GB. With line tables as the only debug info
+  in the dev profile it is about 5 GB, and `AGENTS.md` (Validation) now requires
+  `cargo clean -p sinota` after a bump. Run a plain `cargo clean` only in finished
+  worktrees; in the main checkout it also removes `target/release/sinota`, which
+  the user runs for manual tests.
 
 No push, tag or release without an explicit request.
 

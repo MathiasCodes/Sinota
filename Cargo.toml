@@ -139,6 +139,9 @@ tui-runtime-tests = []
 [profile.dev]
 # Fast compilation for development
 opt-level = 0
+# Keep file and line in backtraces, but no variable data for debuggers: full
+# debug info makes up most of the size of every test program
+debug = "line-tables-only"
 
 [profile.release]
 # Optimize for performance

@@ -90,6 +90,11 @@ Owner marks the risk in the task file; when in doubt, it is risky.
   run to the background, wait for its completion notice; never start a second
   run or a watcher alongside it. Before reporting, stop every background task
   you started.
+- After changing the version in `Cargo.toml`, run `cargo clean -p sinota` in that
+  checkout before the next build. Cargo keeps a separate set of build files of
+  about 5 GB for every package version and never deletes the old ones. The
+  command keeps dependencies and `target/release/sinota`, which a plain
+  `cargo clean` would remove.
 - Report failures with the relevant output only, not complete logs.
 - Linux is the primary platform; scripts must also work in Git Bash on Windows.
 
