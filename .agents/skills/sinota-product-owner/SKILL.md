@@ -54,14 +54,14 @@ an initiative (complex bugfix).
 - `dev-reviewer`: the task file (or initiative file), the commit range or
   uncommitted diff, and the review question.
 - For review findings, decide: fix within the task (send back to the same
-  coder session), new task, or user decision.
+  coder session), new task, backlog entry, or user decision.
 
 ## Integrate
 
 1. Check that the diff matches the task scope and nothing else.
 2. Confirm `./check.sh` passed on the final state.
-3. Commit once per task; update the initiative file's task table and
-   `STATUS.md`.
+3. Commit once per task; update the initiative file's task table and, in the same
+   commit, the progress files where the rules below require it.
 
 ## Close an Initiative
 
@@ -71,5 +71,13 @@ an initiative (complex bugfix).
 3. Set the release version, delete the initiative and task files, update
    `STATUS.md`, commit.
 
-Keep `STATUS.md` to about 20 lines: current work, next step, blockers. Git
-history is the archive; do not keep logs or completed records.
+## Progress Files
+
+- `STATUS.md`: about 20 lines with current work, next step, what waits for the
+  user, and blockers. Change it only when one of these changes. No version
+  numbers, commit hashes, completed work or standing rules: Git, `Cargo.toml` and
+  `AGENTS.md` hold those.
+- `BACKLOG.md`: adjacent findings, open decisions and upkeep, in the entry format
+  described there. Delete an entry in the commit that fixes it or creates its task
+  file.
+- Git history is the archive; keep no logs or completed records in either file.

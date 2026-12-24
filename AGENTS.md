@@ -16,7 +16,10 @@ do not change these rules.
   needs.
 - `spec/*.md`: canonical product behaviour. Code and task files do not override
   specs.
-- `spec/progress/STATUS.md`: what is happening now.
+- `spec/progress/STATUS.md`: what is happening now, what is next, what waits for
+  the user.
+- `spec/progress/BACKLOG.md`: known defects, open decisions and upkeep that nobody
+  is working on.
 - `spec/tasks/`: open initiatives and tasks only.
 - `.agents/docs/architecture-rules.md`: standing architecture decisions.
 
@@ -58,7 +61,7 @@ then-current `main`. The same task reviews, checks, and final review apply.
    and any required review has passed.
 6. **Close**: final review for initiatives, manual test by the user when the
    change is user-visible, version update, delete the task and initiative
-   files, update `STATUS.md`.
+   files, update `STATUS.md` and `BACKLOG.md`.
 
 ## Risk and Review
 
@@ -81,6 +84,9 @@ Owner marks the risk in the task file; when in doubt, it is risky.
   Rust or generated-file impact.
 - Without a local Rust toolchain, run `./check-docker.sh` instead; it runs
   `./check.sh` in a Rust container and accepts the same options.
+- In the agent sandbox `./check.sh` stops at cargo-deny (read-only lock of the
+  advisory database). Run clippy and the tests separately, as listed at the end of
+  `check.sh`; the user runs the full script before a push.
 - `./check.sh` takes several minutes. Run it as its own command, not chained
   to edits or builds, in the foreground with enough time (in Claude Code: a
   Bash `timeout` of 600000 ms, no `run_in_background`):
@@ -93,16 +99,20 @@ Owner marks the risk in the task file; when in doubt, it is risky.
 - After changing the version in `Cargo.toml`, run `cargo clean -p sinota` in that
   checkout before the next build. Cargo keeps a separate set of build files of
   about 5 GB for every package version and never deletes the old ones. The
-  command keeps dependencies and `target/release/sinota`, which a plain
-  `cargo clean` would remove.
+  command keeps dependencies and `target/release/sinota`, which the user runs for
+  manual tests. Run a plain `cargo clean`, which removes both, only in finished
+  worktrees.
 - Report failures with the relevant output only, not complete logs.
 - Linux is the primary platform; scripts must also work in Git Bash on Windows.
 
 ## Rules
 
 - Only the Product Owner stages, commits, and pushes. Workers never do.
-- Do not expand scope. Adjacent findings become a new task or a note in
-  `STATUS.md`.
+- No push, tag or release without an explicit request from the user.
+- Development runs in the public `Sinota` repository; `Sinota-Dev` is a frozen
+  private archive.
+- Do not expand scope. Adjacent findings become a new task or an entry in
+  `BACKLOG.md`, never a note in `STATUS.md`.
 - Never use `println!()` or `eprintln!()` during TUI raw mode; use
   `log_event!()`.
 - Persisted mutations go through Command -> Transaction.

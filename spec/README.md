@@ -59,5 +59,6 @@ initiative that introduced it), and `testing` (test infrastructure).
 - `tasks/`: open initiatives and tasks only; completed ones are deleted (Git
   history is the archive). `tasks/fixtures/` holds test fixtures used by the
   test suite.
-- `progress/`: `STATUS.md`, the short project dashboard.
+- `progress/`: `STATUS.md`, the short project dashboard, and `BACKLOG.md`, known
+  defects, open decisions and upkeep that nobody is working on.
 - `concepts/`: product discussion drafts that are not yet specified.
