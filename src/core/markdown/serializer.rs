@@ -96,9 +96,9 @@ fn traverse_blocks_recursive(
 /// This function converts a SerializedBlock into Markdown format with normalization:
 /// - Property blocks: written as `key:: value` (no bullet point)
 /// - Content blocks: always use `-` bullet with single space
-/// - Always uses 4 spaces per indentation level for blocks (Logseq-compatible)
+/// - Always uses 4 spaces per indentation level for blocks
 /// - Properties written immediately after first line with block indentation + 2 spaces
-/// - Continuation lines indented with block indentation + 2 spaces (Logseq-compatible)
+/// - Continuation lines indented with block indentation + 2 spaces
 /// - Empty lines within block text written as blank lines with block indentation + 2 spaces
 /// - An open fenced snippet is closed after the last text line
 /// - Line endings normalized to `\n` (LF)
@@ -114,7 +114,7 @@ pub fn format_block(block: &SerializedBlock) -> Vec<String> {
     // Generate indentation for the block (4 spaces per level)
     let block_indent = "    ".repeat(block.indent_level);
 
-    // Continuation line indentation: block indentation + 2 spaces (Logseq-compatible)
+    // Continuation line indentation: block indentation + 2 spaces
     let continuation_indent = format!("{}  ", block_indent);
 
     // First line: property blocks have no bullet, content blocks have bullet
@@ -127,7 +127,7 @@ pub fn format_block(block: &SerializedBlock) -> Vec<String> {
     };
     lines.push(first_line);
 
-    // Continuation lines: block indentation + 2 spaces (Logseq-compatible)
+    // Continuation lines: block indentation + 2 spaces
     for continuation in &block.continuation_lines {
         if continuation.is_empty() {
             // Empty line: block indentation + 2 spaces
@@ -383,7 +383,7 @@ mod tests {
 
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[0], "    - Parent block"); // Level 1: 4 spaces
-        assert_eq!(lines[1], "      Continuation"); // Level 1: 4 spaces + 2 spaces (Logseq-compatible)
+        assert_eq!(lines[1], "      Continuation"); // Level 1: 4 spaces + 2 spaces
     }
 
     #[test]
@@ -474,7 +474,7 @@ mod tests {
 
     #[test]
     fn test_continuation_line_indentation_logseq_compatible() {
-        // CB-0: Test Logseq-compatible continuation line indentation
+        // CB-0: Test continuation line indentation
         // Continuation lines should be indented with block indentation + 2 spaces
 
         // Root level (indent_level = 0)

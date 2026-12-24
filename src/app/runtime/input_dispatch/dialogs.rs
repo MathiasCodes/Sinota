@@ -1267,6 +1267,77 @@ mod tests {
         assert!(context.rename_page_dialog.can_confirm);
     }
 
+    /// Acceptance criterion TQ8 (`spec/190-typographic-quotes.md` §6).
+    #[test]
+    fn tq8_dialog_inputs_type_straight_quotes_with_smart_quotes_enabled() {
+        use crate::core::config::SmartQuotes;
+
+        let (mut executor, mut runtime_state) = test_runtime_state_and_executor();
+        executor.set_smart_quotes(SmartQuotes::De);
+        let mut config = AppConfig::default();
+        config.editor.smart_quotes = SmartQuotes::De;
+        let mut workspace_state = WorkspaceState::default();
+        let mut rename_page_dialog = RenamePageDialogState::new();
+        let mut delete_page_dialog = DeletePageDialogState::new();
+        let mut move_page_dialog = MovePageToWorkspaceDialogState::new();
+        let mut quick_open = QuickOpenState::new(20);
+        let mut workspace_switcher = WorkspaceSwitcherState::new();
+        let mut pending_workspace_switch = None;
+        let mut should_quit = false;
+        let temp_dir = tempfile::tempdir().unwrap();
+        let workspace_state_path = temp_dir.path().join("workspaces.toml");
+        let page = executor
+            .document
+            .get_or_create_page("Alpha".to_string())
+            .key
+            .clone();
+
+        rename_page_dialog.open(page, "Alpha".to_string(), &executor.document);
+
+        let mut context = DialogDispatchContext {
+            executor: &mut executor,
+            config: &config,
+            runtime_state: &mut runtime_state,
+            workspace_state: &mut workspace_state,
+            quick_open: &mut quick_open,
+            workspace_dir: temp_dir.path(),
+            workspace_state_path: &workspace_state_path,
+            rename_page_dialog: &mut rename_page_dialog,
+            delete_page_dialog: &mut delete_page_dialog,
+            move_page_dialog: &mut move_page_dialog,
+            workspace_switcher: &mut workspace_switcher,
+            pending_workspace_switch: &mut pending_workspace_switch,
+            should_quit: &mut should_quit,
+        };
+        // Quotes at an opening position and after a letter.
+        let type_quotes = |context: &mut DialogDispatchContext<'_>| {
+            for ch in ['"', '\'', 'a', '"', '\''] {
+                assert!(dispatch_dialog_key_event(
+                    &NormalizedKey::bare(NormalizedKeyCode::Char(ch)),
+                    context,
+                ));
+            }
+        };
+
+        type_quotes(&mut context);
+        assert_eq!(context.rename_page_dialog.input(), "Alpha\"'a\"'");
+        context.rename_page_dialog.close();
+
+        context.move_page_dialog.open(
+            "Alpha".to_string(),
+            temp_dir.path().to_path_buf(),
+            "pages",
+            &[],
+        );
+        type_quotes(&mut context);
+        assert_eq!(context.move_page_dialog.input(), "\"'a\"'");
+        context.move_page_dialog.close();
+
+        context.workspace_switcher.open(Vec::new());
+        type_quotes(&mut context);
+        assert_eq!(context.workspace_switcher.input(), "\"'a\"'");
+    }
+
     #[test]
     fn test_dispatch_delete_dialog_escape_closes_without_mutation() {
         let (mut executor, mut runtime_state) = test_runtime_state_and_executor();

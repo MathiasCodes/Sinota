@@ -1313,7 +1313,7 @@ fn test_markdown_persistence_page_name_roundtrip() {
 
 #[test]
 fn test_markdown_persistence_hierarchical_page_name() {
-    // Acceptance test MP10b: Hierarchical page naming (Logseq-compatible)
+    // Acceptance test MP10b: Hierarchical page naming
     use std::fs;
 
     let _tmp_guard = tempfile::TempDir::new().unwrap();

@@ -63,7 +63,7 @@ pub struct VisualConfig {
     pub links: LinkStylesConfig,
     /// In-document tag rendering configuration.
     pub tags: TagStyleConfig,
-    /// Symbol shown before Logseq-style `{{video ...}}` macros in display mode.
+    /// Symbol shown before `{{video ...}}` macros in display mode.
     pub video_embed_symbol: String,
     /// Effective link scheme table derived from `AppConfig::links` at startup.
     ///

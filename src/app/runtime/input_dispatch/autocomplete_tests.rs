@@ -155,6 +155,27 @@ fn stale_scroll_quick_open_setup() -> (
     (executor, runtime, index, workspace, picker)
 }
 
+/// Acceptance criterion TQ8 (`spec/190-typographic-quotes.md` §6).
+#[test]
+fn tq8_quick_open_types_straight_quotes_with_smart_quotes_enabled() {
+    let (mut executor, mut runtime, index, workspace, mut picker) = stale_scroll_quick_open_setup();
+    executor.set_smart_quotes(crate::core::config::SmartQuotes::De);
+
+    // Quotes at an opening position and after a letter.
+    for ch in ['"', '\'', 'a', '"', '\''] {
+        assert!(dispatch_quick_open_key_event(
+            &NormalizedKey::bare(NormalizedKeyCode::Char(ch)),
+            &mut executor,
+            &mut runtime,
+            &index,
+            &mut picker,
+            workspace.path()
+        ));
+    }
+
+    assert_eq!(picker.input(), "\"'a\"'");
+}
+
 #[test]
 fn quick_open_page_back_uses_last_visible_scroll_not_stored_scroll() {
     let (mut executor, mut runtime, index, workspace, mut picker) = stale_scroll_quick_open_setup();

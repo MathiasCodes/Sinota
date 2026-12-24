@@ -41,6 +41,15 @@ impl UrlSchemeKind {
             Self::Other => None,
         }
     }
+
+    /// How long to wait for the launcher's exit status. `None` is the
+    /// immediate, non-blocking check of web URIs.
+    pub(crate) fn launch_wait(self) -> Option<Duration> {
+        match self {
+            Self::Web => None,
+            Self::Other => Some(OTHER_SCHEME_LAUNCH_WAIT),
+        }
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -102,15 +111,13 @@ impl CommandExecutor {
         self.execute_actionable_target_in_reference_pane()
     }
 
-    /// Starts one launcher and checks its success according to `kind`:
-    /// web URIs use an immediate, non-blocking check; other schemes wait up
-    /// to [`OTHER_SCHEME_LAUNCH_WAIT`] for the exit status. A launcher still
-    /// running afterwards counts as successful and is reaped in the
-    /// background.
+    /// Starts one launcher and waits up to `wait` for its exit status
+    /// ([`UrlSchemeKind::launch_wait`]). A launcher still running afterwards
+    /// counts as successful and is reaped in the background.
     pub(super) fn spawn_launch(
         program: &str,
         args: &[String],
-        kind: UrlSchemeKind,
+        wait: Option<Duration>,
     ) -> Result<(), io::Error> {
         let mut child = Command::new(program)
             .args(args)
@@ -119,10 +126,7 @@ impl CommandExecutor {
             .stderr(Stdio::null())
             .spawn()?;
 
-        let deadline = match kind {
-            UrlSchemeKind::Web => None,
-            UrlSchemeKind::Other => Some(Instant::now() + OTHER_SCHEME_LAUNCH_WAIT),
-        };
+        let deadline = wait.map(|wait| Instant::now() + wait);
 
         loop {
             match child.try_wait() {
@@ -225,31 +229,32 @@ impl CommandExecutor {
         }
 
         let kind = UrlSchemeKind::of(url);
+        let wait = kind.launch_wait();
         let browser = std::env::var_os("BROWSER").map(|value| value.to_string_lossy().into_owned());
 
         #[cfg(target_os = "linux")]
         {
             let attempts =
                 Self::collect_linux_launch_attempts(url, browser, Self::is_wsl_environment());
-            Self::run_url_launch_attempts(&attempts, kind)
+            Self::run_url_launch_attempts(&attempts, wait)
         }
 
         #[cfg(target_os = "macos")]
         {
             if let Some(browser_cmd) = kind.browser_launcher(browser)
-                && Self::spawn_launch(&browser_cmd, &[url.to_string()], kind).is_ok()
+                && Self::spawn_launch(&browser_cmd, &[url.to_string()], wait).is_ok()
             {
                 return Ok(());
             }
 
-            Self::spawn_launch("open", &[url.to_string()], kind)
+            Self::spawn_launch("open", &[url.to_string()], wait)
         }
 
         #[cfg(target_os = "windows")]
         {
             // Other schemes go straight to ShellExecuteW; its result decides.
             if let Some(browser_cmd) = kind.browser_launcher(browser)
-                && Self::spawn_launch(&browser_cmd, &[url.to_string()], kind).is_ok()
+                && Self::spawn_launch(&browser_cmd, &[url.to_string()], wait).is_ok()
             {
                 return Ok(());
             }
@@ -384,12 +389,12 @@ impl CommandExecutor {
     #[cfg(target_os = "linux")]
     pub(super) fn run_url_launch_attempts(
         attempts: &[UrlLaunchAttempt],
-        kind: UrlSchemeKind,
+        wait: Option<Duration>,
     ) -> Result<(), io::Error> {
         let mut last_err: Option<io::Error> = None;
 
         for attempt in attempts {
-            match Self::spawn_launch(&attempt.program, &attempt.args, kind) {
+            match Self::spawn_launch(&attempt.program, &attempt.args, wait) {
                 Ok(()) => return Ok(()),
                 Err(err) => {
                     last_err = Some(err);

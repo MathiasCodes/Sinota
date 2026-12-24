@@ -3,7 +3,7 @@
 
 // Markdown parser - Block detection and hierarchy construction
 //
-// Implements tolerant parsing of Markdown files with Logseq-style block properties.
+// Implements tolerant parsing of Markdown files with `key:: value` block properties.
 //
 // Key rules:
 // - Lines starting with `-` + space are blocks (takes precedence)

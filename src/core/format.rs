@@ -36,7 +36,7 @@ pub enum LinkTarget {
     /// mailto:max@example.com (also for a bare max@example.com) or the
     /// target of [text](external URI)
     HttpLink(String),
-    /// Logseq video embed: {{video https://example.com/video}}
+    /// Video embed: {{video https://example.com/video}}
     Video(String),
 }
 
@@ -64,7 +64,7 @@ pub enum SpanStyle {
     /// External link (§4.4.2): https://example.com, mailto:a@example.com,
     /// a@example.com or [text](external URI)
     ExternalLink,
-    /// Logseq-style video macro: {{video https://example.com}}
+    /// Video macro: {{video https://example.com}}
     VideoEmbed,
     /// Markdown image: ![alt](path)
     Image,
@@ -642,7 +642,7 @@ pub fn build_display_mapping(
 ///
 /// Same as `build_display_mapping`, but takes the scheme symbols from
 /// `link_schemes` and allows configuring the symbol shown for video links and
-/// Logseq-style `{{video ...}}` macros in non-focused mode.
+/// `{{video ...}}` macros in non-focused mode.
 pub fn build_display_mapping_with_symbols(
     raw_text: &str,
     parsed: &ParsedBlock,
@@ -683,7 +683,7 @@ pub fn build_display_mapping_with_options(
 /// Build DisplayMapping from raw text and parsed block (markers hidden)
 ///
 /// Same as `build_display_mapping`, but allows configuring the symbol shown for
-/// video links and Logseq-style `{{video ...}}` macros in non-focused mode.
+/// video links and `{{video ...}}` macros in non-focused mode.
 pub fn build_display_mapping_with_video_symbol(
     raw_text: &str,
     parsed: &ParsedBlock,

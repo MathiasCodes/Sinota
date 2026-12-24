@@ -1,7 +1,7 @@
 // Markdown module - Markdown parsing and serialization
 //
 // This module handles conversion between Markdown files and the internal
-// document model, supporting Logseq-compatible syntax.
+// document model.
 //
 // Primary spec: spec/95-persistence.md
 

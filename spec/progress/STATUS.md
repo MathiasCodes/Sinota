@@ -12,11 +12,16 @@ it. All of it passed the user's manual test and was released as `v0.194.12` on
 2026-12-23. Development runs in the public `Sinota` repository; `Sinota-Dev` remains a
 frozen private archive.
 
+Upkeep since the release, without a version change: smaller build folders, stable
+timing tests and TQ8 coverage. Before the push the user runs the full
+`./check.sh`; the first CI run after it also compiles the Windows branch of
+`link_open.rs`, which was changed but only read.
+
 ## Next
 
-1. Proposed, not decided: reproduce the Undo and Redo findings below that can
-   change content (merge and page rename, deleted page, workspace switch) and fix
-   those which are confirmed.
+1. Reproduce the first, second and fourth Undo and Redo findings below (merge and
+   page rename, workspace switch, deleted page), because they can change content.
+   Fix those which are confirmed; none has been reproduced yet.
 
 In the agent sandbox `./check.sh` stops at cargo-deny (read-only lock of the
 advisory database); agents run clippy and the tests separately, as listed at the
@@ -29,9 +34,9 @@ Undo and Redo, found by reading:
 - `UndoMerge` stores block texts, and a page rename replaces only the page keys in
   the history. Undo or Redo of a merge recorded before a linked page was renamed
   brings back the old link text.
-- A workspace switch that stops at a second save conflict keeps the workspace open
-  after reloading the first page without `clear_history_for_page`
-  (`workspace_switch.rs`).
+- A workspace switch with two save conflicts, where resolving the second one fails,
+  keeps the workspace open after reloading the first page without
+  `clear_history_for_page` (`workspace_switch.rs`, loop over `report.conflicts`).
 - Redo of deleting a block excerpt root without children probably restores its
   text (`ExcerptRootClear`).
 - Undo steps of a deleted page stay in the history and apply to a later page of
@@ -83,11 +88,9 @@ Decisions, tests and upkeep:
   autocomplete and the property browser; line breaks in table-cell links
   (`spec/70` §3.1); whether Enter at the end of a task's title should keep its
   `due::`, `priority::` and `time::` lines (they move into the new block).
-- Timing-dependent tests failed once and passed on later runs: the URL-launcher
-  tests in `open_first_link_tests.rs` and `tests/startup_progress_pty.rs`. No TQ8
-  regression test for the table editor and dialogs.
-- Check the 30-minute CI timeout; test the `check-docker.sh` cargo-deny install;
-  neutralise "Logseq" in `src/core` comments.
+- Test the `check-docker.sh` cargo-deny install; agents have no access to Docker,
+  so the user has to run it. Its build volume `sinota-target` also gains a set of
+  build files per version, which `cargo clean -p sinota` does not reach.
 - Build folders grew to 20-90 GB per checkout and filled the disk once, because
   every version bump added about 10 GB. With line tables as the only debug info
   in the dev profile it is about 5 GB, and `AGENTS.md` (Validation) now requires

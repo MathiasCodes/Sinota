@@ -104,7 +104,7 @@ pub enum BlockIdType {
 /// - Are skipped in rendering for journal pages
 ///
 /// **REFACTOR2-01:** Changed from `Property { key }` to `Property` to enable free editing
-/// of both property keys and values (Logseq-compatible).
+/// of both property keys and values.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum BlockType {
     /// Normal content block

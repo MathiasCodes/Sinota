@@ -748,48 +748,73 @@ fn test_shell_execute_params_for_url_keeps_ampersand_and_nul_terminates() {
 
 #[cfg(target_os = "linux")]
 #[test]
-fn test_run_url_launch_attempts_uses_exit_status_not_spawn_success() {
-    let attempts = vec![
-        crate::core::commands::UrlLaunchAttempt {
-            program: "false".to_string(),
-            args: vec![],
-        },
-        crate::core::commands::UrlLaunchAttempt {
-            program: "true".to_string(),
-            args: vec![],
-        },
-    ];
+fn test_run_url_launch_attempts_web_tries_next_launcher_after_failed_start() {
+    // The immediate check of web URIs sees an exit status only by chance, so
+    // the failing launcher is one that cannot be started at all.
+    let missing = || crate::core::commands::UrlLaunchAttempt {
+        program: "/nonexistent/sinota-test-launcher".to_string(),
+        args: vec![],
+    };
+    let wait = crate::core::commands::UrlSchemeKind::Web.launch_wait();
+
+    let result = CommandExecutor::run_url_launch_attempts(&[missing(), missing()], wait);
+    assert!(result.is_err());
 
     let result = CommandExecutor::run_url_launch_attempts(
-        &attempts,
-        crate::core::commands::UrlSchemeKind::Web,
+        &[
+            missing(),
+            crate::core::commands::UrlLaunchAttempt {
+                program: "true".to_string(),
+                args: vec![],
+            },
+        ],
+        wait,
     );
     assert!(result.is_ok());
+}
+
+#[test]
+fn test_url_scheme_kind_waits_one_second_for_other_schemes_only() {
+    use crate::core::commands::UrlSchemeKind;
+
+    assert_eq!(UrlSchemeKind::Web.launch_wait(), None);
+    assert_eq!(
+        UrlSchemeKind::Other.launch_wait(),
+        Some(std::time::Duration::from_secs(1))
+    );
+}
+
+/// Launch wait that a launcher ending on its own never reaches, not even on
+/// an overloaded machine.
+#[cfg(target_os = "linux")]
+const AMPLE_LAUNCH_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Launches a program that runs for 30 s and returns the time until the launch
+/// reported success. `wait` must be far below the 20 s bound, which only
+/// detects waiting for the program to exit and leaves room for machine load.
+#[cfg(target_os = "linux")]
+fn launch_long_running(wait: Option<std::time::Duration>) -> std::time::Duration {
+    let attempts = [crate::core::commands::UrlLaunchAttempt {
+        program: "sleep".to_string(),
+        args: vec!["30".to_string()],
+    }];
+
+    let start = std::time::Instant::now();
+    let result = CommandExecutor::run_url_launch_attempts(&attempts, wait);
+    let elapsed = start.elapsed();
+
+    assert!(result.is_ok());
+    assert!(
+        elapsed < std::time::Duration::from_secs(20),
+        "launch unexpectedly blocked for {elapsed:?}"
+    );
+    elapsed
 }
 
 #[cfg(target_os = "linux")]
 #[test]
 fn test_run_url_launch_attempts_nonblocking_for_running_launcher() {
-    use std::time::{Duration, Instant};
-
-    let attempts = vec![crate::core::commands::UrlLaunchAttempt {
-        program: "sleep".to_string(),
-        args: vec!["1".to_string()],
-    }];
-
-    let start = Instant::now();
-    let result = CommandExecutor::run_url_launch_attempts(
-        &attempts,
-        crate::core::commands::UrlSchemeKind::Web,
-    );
-    let elapsed = start.elapsed();
-
-    assert!(result.is_ok());
-    assert!(
-        elapsed < Duration::from_millis(300),
-        "launch unexpectedly blocked for {:?}",
-        elapsed
-    );
+    launch_long_running(None);
 }
 
 #[test]
@@ -910,10 +935,7 @@ fn test_run_url_launch_attempts_other_scheme_succeeds_on_exit_zero() {
         args: vec![],
     }];
 
-    let result = CommandExecutor::run_url_launch_attempts(
-        &attempts,
-        crate::core::commands::UrlSchemeKind::Other,
-    );
+    let result = CommandExecutor::run_url_launch_attempts(&attempts, Some(AMPLE_LAUNCH_WAIT));
     assert!(result.is_ok());
 }
 
@@ -925,10 +947,8 @@ fn test_run_url_launch_attempts_other_scheme_treats_nonzero_exit_as_failure() {
         args: vec!["-c".to_string(), "sleep 0.1; exit 3".to_string()],
     };
 
-    let result = CommandExecutor::run_url_launch_attempts(
-        &[failing(), failing()],
-        crate::core::commands::UrlSchemeKind::Other,
-    );
+    let result =
+        CommandExecutor::run_url_launch_attempts(&[failing(), failing()], Some(AMPLE_LAUNCH_WAIT));
     assert!(result.is_err());
 
     let result = CommandExecutor::run_url_launch_attempts(
@@ -939,7 +959,7 @@ fn test_run_url_launch_attempts_other_scheme_treats_nonzero_exit_as_failure() {
                 args: vec![],
             },
         ],
-        crate::core::commands::UrlSchemeKind::Other,
+        Some(AMPLE_LAUNCH_WAIT),
     );
     assert!(result.is_ok());
 }
@@ -947,26 +967,10 @@ fn test_run_url_launch_attempts_other_scheme_treats_nonzero_exit_as_failure() {
 #[cfg(target_os = "linux")]
 #[test]
 fn test_run_url_launch_attempts_other_scheme_succeeds_after_wait_for_running_launcher() {
-    use std::time::{Duration, Instant};
+    let wait = std::time::Duration::from_millis(200);
+    let elapsed = launch_long_running(Some(wait));
 
-    let attempts = vec![crate::core::commands::UrlLaunchAttempt {
-        program: "sleep".to_string(),
-        args: vec!["2".to_string()],
-    }];
-
-    let start = Instant::now();
-    let result = CommandExecutor::run_url_launch_attempts(
-        &attempts,
-        crate::core::commands::UrlSchemeKind::Other,
-    );
-    let elapsed = start.elapsed();
-
-    assert!(result.is_ok());
-    assert!(
-        elapsed >= Duration::from_millis(900) && elapsed < Duration::from_millis(1800),
-        "launch waited for {:?}",
-        elapsed
-    );
+    assert!(elapsed >= wait, "launch waited only {elapsed:?}");
 }
 
 #[test]

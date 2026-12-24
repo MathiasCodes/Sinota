@@ -8,7 +8,9 @@ use std::time::{Duration, Instant};
 use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 use tempfile::TempDir;
 
-const DEADLINE: Duration = Duration::from_secs(8);
+/// Only reached when the awaited event never happens; generous, so that machine
+/// load cannot reach it.
+const DEADLINE: Duration = Duration::from_secs(30);
 const ALT_SCREEN: &[u8] = b"\x1b[?1049h";
 
 #[derive(serde::Serialize)]
@@ -345,10 +347,6 @@ fn real_binary_resolved_german_workspace_shows_git_and_document_before_tui() {
         .position(|part| part == ALT_SCREEN)
         .unwrap();
     let key_debug_path = run.temp.path().join("key-events.log");
-    assert!(
-        key_debug_path.exists(),
-        "runtime did not initialize the isolated key-debug writer"
-    );
     let post_takeover = String::from_utf8_lossy(&after_frame[boundary..]);
     for line in [
         "Arbeitsbereich wird vorbereitet...",
@@ -399,12 +397,10 @@ fn real_binary_resolved_german_workspace_shows_git_and_document_before_tui() {
         key_events.contains("ctrl: true"),
         "Ctrl+K was not normalized: {key_events}"
     );
-    let after_switch = run.observe_frame(after_frame);
-    let switched_screen = String::from_utf8_lossy(&after_switch[boundary..]);
-    assert!(
-        switched_screen.contains("switch-target"),
-        "workspace switcher did not render target; screen: {switched_screen}"
-    );
+    // Keys are logged before they are handled. The new title is set after the
+    // switch has been persisted, so it marks the end of the switch.
+    let switched = run.until(b"switch-target - Sinota");
+    let after_switch = run.observe_frame(switched);
     let state: toml::Value = toml::from_str(
         &std::fs::read_to_string(run.temp.path().join("config/sinota/workspaces.toml")).unwrap(),
     )

@@ -479,6 +479,81 @@ fn table_editor_edit_mode_keys_are_consumed_without_mutating_until_confirm() {
     );
 }
 
+/// Acceptance criterion TQ8 (`spec/190-typographic-quotes.md` §6): the cell and
+/// the saved block keep the straight quotes.
+#[test]
+fn tq8_table_editor_types_straight_quotes_with_smart_quotes_enabled() {
+    use crate::core::config::SmartQuotes;
+
+    let (mut executor, mut runtime_state, mut config, block_id) = test_runtime_state_and_executor();
+    executor.set_smart_quotes(SmartQuotes::De);
+    config.editor.smart_quotes = SmartQuotes::De;
+    let mut keymap = Keymap::arrow_first();
+    let (
+        mut quick_open,
+        mut command_list,
+        mut workspace_switcher,
+        mut rename_page_dialog,
+        mut delete_page_dialog,
+        mut move_page_dialog,
+    ) = test_overlay_states();
+    let mut should_render = false;
+
+    open_table_editor(
+        &mut keymap,
+        &mut executor,
+        &mut runtime_state,
+        &mut quick_open,
+        &mut command_list,
+        &mut workspace_switcher,
+        &mut rename_page_dialog,
+        &mut delete_page_dialog,
+        &mut move_page_dialog,
+        &config,
+        &mut should_render,
+    );
+
+    // Edit the header cell, type quotes after a letter and at an opening
+    // position, confirm the cell and close the editor.
+    for code in [
+        NormalizedKeyCode::Enter,
+        NormalizedKeyCode::Char('"'),
+        NormalizedKeyCode::Char('\''),
+        NormalizedKeyCode::Char(' '),
+        NormalizedKeyCode::Char('"'),
+        NormalizedKeyCode::Char('\''),
+        NormalizedKeyCode::Enter,
+        NormalizedKeyCode::Escape,
+    ] {
+        assert!(dispatch_table_editor_key_event(
+            &NormalizedKey::bare(code),
+            &mut keymap,
+            &mut executor,
+            &mut runtime_state,
+            &mut quick_open,
+            &mut command_list,
+            &mut workspace_switcher,
+            &mut rename_page_dialog,
+            &mut delete_page_dialog,
+            &mut move_page_dialog,
+            &[],
+            Path::new("/tmp"),
+            &config,
+            None,
+            40,
+            &mut should_render,
+        ));
+    }
+
+    assert!(runtime_state.table_editor.is_none());
+    let saved_text = executor
+        .document
+        .get_block(&block_id)
+        .expect("block exists")
+        .text_content();
+    assert!(saved_text.contains("| Name\"' \"' |"), "{saved_text}");
+}
+
 #[test]
 fn table_editor_edit_mode_home_and_end_use_shared_input_cursor_semantics() {
     let (mut executor, mut runtime_state, config, _) = test_runtime_state_and_executor();
