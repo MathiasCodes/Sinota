@@ -21,6 +21,7 @@ use std::path::PathBuf;
 
 use super::autocomplete::save_quick_open_ui_state;
 use crate::app::runtime::command_execution as boundary;
+use crate::app::runtime::save_pipeline::flush_autosave_pipeline;
 
 pub(crate) struct DialogDispatchContext<'a> {
     pub(crate) executor: &'a mut CommandExecutor,
@@ -274,6 +275,14 @@ pub(crate) fn dispatch_dialog_key_event_with_keymap(
             }
             (NormalizedKeyCode::Enter, m) if !m.shift && !m.ctrl && !m.alt => {
                 if let Some(new_name) = context.rename_page_dialog.confirm_name() {
+                    // A running autosave carries the old page key and path, so
+                    // it has to be finished before the file is renamed.
+                    flush_autosave_pipeline(
+                        context.config,
+                        context.executor,
+                        context.runtime_state,
+                        None,
+                    );
                     let command = Command::ConfirmRenamePage { new_name };
                     let execution = boundary::execute_command(
                         &command,
@@ -2912,3 +2921,7 @@ mod tests {
         assert!(rendered.contains("other marker"), "{rendered}");
     }
 }
+
+#[cfg(test)]
+#[path = "tests/rename_dialog_tests.rs"]
+mod rename_dialog_tests;

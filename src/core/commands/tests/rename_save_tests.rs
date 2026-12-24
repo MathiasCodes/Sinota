@@ -6,7 +6,7 @@ use crate::core::config::AppConfig;
 use crate::core::cursor::Cursor;
 use crate::core::document::PageKey;
 use crate::core::index::LinkIndex;
-use crate::core::persistence::{load_document, save_dirty_pages};
+use crate::core::persistence::{SaveConflictKind, load_document, save_dirty_pages};
 use crate::core::view_mode::ViewMode;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -105,6 +105,67 @@ fn rename_saves_the_links_of_every_page() {
     assert_eq!(fixture.file("journals/2026_03_04.md"), "- met [[Bar]]\n");
     assert_eq!(fixture.file("pages/Other.md"), "- Foo and [[Food]]\n");
     assert!(!fixture.workspace.path().join("pages/Foo.md").exists());
+}
+
+/// The external version must not become the agreed base of the renamed page
+/// (`spec/96-file-reload.md` §4.3).
+#[test]
+fn save_after_rename_reports_a_change_made_outside_as_conflict() {
+    for local_edits in [false, true] {
+        let mut fixture = Fixture::new(&[("pages/Foo.md", "- target\n")]);
+        let external = "- changed outside Sinota\n";
+        std::fs::write(fixture.workspace.path().join("pages/Foo.md"), external).unwrap();
+        if local_edits {
+            let block = fixture.executor.cursor_block_id();
+            let document = &mut fixture.executor.document;
+            document
+                .get_block_mut(&block)
+                .unwrap()
+                .insert_text(0, "local ");
+            document.mark_page_dirty(&PageKey::from_name("Foo"));
+        }
+
+        fixture.rename("Bar");
+        let report = save_dirty_pages(
+            &mut fixture.executor.document,
+            fixture.workspace.path(),
+            &AppConfig::default(),
+        )
+        .unwrap();
+
+        let conflicts: Vec<_> = report
+            .conflicts
+            .iter()
+            .map(|conflict| (conflict.page_key.clone(), conflict.kind))
+            .collect();
+        assert_eq!(
+            conflicts,
+            [(PageKey::from_name("Bar"), SaveConflictKind::Modified)],
+            "local edits: {local_edits}"
+        );
+        assert_eq!(fixture.file("pages/Bar.md"), external);
+        assert!(!fixture.workspace.path().join("pages/Foo.md").exists());
+    }
+}
+
+#[test]
+fn save_after_rename_of_an_unchanged_file_has_no_conflict() {
+    let mut fixture = Fixture::new(&[("pages/Foo.md", "- target\n")]);
+
+    fixture.rename("Bar");
+    fixture.save();
+
+    assert_eq!(fixture.file("pages/Bar.md"), "- target\n");
+    assert!(!fixture.workspace.path().join("pages/Foo.md").exists());
+    let block = fixture.executor.cursor_block_id();
+    let document = &mut fixture.executor.document;
+    document
+        .get_block_mut(&block)
+        .unwrap()
+        .insert_text(0, "renamed ");
+    document.mark_page_dirty(&PageKey::from_name("Bar"));
+    fixture.save();
+    assert_eq!(fixture.file("pages/Bar.md"), "- renamed target\n");
 }
 
 /// Loaded from a file which is not the one a save writes, so that a save would

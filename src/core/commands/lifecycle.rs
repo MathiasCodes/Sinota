@@ -100,7 +100,6 @@ impl CommandExecutor {
         };
 
         let workspace_dir = self.workspace_dir.clone();
-        let mut renamed_source_path = None;
         if let Some(workspace_dir) = &workspace_dir {
             let old_path = match page_file_path_for_page(
                 &current_page,
@@ -142,10 +141,12 @@ impl CommandExecutor {
                 if new_path.exists() {
                     return CommandResult::failure();
                 }
+                // The file keeps its content and modification time, so the
+                // agreed base stays valid for the new path. Reading it again
+                // would adopt a change made outside which is not loaded yet.
                 if std::fs::rename(&old_path, &new_path).is_err() {
                     return CommandResult::failure();
                 }
-                renamed_source_path = Some(new_path);
             }
         }
 
@@ -230,15 +231,6 @@ impl CommandExecutor {
             }
         }
         self.view_mode = ViewMode::single_page(renamed_key.clone());
-
-        if let Some(path) = renamed_source_path
-            && let Some(signature) = file_signature_from_path(&path)
-            && let Some(page_mut) = self.document.get_page_mut(&validation.canonical_key)
-        {
-            page_mut.mtime = Some(signature.modified);
-            page_mut.file_signature = Some(signature);
-            page_mut.last_local_save_signature = Some(signature);
-        }
 
         let mut invalidations = InvalidationSet::new();
         invalidations.add_viewport();

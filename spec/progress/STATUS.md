@@ -2,13 +2,12 @@
 
 ## Current
 
-No work in progress.
+Fix the backlog entries "Pages saved to another path than loaded", then "Undo steps of
+a deleted page" (`spec/progress/BACKLOG.md`).
 
 ## Next
 
-Fix three reproduced backlog entries that can lose or change content: "Rename
-overwrites an external change", "Pages saved to another path than loaded", then
-"Undo steps of a deleted page" (`spec/progress/BACKLOG.md`).
+Choose the next entry of the backlog.
 
 ## Waiting for the user
 
@@ -21,6 +20,9 @@ overwrites an external change", "Pages saved to another path than loaded", then
 - Test by hand: edit a block with a link to another page, rename that page, go back
   and use Undo and Redo. The link must keep the new name. After a restart, links in
   pages which were not opened must have the new name too.
+- Test by hand: open the rename dialog of a page, change its file outside Sinota, then
+  confirm the new name. If the change was not loaded before, the page must show the
+  external version under the new name, and a conflict copy must hold the old one.
 - Test the cargo-deny install of `check-docker.sh`; agents have no access to Docker.
 - Decisions: see the first section of the backlog.
 

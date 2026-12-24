@@ -19,10 +19,6 @@ fixed, decided or moved to a task file; Git history is the archive.
 
 ## Can change content or structure
 
-- **Rename overwrites an external change** (reproduced at command level): if the file
-  of a page was changed outside Sinota and not yet reloaded, renaming the page takes
-  the changed file as the agreed state (`execute_confirm_rename_page` reads the
-  signature after the file rename). The next save overwrites it without a conflict.
 - **Pages saved to another path than loaded** (reproduced at command level): files in
   the workspace root (`README.md`) and journals in a layout other than
   `journal_year_subdir` are loaded, but saved to the computed path
@@ -39,6 +35,10 @@ fixed, decided or moved to a task file; Git history is the archive.
   page is not affected, because it clears the history. `execute_confirm_delete_page`
   does not call `clear_history_for_page`; moving a page to another workspace
   (`remove_page_from_document_and_state`) probably has the same defect.
+- **Autosave overwrites a restored older version**: the save worker remembers its last
+  write per file for good (`written_signatures` in `save_pipeline.rs`). If another
+  program restores exactly that content later, an autosave before the watcher event
+  takes it for Sinota's own write and overwrites it.
 - **Blocks moved out of the frontmatter on save**: `repair_frontmatter_children`
   (`save.rs`) makes them root blocks without entering them in
   `root_block_page_index`, so `find_page_of_block` does not find their page. A
@@ -95,6 +95,9 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Line-number width**: several snippets in one block share the line-number width
   of the first.
 - **Cockpit page jump**: it moves by task count, not screen height.
+- **Second conflict copy after a rename**: `conflict_copy_records` keeps the old page
+  key. If a copy was written but the external version could not be loaded, renaming the
+  page writes another copy, against `spec/96` §4.3 step 6.
 - **Quick Open word boundaries**: for block words, only ASCII punctuation counts.
 
 ## Upkeep

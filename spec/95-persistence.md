@@ -801,6 +801,13 @@ When loading the workspace:
   - In-memory page key and display name.
   - File path/name for the page.
   - All page-link targets that resolve to the old page key across the entire document.
+- The renamed page counts as changed.
+- Rename keeps the agreed base of the page (`96-file-reload.md` §4.3). If the file
+  was changed outside Sinota and that version is not loaded yet, the file gets the
+  new name and the change is a conflict: Sinota keeps both versions via a conflict
+  copy.
+- A running autosave MUST be finished before the file is renamed, so that Sinota's
+  own write neither recreates the old file nor counts as an external change.
 
 #### Link rewrite scope for rename
 - Rewrite applies to recognized page-link targets only:

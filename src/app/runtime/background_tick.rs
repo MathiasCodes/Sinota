@@ -1100,6 +1100,10 @@ fn matches_pending_local_save(
 mod regression_tests;
 
 #[cfg(test)]
+#[path = "tests/rename_conflict_tests.rs"]
+mod rename_conflict_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::core::commands::CommandExecutor;
