@@ -53,6 +53,10 @@ Check for external modifications:
 ## 3. Reload Behavior
 
 ### 3.1 Reload Process
+The page of a changed, new, renamed or deleted file is derived from its
+filename exactly as on loading, including the decoding of `%2F` and `%25`
+(`95-persistence.md` §7.1).
+
 When external modification is detected for a page:
 
 1. **Load new content** — Parse the modified file using `PageFile::load_from_file()`

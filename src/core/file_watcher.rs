@@ -9,8 +9,9 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::thread::{self, JoinHandle};
 
+use crate::core::document::PageKey;
 use crate::core::mounts::WorkspaceMount;
-use crate::core::persistence::WorkspaceGitignore;
+use crate::core::persistence::{WorkspaceGitignore, display_name_from_filename};
 use std::time::{Duration, Instant};
 
 /// File system event for a page
@@ -541,14 +542,37 @@ fn path_to_page_key(watch_roots: &WatchRoots, path: &Path) -> Option<String> {
         return None;
     }
 
-    // Get the filename (without extension)
-    let file_stem = path.file_stem()?.to_str()?;
-
-    // Convert to page key (lowercase, collapse whitespace)
-    use crate::core::document::PageKey;
-    let page_key = PageKey::from_name(file_stem);
+    // Derive the key as loading does: decoded name, then canonical form
+    let display_name = display_name_from_filename(path.file_name()?.to_str()?);
+    let page_key = PageKey::from_name(&display_name);
 
     Some(page_key.as_str().to_string())
+}
+
+/// The page events the watcher reports for `event`, so that tests of their
+/// handling use its conversion from paths to page keys.
+#[cfg(test)]
+pub(crate) fn events_for_tests(
+    workspace_dir: &Path,
+    mounts: &[WorkspaceMount],
+    event: Event,
+) -> Vec<FileEvent> {
+    let watch_roots = WatchRoots {
+        workspace_dir: workspace_dir.to_path_buf(),
+        pages_dir: workspace_dir.join("pages"),
+        journals_dir: workspace_dir.join("journals"),
+        workspace_gitignore: WorkspaceGitignore::load(workspace_dir, false),
+        mounts: mounts
+            .iter()
+            .map(|mount| MountWatchRoot {
+                path: mount.path.clone(),
+                gitignore: WorkspaceGitignore::load(&mount.path, false),
+            })
+            .collect(),
+    };
+    let (sender, receiver) = channel();
+    handle_event(&watch_roots, None, event, &sender);
+    receiver.try_iter().collect()
 }
 
 #[cfg(test)]
@@ -967,6 +991,92 @@ mod tests {
         let path = mount_path.join("nested/Mounted Note.md");
         let result = path_to_page_key(&watch_roots, &path);
         assert_eq!(result, Some("mounted note".to_string()));
+    }
+
+    fn roots_with_mount() -> WatchRoots {
+        let workspace = PathBuf::from("/home/user/sinota/data");
+        let mount_path = PathBuf::from("/home/user/knowledge");
+        WatchRoots {
+            workspace_dir: workspace.clone(),
+            pages_dir: workspace.join("pages"),
+            journals_dir: workspace.join("journals"),
+            workspace_gitignore: WorkspaceGitignore::load(&workspace, false),
+            mounts: vec![MountWatchRoot {
+                path: mount_path.clone(),
+                gitignore: WorkspaceGitignore::load(&mount_path, false),
+            }],
+        }
+    }
+
+    #[test]
+    fn test_path_to_page_key_decodes_the_file_name_like_loading() {
+        let roots = roots_with_mount();
+        for (path, key) in [
+            (roots.pages_dir.join("Work%2FAlpha.md"), "work/alpha"),
+            (roots.pages_dir.join("Work%2fAlpha.md"), "work/alpha"),
+            (roots.pages_dir.join("100%25 Done.md"), "100% done"),
+            (roots.pages_dir.join("Work%252FAlpha.md"), "work%2falpha"),
+            (roots.pages_dir.join("Notes.md.md"), "notes.md"),
+            (roots.journals_dir.join("2026_01_26.md"), "2026_01_26"),
+            (
+                roots.mounts[0].path.join("sub/Work%2FAlpha.md"),
+                "work/alpha",
+            ),
+        ] {
+            assert_eq!(
+                path_to_page_key(&roots, &path).as_deref(),
+                Some(key),
+                "{}",
+                path.display()
+            );
+        }
+    }
+
+    #[test]
+    fn test_handle_event_reports_decoded_keys_for_every_event_kind() {
+        use notify::event::{CreateKind, ModifyKind, RemoveKind, RenameMode};
+
+        let roots = roots_with_mount();
+        let alpha = roots.pages_dir.join("Work%2FAlpha.md");
+        let beta = roots.mounts[0].path.join("Work%2FBeta.md");
+        let modified_alpha = FileEvent::Modified("work/alpha".to_string(), alpha.clone());
+        let modified_beta = FileEvent::Modified("work/beta".to_string(), beta.clone());
+        for (kind, paths, expected) in [
+            (
+                EventKind::Create(CreateKind::File),
+                vec![alpha.clone()],
+                vec![modified_alpha.clone()],
+            ),
+            (
+                EventKind::Modify(ModifyKind::Any),
+                vec![alpha.clone()],
+                vec![modified_alpha.clone()],
+            ),
+            (
+                EventKind::Modify(ModifyKind::Name(RenameMode::Both)),
+                vec![alpha.clone(), beta.clone()],
+                vec![modified_alpha, modified_beta],
+            ),
+            (
+                EventKind::Remove(RemoveKind::File),
+                vec![alpha.clone()],
+                vec![FileEvent::Deleted("work/alpha".to_string())],
+            ),
+        ] {
+            let (sender, receiver) = channel();
+            let event = Event {
+                kind,
+                paths,
+                attrs: Default::default(),
+            };
+            handle_event(&roots, None, event, &sender);
+
+            assert_eq!(
+                receiver.try_iter().collect::<Vec<_>>(),
+                expected,
+                "{kind:?}"
+            );
+        }
     }
 
     #[test]

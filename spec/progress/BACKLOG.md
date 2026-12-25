@@ -19,11 +19,12 @@ fixed, decided or moved to a task file; Git history is the archive.
 
 ## Can change content or structure
 
-- **Pages with `/` in the name loaded twice** (reproduced at event level): the file
-  watcher does not decode file names (`path_to_page_key` in `file_watcher.rs`), the
-  loader does. An event for `Work%2FAlpha.md`, also after Sinota's own save, therefore
-  loads the file as a second page, and the open page `Work/Alpha` misses external
-  changes and deletions. Two pages then share one file.
+- **Old page stays after an external rename** (reproduced): after `Foo.md` is renamed to
+  `Bar.md` outside Sinota, `bar` is loaded, but an unchanged `foo` stays without a file,
+  because `is_externally_modified` (`save.rs`) returns `false` for a missing file. An
+  edit in `foo` ends in a conflict copy. From the code: `bar` probably loses the
+  `id::` lines still owned by `foo` on its next save, an alias in the file blocks its
+  import, and a file moved out of the workspace also leaves its page behind.
 - **One unwritable page stops other saves**: a write error ends the whole autosave,
   shutdown save or workspace switch (`save_pipeline.rs`, `save_dirty_pages`), for
   example a linking page in a read-only mount after a rename.
@@ -31,6 +32,10 @@ fixed, decided or moved to a task file; Git history is the archive.
   write per file for good (`written_signatures` in `save_pipeline.rs`). If another
   program restores exactly that content later, an autosave before the watcher event
   takes it for Sinota's own write and overwrites it.
+- **Late deletion event for a recreated page**: `handle_deleted_page_event`
+  (`background_tick.rs`) writes a conflict copy only for a page with a known file. If a
+  deleted page is created again and edited before the event arrives and before its
+  first save, it is removed with its text.
 - **Blocks moved out of the frontmatter on save**: `repair_frontmatter_children`
   (`save.rs`) makes them root blocks without entering them in
   `root_block_page_index`, so `find_page_of_block` does not find their page. A
@@ -73,6 +78,9 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Workspace root is not watched**: pages in the workspace root are loaded, but the file
   watcher reports only the pages, journals and mount directories. External changes there
   are noticed only when the page is saved.
+- **Files outside the scanned places are imported**: a new file in a subfolder of the
+  pages directory, or one without a date name in the journals, is loaded when the
+  watcher reports it, but is missing after a restart, because the loader skips it.
 - **Page moved into the assets folder of a mount**: it stays loaded and is saved there,
   but is missing after a restart, because the loader skips that folder.
 - **Clicks on query blocks**: clicks on non-focused query blocks probably do

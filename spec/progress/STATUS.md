@@ -6,8 +6,8 @@ No work in progress.
 
 ## Next
 
-Fix the backlog entry "Pages with `/` in the name loaded twice"
-(`spec/progress/BACKLOG.md`).
+Choose the next defect from `spec/progress/BACKLOG.md`; the first ones have the worst
+effect.
 
 ## Waiting for the user
 
@@ -28,6 +28,8 @@ Fix the backlog entry "Pages with `/` in the name loaded twice"
   folder (`journals/2026/`) outside Sinota and edit that day. The moved file must change.
 - Test by hand: edit page A, then delete blocks on page B, delete B and create it again
   with Quick Open. Undo must not change the new B and must still undo the edit on A.
+- Test by hand: edit a page with `/` in its name and wait for the autosave. Quick Open
+  must show it only once. Then change its file outside Sinota; the page must follow.
 - Test the cargo-deny install of `check-docker.sh`; agents have no access to Docker.
 - Decisions: see the first section of the backlog.
 

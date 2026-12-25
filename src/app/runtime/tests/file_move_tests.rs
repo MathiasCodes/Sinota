@@ -16,6 +16,9 @@ use crate::core::persistence::load_document;
 
 use super::*;
 
+#[path = "watcher_page_name_tests.rs"]
+mod watcher_page_name_tests;
+
 /// Workspace with a mount "kb" in its folder `kb` and one loaded page.
 struct Session {
     _workspace: tempfile::TempDir,
@@ -30,6 +33,11 @@ struct Session {
 impl Session {
     /// The page `key` has the file `path` with the text "text".
     fn new(path: &str, key: &str) -> Self {
+        Self::with_files(&[(path, "- text\n")], key)
+    }
+
+    /// The workspace holds `files`; `key` is the page under test.
+    fn with_files(files: &[(&str, &str)], key: &str) -> Self {
         let workspace = tempfile::tempdir().unwrap();
         // Mount paths are compared as resolved.
         let root = std::fs::canonicalize(workspace.path()).unwrap();
@@ -41,8 +49,10 @@ impl Session {
             "[mounts.kb]\npath = \"kb\"\n",
         )
         .unwrap();
-        std::fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
-        std::fs::write(root.join(path), "- text\n").unwrap();
+        for (path, content) in files {
+            std::fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
+            std::fs::write(root.join(path), content).unwrap();
+        }
 
         let mut config =
             AppConfig::load_from_path(Path::new("/tmp/sinota-test-file-move-nonexistent.toml"));
