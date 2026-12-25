@@ -30,6 +30,8 @@ effect.
   with Quick Open. Undo must not change the new B and must still undo the edit on A.
 - Test by hand: edit a page with `/` in its name and wait for the autosave. Quick Open
   must show it only once. Then change its file outside Sinota; the page must follow.
+- Test by hand: rename the file of a page with a referenced block outside Sinota. Quick
+  Open must show only the new name, and the block reference must still work.
 - Test the cargo-deny install of `check-docker.sh`; agents have no access to Docker.
 - Decisions: see the first section of the backlog.
 

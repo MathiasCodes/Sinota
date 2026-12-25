@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::{self, JoinHandle};
@@ -6,6 +6,7 @@ use std::thread::{self, JoinHandle};
 use crate::core::commands::CommandExecutor;
 use crate::core::config::AppConfig;
 use crate::core::document::{FileSignature, PageKey};
+use crate::core::file_watcher::FileEvent;
 use crate::core::git::GitWorker;
 use crate::core::logging::LogLevel;
 use crate::core::persistence::{
@@ -169,6 +170,7 @@ pub(crate) fn maybe_schedule_autosave(
         workspace_dir,
         config,
         &runtime_state.conflict_blocked_pages,
+        &runtime_state.pending_file_events,
     )
     .unwrap_or_else(|error| {
         crate::log_event!(
@@ -288,12 +290,23 @@ fn prepare_autosave_request(
     workspace_dir: &Path,
     config: &AppConfig,
     conflict_blocked_pages: &HashMap<PageKey, std::time::Instant>,
+    pending_file_events: &VecDeque<FileEvent>,
 ) -> Result<Option<PreparedAutosaveRequest>, crate::core::persistence::PersistenceError> {
-    // A page with an unresolved save conflict is never written.
+    // A page with an unresolved save conflict is never written. Neither is one
+    // with a waiting deletion: a save pending again before every tick would
+    // defer it without end.
+    let deletion_waiting: HashSet<&str> = pending_file_events
+        .iter()
+        .filter_map(|event| match event {
+            FileEvent::Deleted(key) => Some(key.as_str()),
+            _ => None,
+        })
+        .collect();
     let dirty_pages: Vec<(PageKey, u64)> = document
         .get_dirty_pages()
         .into_iter()
         .filter(|page| !conflict_blocked_pages.contains_key(&page.key))
+        .filter(|page| !deletion_waiting.contains(page.key.as_str()))
         .map(|page| (page.key.clone(), page.dirty_generation))
         .collect();
 

@@ -19,12 +19,13 @@ fixed, decided or moved to a task file; Git history is the archive.
 
 ## Can change content or structure
 
-- **Old page stays after an external rename** (reproduced): after `Foo.md` is renamed to
-  `Bar.md` outside Sinota, `bar` is loaded, but an unchanged `foo` stays without a file,
-  because `is_externally_modified` (`save.rs`) returns `false` for a missing file. An
-  edit in `foo` ends in a conflict copy. From the code: `bar` probably loses the
-  `id::` lines still owned by `foo` on its next save, an alias in the file blocks its
-  import, and a file moved out of the workspace also leaves its page behind.
+- **Block IDs lost when files take over loaded names** (reproduced): if files swap names
+  outside Sinota, or `B.md` becomes `C.md` and then `A.md` becomes `B.md`, a page is
+  loaded while another one still owns its block IDs. They become temporary
+  (`make_cross_page_duplicates_temporary`), and the next save drops the `id::` lines.
+  The same probably happens if a copy is reported before its original is deleted. With
+  an alias in the file the reload is rejected instead (`reload_page`, not reproduced),
+  also for `mv -f Foo.md Bar.md`, and the page keeps its old text.
 - **One unwritable page stops other saves**: a write error ends the whole autosave,
   shutdown save or workspace switch (`save_pipeline.rs`, `save_dirty_pages`), for
   example a linking page in a read-only mount after a rename.
@@ -81,6 +82,9 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Files outside the scanned places are imported**: a new file in a subfolder of the
   pages directory, or one without a date name in the journals, is loaded when the
   watcher reports it, but is missing after a restart, because the loader skips it.
+- **Folders renamed outside Sinota**: `path_to_page_key` ignores folder events, so pages
+  in a renamed or moved folder of a mount or the journals probably stay loaded with
+  their old paths.
 - **Page moved into the assets folder of a mount**: it stays loaded and is saved there,
   but is missing after a restart, because the loader skips that folder.
 - **Clicks on query blocks**: clicks on non-focused query blocks probably do

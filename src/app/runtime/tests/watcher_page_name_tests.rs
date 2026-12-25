@@ -14,6 +14,9 @@ use crate::core::persistence::WorkspaceGitignore;
 
 use super::*;
 
+#[path = "external_rename_tests.rs"]
+mod external_rename_tests;
+
 const CHANGED: EventKind = EventKind::Modify(ModifyKind::Any);
 const CREATED: EventKind = EventKind::Create(CreateKind::File);
 const REMOVED: EventKind = EventKind::Remove(RemoveKind::File);
@@ -119,6 +122,7 @@ fn renamed_file_is_loaded_under_its_decoded_name() {
     report(&mut session, RENAMED, &[from, to]);
 
     assert_eq!(text_of(&session, "work/beta").as_deref(), Some("text"));
+    assert_eq!(text_of(&session, "work/alpha"), None);
     let keys = keys(&session);
     assert!(keys.iter().all(|key| !key.contains('%')), "{keys:?}");
 }

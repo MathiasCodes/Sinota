@@ -53,6 +53,18 @@ pub(crate) fn register_save_conflict(runtime_state: &mut AppRuntimeState, page_k
         .or_insert_with(Instant::now);
 }
 
+/// Queue a deletion event for a page whose file is missing, unless one is
+/// waiting: two in the same tick would confirm each other without a pause.
+pub(crate) fn queue_deletion_check(runtime_state: &mut AppRuntimeState, page_key: &PageKey) {
+    // The backoff of an earlier failed reload must not drop the event for a
+    // file which was moved under the same key.
+    runtime_state.retry_manager.clear(page_key);
+    let event = crate::core::file_watcher::FileEvent::Deleted(page_key.as_str().to_string());
+    if !runtime_state.pending_file_events.contains(&event) {
+        runtime_state.pending_file_events.push_back(event);
+    }
+}
+
 /// Queue resolution events for conflicted pages that are due for a retry.
 pub(crate) fn queue_due_conflict_resolutions(
     config: &AppConfig,
@@ -99,7 +111,10 @@ pub(crate) fn queue_due_conflict_resolutions(
                     SaveConflictKind::Modified => {
                         FileEvent::Modified(page_key.as_str().to_string(), path)
                     }
-                    SaveConflictKind::Deleted => FileEvent::Deleted(page_key.as_str().to_string()),
+                    SaveConflictKind::Deleted => {
+                        queue_deletion_check(runtime_state, &page_key);
+                        continue;
+                    }
                 };
                 runtime_state.pending_file_events.push_back(event);
             }

@@ -105,6 +105,11 @@ If file is deleted externally:
 - Clear all blocks belonging to that page
 - Update link indices
 
+A file that is renamed, or moved to a place that is not scanned, is deleted under its
+old name, unless the page continues with another file (`95-persistence.md` §2.1). The
+renamed file is loaded as a new page. The old page is removed first, so the new page
+keeps the block IDs and aliases in the file. Links to the old name are not rewritten.
+
 ### 4.3 File Conflicts
 A **conflict** exists when a page is dirty and its file content has changed on
 disk since the agreed base: the last on-disk signature Sinota loaded or wrote

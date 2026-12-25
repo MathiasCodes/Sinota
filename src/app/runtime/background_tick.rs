@@ -25,8 +25,8 @@ use crate::core::syntax::SyntaxHighlighter;
 use crate::ui::status_bar::GitStatusDisplay;
 
 use super::conflict_resolution::{
-    announce_conflict_resolved, block_for_retry, queue_due_conflict_resolutions,
-    report_reload_failed_after_copy, write_copy_or_block,
+    announce_conflict_resolved, block_for_retry, queue_deletion_check,
+    queue_due_conflict_resolutions, report_reload_failed_after_copy, write_copy_or_block,
 };
 use super::page_relocation::{
     PageLocation, location_at, other_file_of_page, resolve_import_origin_for_event_path,
@@ -369,6 +369,17 @@ fn handle_deleted_page_event(
     // Suppress the deletion if we have a pending own-save for this page (in-flight
     // autosave) or if the file still exists on disk (atomic replace already finished).
     if runtime_state.pending_local_saves.contains_key(&page_key) {
+        // A known file which is gone while the save is pending, for example
+        // after a rename, is checked again once the save has completed.
+        if let Some(page) = executor.document.get_page(&page_key)
+            && page.file_signature.is_some()
+            && let Ok(file_path) =
+                page_file_path_for_page(page, workspace_dir, &config.persistence, false)
+            && matches!(file_path.try_exists(), Ok(false))
+        {
+            queue_deletion_check(runtime_state, &page_key);
+            return;
+        }
         runtime_state.pending_delete_checks.remove(&page_key);
         crate::log_event!(
             LogLevel::Debug,
@@ -402,6 +413,9 @@ fn handle_deleted_page_event(
         .or_insert(1);
 
     if *checks < 2 {
+        // A move can be reported as a removal and a creation; the backoff of an
+        // earlier failed reload must not drop the latter.
+        runtime_state.retry_manager.clear(&page_key);
         runtime_state
             .pending_file_events
             .push_back(crate::core::file_watcher::FileEvent::Deleted(
@@ -564,7 +578,45 @@ fn handle_modified_page_event(
     let mut suppress_duplicate_flash = false;
     let mut conflict_notice: Option<(String, ConflictCopy)> = None;
 
+    // A renamed file arrives as a new page. The old page, which owns the same
+    // block IDs and aliases, has to be removed before the import
+    // (spec/96-file-reload.md section 4.2).
+    if executor.document.get_page(&page_key).is_none()
+        && runtime_state
+            .pending_file_events
+            .iter()
+            .any(|event| matches!(event, crate::core::file_watcher::FileEvent::Deleted(_)))
+    {
+        runtime_state.pending_file_events.push_back(
+            crate::core::file_watcher::FileEvent::Modified(
+                page_key.as_str().to_string(),
+                event_file_path.to_path_buf(),
+            ),
+        );
+        crate::log_event!(
+            LogLevel::Debug,
+            "EXTERNAL_EVENT_DEFERRED",
+            "event" => "modify",
+            "page" => page_key.as_str(),
+            "reason" => "deletion_pending"
+        );
+        return;
+    }
+
     runtime_state.pending_delete_checks.remove(&page_key);
+
+    // The page's own file is gone. The deletion handler confirms this, also
+    // for a clean page. This precedes the retry backoff of a failed reload.
+    if let Some(page) = executor.document.get_page(&page_key)
+        && page.file_signature.is_some()
+        && let Ok(own_path) =
+            page_file_path_for_page(page, workspace_dir, &config.persistence, false)
+        && own_path == event_file_path
+        && matches!(own_path.try_exists(), Ok(false))
+    {
+        queue_deletion_check(runtime_state, &page_key);
+        return;
+    }
 
     if !runtime_state.retry_manager.should_retry(&page_key) {
         crate::log_event!(
@@ -678,11 +730,7 @@ fn handle_modified_page_event(
                     Some(SaveConflictKind::Deleted) => {
                         // The deletion handler writes the copy and removes
                         // the page after its confirmation checks.
-                        runtime_state.pending_file_events.push_back(
-                            crate::core::file_watcher::FileEvent::Deleted(
-                                page_key.as_str().to_string(),
-                            ),
-                        );
+                        queue_deletion_check(runtime_state, &page_key);
                         return;
                     }
                     Some(SaveConflictKind::Unreadable) => {

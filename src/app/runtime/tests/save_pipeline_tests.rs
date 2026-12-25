@@ -82,6 +82,7 @@ fn dual_pane_autosave_preparation_requests_each_dirty_page_once() {
         temp_dir.path(),
         &config,
         &std::collections::HashMap::new(),
+        &Default::default(),
     )
     .unwrap()
     .expect("both dirty pages should produce one shared autosave request");
@@ -320,6 +321,7 @@ fn register_pending_local_saves_tracks_expected_payload_signature() {
         temp_dir.path(),
         &config,
         &std::collections::HashMap::new(),
+        &Default::default(),
     )
     .unwrap()
     .unwrap();
@@ -352,6 +354,7 @@ fn apply_autosave_completion_clears_pending_local_save_after_failure() {
         temp_dir.path(),
         &config,
         &std::collections::HashMap::new(),
+        &Default::default(),
     )
     .unwrap()
     .unwrap();
@@ -388,6 +391,7 @@ fn start_autosave_request_clears_pending_local_save_when_worker_is_unavailable()
         temp_dir.path(),
         &config,
         &std::collections::HashMap::new(),
+        &Default::default(),
     )
     .unwrap()
     .unwrap();
@@ -409,6 +413,7 @@ fn prepared_autosave_request_records_expected_signature_for_rendered_payload() {
         temp_dir.path(),
         &config,
         &std::collections::HashMap::new(),
+        &Default::default(),
     )
     .unwrap()
     .unwrap();
@@ -441,6 +446,7 @@ fn prepared_autosave_request_for_crlf_page_records_signature_of_crlf_payload() {
         temp_dir.path(),
         &config,
         &std::collections::HashMap::new(),
+        &Default::default(),
     )
     .unwrap()
     .unwrap();
@@ -467,6 +473,7 @@ fn flush_autosave_pipeline_waits_for_in_flight_and_discards_queued_snapshot() {
         temp_dir.path(),
         &config,
         &std::collections::HashMap::new(),
+        &Default::default(),
     )
     .unwrap()
     .unwrap();
@@ -487,6 +494,7 @@ fn flush_autosave_pipeline_waits_for_in_flight_and_discards_queued_snapshot() {
         temp_dir.path(),
         &config,
         &std::collections::HashMap::new(),
+        &Default::default(),
     )
     .unwrap()
     .unwrap();
@@ -919,6 +927,7 @@ mod save_conflicts {
             fixture.temp_dir.path(),
             &fixture.config,
             &fixture.runtime_state.conflict_blocked_pages,
+            &Default::default(),
         )
         .unwrap();
         assert!(request.is_none());
@@ -951,6 +960,7 @@ mod save_conflicts {
             fixture.temp_dir.path(),
             &fixture.config,
             &HashMap::new(),
+            &Default::default(),
         )
         .unwrap()
         .unwrap();
@@ -1011,6 +1021,7 @@ mod save_conflicts {
             fixture.temp_dir.path(),
             &fixture.config,
             &HashMap::new(),
+            &Default::default(),
         )
         .unwrap()
         .unwrap();
@@ -1042,6 +1053,7 @@ mod save_conflicts {
                 fixture.temp_dir.path(),
                 &fixture.config,
                 &HashMap::new(),
+                &Default::default(),
             )
             .unwrap()
             .unwrap();
@@ -1080,6 +1092,7 @@ mod save_conflicts {
             fixture.temp_dir.path(),
             &fixture.config,
             &HashMap::new(),
+            &Default::default(),
         )
         .unwrap()
         .unwrap();
