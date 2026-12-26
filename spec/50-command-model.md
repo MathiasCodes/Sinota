@@ -427,6 +427,8 @@ The public registry exposes the finite indexed actions as `open_link_1` through
     confirmed target workspace creation
   - the target workspace cannot be created or written after any required
     creation confirmation
+  - the file of a moved page holds a change made outside Sinota which is not
+    loaded (`96-file-reload.md` §4.3)
 - The target workspace is not opened automatically
 - Command is non-undoable
 

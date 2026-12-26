@@ -243,6 +243,8 @@ The confirm action MUST validate the full selected move set before mutating:
 - no selected page may resolve to a destination file that already exists
 - no selected page may conflict with another selected page's destination path
 - target workspace path must still differ from current workspace
+- no selected page may have a source file which was changed outside Sinota
+  (`96-file-reload.md` §4.3)
 - if the target workspace path does not exist yet, mutation is allowed only
   after the user explicitly confirms creation in the move-to-workspace dialog
 

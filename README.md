@@ -163,11 +163,9 @@ external version. It saves your local version as a new page named
 version and tells you. The same happens if you create a page whose file already
 exists. There is no merge view; compare and merge the two pages yourself.
 
-Known limit of this protection in the Alpha: moving a page to another workspace
-writes the version held in memory and deletes or overwrites the source file
-without checking whether it changed on disk, and without checking the target
-workspace's format marker. Save and reload before moving a page you also edit
-elsewhere.
+Moving a page to another workspace is refused while its file holds a change made
+outside Sinota that is not loaded yet. Known limit in the Alpha: the move does not
+check the target workspace's format marker.
 
 ### Deleting Pages
 

@@ -132,9 +132,8 @@ Rules:
 - **Known limit (Alpha):** the marker is checked when a workspace is opened,
   not when a page is moved into another workspace. The move-to-workspace
   command (`95-persistence.md`, Move to Another Workspace) writes into a
-  target with a newer or unreadable marker and does not check the source file
-  for external changes. This is documented in the README and not fixed before
-  the Alpha.
+  target with a newer or unreadable marker. This is documented in the README
+  and not fixed before the Alpha.
 
 ---
 

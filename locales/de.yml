@@ -276,6 +276,7 @@ dialogs:
     hint_new_target_needs_creation_confirmation: "Ziel-Arbeitsbereich existiert nicht. Drücke Enter einmal, um das Erstellen zu bestätigen."
     hint_new_target_creation_confirmed: "Erstellen des neuen Ziel-Arbeitsbereichs bestätigt. Drücke erneut Enter zum Verschieben."
     hint_failed: "Verschieben fehlgeschlagen. Bitte erneut versuchen."
+    hint_source_changed: "Die Datei von \"%{page}\" wurde außerhalb von Sinota geändert oder ist nicht lesbar. Es wurde nichts verschoben. Versuche es erneut, sobald die Änderung geladen ist."
     hint_navigate: "Navigieren"
     hint_complete_path: "Pfad ergänzen"
     hint_toggle: "Umschalten"

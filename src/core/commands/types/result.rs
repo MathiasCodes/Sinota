@@ -91,6 +91,9 @@ pub enum CommandFailureReason {
     DeleteTrashFailed,
     /// Removing the file failed under `hard_delete`.
     DeleteFailed,
+    /// The file of a page to be moved was changed outside Sinota. The cause is
+    /// the name of the page.
+    MoveSourceChanged,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

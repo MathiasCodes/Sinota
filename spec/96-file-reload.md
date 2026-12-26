@@ -175,6 +175,14 @@ after the page was created, this is a conflict too. There are two exceptions:
 
 Renaming or deleting such a page leaves a file with other content where it is.
 
+Moving a page to another workspace fails without any change if the file of the page, or
+of a linked page moved with it, was changed or created outside Sinota since the agreed
+base, or cannot be read. The dialog names the page. This applies to clean pages too. Once
+the change has been loaded or resolved as a conflict, the move can be repeated. If a move
+fails later and a file it has deleted cannot be written again, for example because the
+drive was disconnected, the page counts as unsaved and its copy in the target workspace
+stays.
+
 After a save, the agreed base is the content Sinota wrote, not what is read back
 from the file: another program may have replaced it in the meantime.
 

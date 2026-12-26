@@ -95,13 +95,24 @@ pub fn detect_disk_conflict(
     base: Option<FileSignature>,
     own_signatures: &[FileSignature],
 ) -> Option<SaveConflictKind> {
+    read_unchanged_file(path, base, own_signatures).err()
+}
+
+/// Read the file at `path` if it is no conflict by [`detect_disk_conflict`]. The
+/// bytes are the compared ones, for callers which remove the file and may have to
+/// write it again.
+fn read_unchanged_file(
+    path: &Path,
+    base: Option<FileSignature>,
+    own_signatures: &[FileSignature],
+) -> Result<Option<Vec<u8>>, SaveConflictKind> {
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
-        Err(error) if base.is_none() && holds_no_file(path, &error) => return None,
+        Err(error) if base.is_none() && holds_no_file(path, &error) => return Ok(None),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Some(SaveConflictKind::Deleted);
+            return Err(SaveConflictKind::Deleted);
         }
-        Err(_) => return Some(SaveConflictKind::Unreadable),
+        Err(_) => return Err(SaveConflictKind::Unreadable),
     };
     let size_bytes = bytes.len() as u64;
     let content_hash = pathing::content_hash(&bytes);
@@ -109,14 +120,23 @@ pub fn detect_disk_conflict(
         signature.size_bytes == size_bytes && signature.content_hash == content_hash
     };
     if base.iter().chain(own_signatures).any(same_content) {
-        return None;
+        return Ok(Some(bytes));
     }
-    Some(SaveConflictKind::Modified)
+    Err(SaveConflictKind::Modified)
 }
 
 /// Conflict state of a page against its file, using the page's own base and
 /// last local save signature.
 pub fn detect_page_conflict(page: &Page, path: &Path) -> Option<SaveConflictKind> {
+    read_unchanged_page_file(page, path).err()
+}
+
+/// Content of the file of a page if it is no conflict by [`detect_page_conflict`];
+/// `None` if a page without a base has no file.
+pub fn read_unchanged_page_file(
+    page: &Page,
+    path: &Path,
+) -> Result<Option<Vec<u8>>, SaveConflictKind> {
     let own: Vec<FileSignature> = page.last_local_save_signature.into_iter().collect();
-    detect_disk_conflict(path, page.file_signature, &own)
+    read_unchanged_file(path, page.file_signature, &own)
 }

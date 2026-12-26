@@ -1129,6 +1129,13 @@ fn move_page_dialog_hint_text(move_page_dialog: &MovePageToWorkspaceDialogState)
         MovePageToWorkspaceDialogHint::MoveFailed => {
             Some(rust_i18n::t!("dialogs.move_page_to_workspace.hint_failed").to_string())
         }
+        MovePageToWorkspaceDialogHint::SourceChanged(page) => Some(
+            rust_i18n::t!(
+                "dialogs.move_page_to_workspace.hint_source_changed",
+                page = page.as_str()
+            )
+            .to_string(),
+        ),
     }
 }
 
@@ -2685,6 +2692,19 @@ mod tests {
         );
         assert_eq!(chunks[6].height, hint_height);
         assert!(chunks[5].height > 0);
+    }
+
+    #[test]
+    fn move_page_dialog_names_the_page_whose_file_was_changed() {
+        let mut move_page_dialog = MovePageToWorkspaceDialogState::new();
+
+        move_page_dialog.mark_move_failed(Some("Plan".to_string()));
+        let hint = move_page_dialog_hint_text(&move_page_dialog).unwrap();
+        assert!(hint.contains("\"Plan\""), "{hint}");
+
+        move_page_dialog.mark_move_failed(None);
+        let hint = move_page_dialog_hint_text(&move_page_dialog).unwrap();
+        assert!(!hint.contains("Plan"), "{hint}");
     }
 
     #[test]

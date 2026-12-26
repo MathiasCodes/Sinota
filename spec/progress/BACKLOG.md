@@ -26,6 +26,14 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Deleting a page whose file changed outside**: `execute_confirm_delete_page` deletes
   the file without comparing it with the loaded version. With `system_trash_auto` the
   external version is in the trash, with `hard_delete` it is gone.
+- **Moving a page with an image changed outside**: a move to another workspace copies the
+  linked images and then deletes the originals without comparing them
+  (`delete_move_asset_sources` in `lifecycle.rs`). If another program saves an image in
+  between, its newer version is lost.
+- **Moved images not flushed to disk**: a move to another workspace copies the linked images
+  with `std::fs::copy` (`lifecycle.rs`) and then deletes the originals. Pages are flushed
+  with `sync_all`, images are not. If the drive of the target is unplugged right after the
+  move, an image can be missing or cut off there, and the original is gone.
 - **Temporary save files in a commit**: Git stages with `add_all` (`commands.rs`) and does
   not exclude `.sinota-save-*.tmp`. A sync that runs while a page is written can commit
   and push such a file.

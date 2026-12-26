@@ -65,6 +65,10 @@ After the tests and the push, the user decides on the next packages of backlog d
   Make the folder writable again: the page must be saved without a further edit.
 - Test by hand: edit a page and end Sinota with `kill -9` two seconds later. After the next
   start, the text must be there and be in the file a few seconds later without typing.
+- Test by hand: open the dialog which moves a page to another workspace, change the file of
+  the page outside Sinota and confirm at once. The dialog must stay open and name the
+  page, the file must keep the external text and nothing may appear in the other
+  workspace. If the change was loaded first, the move takes the external text along.
 - Test by hand: create a page, type a text and end Sinota with `kill -9` within the first
   seconds. Create a file of that name with another text in `pages/`, then start Sinota.
   The file must stay as it is and a conflict copy must hold your text.

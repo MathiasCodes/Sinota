@@ -34,6 +34,18 @@ fn setup_executor_on_page(
     (executor, page_key, block_id)
 }
 
+/// Write the file of a page as the version Sinota knows.
+fn write_known_file(
+    executor: &mut CommandExecutor,
+    page_key: &PageKey,
+    path: &std::path::Path,
+    content: &str,
+) {
+    std::fs::write(path, content).unwrap();
+    let page = executor.document.get_page_mut(page_key).unwrap();
+    page.file_signature = crate::core::persistence::file_signature_from_path(path);
+}
+
 #[test]
 fn test_confirm_rename_page_rejects_journal_page() {
     let (mut executor, journal_key, _block_id) = setup_executor_on_page("2026_02_13");
@@ -522,7 +534,7 @@ fn test_confirm_move_page_to_workspace_can_keep_placeholder_page_in_source_works
         true,
     )
     .unwrap();
-    std::fs::write(&source_path, "- original").unwrap();
+    write_known_file(&mut executor, &page_key, &source_path, "- original");
 
     let result = executor.execute(Command::ConfirmMovePageToWorkspace {
         target_workspace_path: target_workspace.clone(),
@@ -679,7 +691,7 @@ fn test_confirm_move_page_to_workspace_moves_only_selected_linked_pages() {
         true,
     )
     .unwrap();
-    std::fs::write(&root_source_path, "- root source").unwrap();
+    write_known_file(&mut executor, &page_key, &root_source_path, "- root source");
 
     let selected_source_path = page_file_path(
         &selected_linked_key,
@@ -689,7 +701,12 @@ fn test_confirm_move_page_to_workspace_moves_only_selected_linked_pages() {
         true,
     )
     .unwrap();
-    std::fs::write(&selected_source_path, "- selected source").unwrap();
+    write_known_file(
+        &mut executor,
+        &selected_linked_key,
+        &selected_source_path,
+        "- selected source",
+    );
 
     let unselected_source_path = page_file_path(
         &unselected_linked_key,
@@ -699,7 +716,12 @@ fn test_confirm_move_page_to_workspace_moves_only_selected_linked_pages() {
         true,
     )
     .unwrap();
-    std::fs::write(&unselected_source_path, "- unselected source").unwrap();
+    write_known_file(
+        &mut executor,
+        &unselected_linked_key,
+        &unselected_source_path,
+        "- unselected source",
+    );
 
     let result = executor.execute(Command::ConfirmMovePageToWorkspace {
         target_workspace_path: target_workspace.clone(),
@@ -820,7 +842,7 @@ fn test_confirm_move_page_to_workspace_keeps_open_page_when_target_is_mounted_di
         true,
     )
     .unwrap();
-    std::fs::write(&root_source_path, "- root source").unwrap();
+    write_known_file(&mut executor, &page_key, &root_source_path, "- root source");
 
     let linked_source_path = page_file_path(
         &linked_page_key,
@@ -830,7 +852,12 @@ fn test_confirm_move_page_to_workspace_keeps_open_page_when_target_is_mounted_di
         true,
     )
     .unwrap();
-    std::fs::write(&linked_source_path, "- linked source").unwrap();
+    write_known_file(
+        &mut executor,
+        &linked_page_key,
+        &linked_source_path,
+        "- linked source",
+    );
 
     let result = executor.execute(Command::ConfirmMovePageToWorkspace {
         target_workspace_path: mount_root.path().to_path_buf(),
@@ -1040,7 +1067,7 @@ fn test_confirm_move_page_to_workspace_restores_previous_history_target_without_
         true,
     )
     .unwrap();
-    std::fs::write(&root_source_path, "- root source").unwrap();
+    write_known_file(&mut executor, &page_key, &root_source_path, "- root source");
 
     let selected_source_path = page_file_path(
         &selected_linked_key,
@@ -1050,7 +1077,12 @@ fn test_confirm_move_page_to_workspace_restores_previous_history_target_without_
         true,
     )
     .unwrap();
-    std::fs::write(&selected_source_path, "- selected source").unwrap();
+    write_known_file(
+        &mut executor,
+        &selected_linked_key,
+        &selected_source_path,
+        "- selected source",
+    );
 
     let result = executor.execute(Command::ConfirmMovePageToWorkspace {
         target_workspace_path: target_workspace,
@@ -1100,7 +1132,7 @@ fn test_confirm_move_page_to_workspace_moves_exclusive_workspace_assets() {
         true,
     )
     .unwrap();
-    std::fs::write(&root_source_path, "- root source").unwrap();
+    write_known_file(&mut executor, &page_key, &root_source_path, "- root source");
 
     let linked_source_path = page_file_path(
         &linked_page_key,
@@ -1110,7 +1142,12 @@ fn test_confirm_move_page_to_workspace_moves_exclusive_workspace_assets() {
         true,
     )
     .unwrap();
-    std::fs::write(&linked_source_path, "- linked source").unwrap();
+    write_known_file(
+        &mut executor,
+        &linked_page_key,
+        &linked_source_path,
+        "- linked source",
+    );
 
     let root_asset_source = current_workspace.join("assets").join("root.png");
     let linked_asset_source = current_workspace.join("assets").join("linked.png");
@@ -1170,7 +1207,7 @@ fn test_confirm_move_page_to_workspace_retains_shared_workspace_assets_in_source
         true,
     )
     .unwrap();
-    std::fs::write(&root_source_path, "- root source").unwrap();
+    write_known_file(&mut executor, &page_key, &root_source_path, "- root source");
 
     let shared_asset_source = current_workspace.join("assets").join("shared.png");
     std::fs::write(&shared_asset_source, b"shared-asset").unwrap();
@@ -1226,7 +1263,7 @@ fn test_confirm_move_page_to_workspace_rejects_selected_linked_page_collision_wi
         true,
     )
     .unwrap();
-    std::fs::write(&root_source_path, "- root source").unwrap();
+    write_known_file(&mut executor, &page_key, &root_source_path, "- root source");
 
     let linked_source_path = page_file_path(
         &linked_page_key,
@@ -1236,7 +1273,12 @@ fn test_confirm_move_page_to_workspace_rejects_selected_linked_page_collision_wi
         true,
     )
     .unwrap();
-    std::fs::write(&linked_source_path, "- linked source").unwrap();
+    write_known_file(
+        &mut executor,
+        &linked_page_key,
+        &linked_source_path,
+        "- linked source",
+    );
 
     let existing_target_path = page_file_path(
         &linked_page_key,
@@ -1298,7 +1340,12 @@ fn test_confirm_move_page_to_workspace_placeholder_keeps_root_only_and_removes_s
         true,
     )
     .unwrap();
-    std::fs::write(&root_source_path, "- original root").unwrap();
+    write_known_file(
+        &mut executor,
+        &page_key,
+        &root_source_path,
+        "- original root",
+    );
 
     let linked_source_path = page_file_path(
         &linked_page_key,
@@ -1308,7 +1355,12 @@ fn test_confirm_move_page_to_workspace_placeholder_keeps_root_only_and_removes_s
         true,
     )
     .unwrap();
-    std::fs::write(&linked_source_path, "- original linked").unwrap();
+    write_known_file(
+        &mut executor,
+        &linked_page_key,
+        &linked_source_path,
+        "- original linked",
+    );
 
     let result = executor.execute(Command::ConfirmMovePageToWorkspace {
         target_workspace_path: target_workspace.clone(),
@@ -1843,7 +1895,7 @@ fn move_to_workspace_reconciles_inactive_pane_and_histories_for_root_and_linked_
         (&linked_key, "Linked", "- linked source"),
     ] {
         let path = page_file_path(key, name, &current_workspace, &persistence, true).unwrap();
-        std::fs::write(path, text).unwrap();
+        write_known_file(&mut executor, key, &path, text);
     }
 
     assert!(

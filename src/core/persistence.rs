@@ -440,7 +440,7 @@ pub fn load_document(
 }
 
 pub use conflict::{SaveConflict, SaveConflictKind, detect_disk_conflict, detect_page_conflict};
-pub use conflict::{adopt_written_file, is_new_page_without_text};
+pub use conflict::{adopt_written_file, is_new_page_without_text, read_unchanged_page_file};
 pub use disconnected::disconnected_folder;
 pub(crate) use duplicate_ids::{log_within_file_duplicates, make_cross_page_duplicates_temporary};
 pub use gitignore::WorkspaceGitignore;

@@ -882,13 +882,12 @@ When loading the workspace:
   - the target workspace does not exist and the user has not explicitly
     confirmed target workspace creation in the move dialog
   - writing the destination page fails
+  - the source file of a moved page was changed outside Sinota
+    (`96-file-reload.md` §4.3)
 - The command does not rewrite links in either workspace.
-- **Known limit (Alpha):** the command writes the in-memory version of the
-  page and deletes or overwrites the source file without checking whether it
-  changed on disk (the conflict handling of `96-file-reload.md` §4.3 does not
-  apply to it), and it does not check the target workspace's format marker
-  (`97-workspace-management.md` §2.6). This is documented in the README and
-  not fixed before the Alpha.
+- **Known limit (Alpha):** the command does not check the target workspace's
+  format marker (`97-workspace-management.md` §2.6). This is documented in the
+  README and not fixed before the Alpha.
 
 #### Delete strategy
 - Delete behavior is configurable (see `spec/15-configuration.md`):

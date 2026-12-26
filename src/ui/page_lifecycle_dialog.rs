@@ -209,6 +209,8 @@ pub enum MovePageToWorkspaceDialogHint {
     NewTargetNeedsCreationConfirmation,
     NewTargetCreationConfirmed,
     MoveFailed,
+    /// The file of the named page was changed outside Sinota.
+    SourceChanged(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -430,8 +432,13 @@ impl MovePageToWorkspaceDialogState {
         }
     }
 
-    pub fn mark_move_failed(&mut self) {
-        self.hint = Some(MovePageToWorkspaceDialogHint::MoveFailed);
+    /// Keep the dialog open after a failed move. `changed_page` is the page whose
+    /// file was changed outside Sinota, if that was the cause.
+    pub fn mark_move_failed(&mut self, changed_page: Option<String>) {
+        self.hint = Some(match changed_page {
+            Some(page) => MovePageToWorkspaceDialogHint::SourceChanged(page),
+            None => MovePageToWorkspaceDialogHint::MoveFailed,
+        });
     }
 
     pub fn confirm_submission(&mut self) -> Option<MovePageToWorkspaceDialogSubmission> {

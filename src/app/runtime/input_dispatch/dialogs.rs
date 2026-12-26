@@ -503,7 +503,13 @@ pub(crate) fn dispatch_dialog_key_event_with_keymap(
                         context.move_page_dialog.remember_confirmed_target();
                         context.move_page_dialog.close();
                     } else {
-                        context.move_page_dialog.mark_move_failed();
+                        let changed_page = (result.failure_reason
+                            == Some(
+                                crate::core::commands::types::CommandFailureReason::MoveSourceChanged,
+                            ))
+                        .then_some(result.failure_cause)
+                        .flatten();
+                        context.move_page_dialog.mark_move_failed(changed_page);
                     }
                 }
             }
@@ -2944,6 +2950,9 @@ mod tests {
     }
 }
 
+#[cfg(test)]
+#[path = "tests/move_dialog_tests.rs"]
+mod move_dialog_tests;
 #[cfg(test)]
 #[path = "tests/rename_dialog_tests.rs"]
 mod rename_dialog_tests;

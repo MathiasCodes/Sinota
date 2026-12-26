@@ -14,8 +14,9 @@ use crate::core::mounts::load_workspace_mounts_cached;
 use crate::core::page_link_rewrite::rewrite_page_link_targets;
 use crate::core::page_name_validation::validate_rename_target;
 use crate::core::persistence::{
-    PageFile, PersistenceError, adopt_written_file, disconnected_folder, page_file_path,
-    page_file_path_for_page, written_file_signature,
+    PageFile, PersistenceError, SaveConflictKind, adopt_written_file, detect_page_conflict,
+    disconnected_folder, page_file_path, page_file_path_for_page, read_unchanged_page_file,
+    write_markdown_file_atomically, written_file_signature,
 };
 use crate::core::view_mode::{StreamCursorContext, ViewMode, parse_journal_date};
 use crate::core::view_state::ViewTarget;
@@ -82,6 +83,47 @@ impl CommandExecutor {
         self.document
             .get_page(page_key)
             .is_some_and(|page| page.file_signature.is_some())
+    }
+
+    /// Whether moving the page away loses nothing: its file holds the agreed
+    /// base, or there is none (spec/96-file-reload.md section 4.3).
+    fn source_is_unchanged(
+        &mut self,
+        page_key: &crate::core::document::PageKey,
+        workspace_dir: &Path,
+    ) -> bool {
+        adopt_written_file(
+            &mut self.document,
+            page_key,
+            workspace_dir,
+            &self.persistence_config,
+        );
+        let Some(page) = self.document.get_page(page_key) else {
+            // The plan rejects the page.
+            return true;
+        };
+        page_file_path_for_page(page, workspace_dir, &self.persistence_config, false)
+            .is_ok_and(|path| !holds_unknown_content(page, &path))
+    }
+
+    fn source_changed_failure(&self, page_key: &crate::core::document::PageKey) -> CommandResult {
+        let page_name = self
+            .document
+            .get_page(page_key)
+            .map_or_else(|| page_key.as_str().to_string(), |p| p.display_name.clone());
+        log_event!(
+            LogLevel::Warn,
+            "PAGE_MOVE_SOURCE_CHANGED",
+            "page" => page_key.as_str()
+        );
+        CommandResult::failure_with_cause(CommandFailureReason::MoveSourceChanged, page_name)
+    }
+
+    fn move_failure(&self, changed: Option<crate::core::document::PageKey>) -> CommandResult {
+        match changed {
+            Some(page_key) => self.source_changed_failure(&page_key),
+            None => CommandResult::failure(),
+        }
     }
 
     pub(super) fn execute_open_rename_page_dialog(&mut self) -> CommandResult {
@@ -527,6 +569,12 @@ impl CommandExecutor {
             return CommandResult::failure();
         }
 
+        for page_key in std::iter::once(&current_page_key).chain(&linked_page_keys) {
+            if !self.source_is_unchanged(page_key, &current_workspace_dir) {
+                return self.source_changed_failure(page_key);
+            }
+        }
+
         let move_plan = match build_move_to_workspace_plan(
             &self.document,
             &current_workspace_dir,
@@ -575,29 +623,33 @@ impl CommandExecutor {
             return CommandResult::failure();
         }
 
-        if write_move_targets(&move_plan).is_err() {
-            cleanup_move_targets(&move_plan);
-            return CommandResult::failure();
-        }
-        if write_move_asset_targets(&asset_plan).is_err() {
-            cleanup_move_asset_targets(&asset_plan);
-            cleanup_move_targets(&move_plan);
+        let mut deleted_sources = Vec::new();
+        if write_move_targets(&move_plan).is_err()
+            || write_move_asset_targets(&asset_plan).is_err()
+            || delete_move_asset_sources(&asset_plan).is_err()
+        {
+            self.undo_move(
+                &current_workspace_dir,
+                &move_plan,
+                &asset_plan,
+                &deleted_sources,
+            );
             return CommandResult::failure();
         }
 
         if keep_placeholder_page {
-            if delete_move_asset_sources(&asset_plan).is_err() {
-                let _ = restore_move_asset_sources(&asset_plan);
-                cleanup_move_asset_targets(&asset_plan);
-                cleanup_move_targets(&move_plan);
-                return CommandResult::failure();
-            }
-            if delete_move_sources(&move_plan.linked_pages).is_err() {
-                let _ = restore_move_asset_sources(&asset_plan);
-                cleanup_move_asset_targets(&asset_plan);
-                cleanup_move_targets(&move_plan);
-                let _ = restore_move_sources(&move_plan.linked_pages);
-                return CommandResult::failure();
+            if let Err(changed) = delete_move_sources(
+                &self.document,
+                &move_plan.linked_pages,
+                &mut deleted_sources,
+            ) {
+                self.undo_move(
+                    &current_workspace_dir,
+                    &move_plan,
+                    &asset_plan,
+                    &deleted_sources,
+                );
+                return self.move_failure(changed);
             }
 
             let previous_document = self.document.clone();
@@ -614,17 +666,22 @@ impl CommandExecutor {
                 )
                 .is_err()
             {
-                let _ = restore_move_asset_sources(&asset_plan);
-                cleanup_move_asset_targets(&asset_plan);
-                cleanup_move_targets(&move_plan);
-                let _ = restore_move_sources(&move_plan.linked_pages);
                 self.document = previous_document;
+                self.undo_move(
+                    &current_workspace_dir,
+                    &move_plan,
+                    &asset_plan,
+                    &deleted_sources,
+                );
                 self.editor_mode = previous_editor_mode;
                 self.undo_stack = previous_undo_stack;
                 self.redo_stack = previous_redo_stack;
                 self.link_index
                     .borrow_mut()
                     .rebuild_from_document_with_schemes(&self.document, &self.link_schemes);
+                if !self.source_is_unchanged(&current_page_key, &current_workspace_dir) {
+                    return self.source_changed_failure(&current_page_key);
+                }
                 return CommandResult::failure();
             }
             remove_pages_from_document_and_state(self, &linked_page_keys);
@@ -636,18 +693,16 @@ impl CommandExecutor {
                 &move_plan.root_page.target_path,
             );
 
-            if delete_move_asset_sources(&asset_plan).is_err() {
-                let _ = restore_move_asset_sources(&asset_plan);
-                cleanup_move_asset_targets(&asset_plan);
-                cleanup_move_targets(&move_plan);
-                return CommandResult::failure();
-            }
-            if delete_move_sources(&move_plan.all_pages).is_err() {
-                let _ = restore_move_asset_sources(&asset_plan);
-                cleanup_move_asset_targets(&asset_plan);
-                cleanup_move_targets(&move_plan);
-                let _ = restore_move_sources(&move_plan.all_pages);
-                return CommandResult::failure();
+            if let Err(changed) =
+                delete_move_sources(&self.document, &move_plan.all_pages, &mut deleted_sources)
+            {
+                self.undo_move(
+                    &current_workspace_dir,
+                    &move_plan,
+                    &asset_plan,
+                    &deleted_sources,
+                );
+                return self.move_failure(changed);
             }
             remove_pages_from_document_and_state(self, &linked_page_keys);
 
@@ -897,6 +952,9 @@ impl CommandExecutor {
         }
 
         if let Some(page) = self.document.get_page(page_key) {
+            if holds_unknown_content(page, source_path) {
+                return Err(std::io::Error::other("source file changed"));
+            }
             let placeholder_page_file = PageFile::from_page_in_document(page, &self.document);
             placeholder_page_file.save_to_file(source_path)?;
             let signature = written_file_signature(
@@ -925,7 +983,6 @@ struct MoveWorkspacePage {
     page_file: PageFile,
     source_path: PathBuf,
     target_path: PathBuf,
-    source_exists: bool,
 }
 
 struct MoveToWorkspacePlan {
@@ -1020,14 +1077,12 @@ fn build_move_to_workspace_plan(
         page_file: root_page.page_file.clone(),
         source_path: root_page.source_path.clone(),
         target_path: root_page.target_path.clone(),
-        source_exists: root_page.source_exists,
     });
     all_pages.extend(linked_pages.iter().map(|page| MoveWorkspacePage {
         page_key: page.page_key.clone(),
         page_file: page.page_file.clone(),
         source_path: page.source_path.clone(),
         target_path: page.target_path.clone(),
-        source_exists: page.source_exists,
     }));
 
     Ok(MoveToWorkspacePlan {
@@ -1082,7 +1137,6 @@ fn build_move_workspace_page(
     Ok(MoveWorkspacePage {
         page_key: page.key.clone(),
         page_file: PageFile::from_page_in_document(&page, document),
-        source_exists: source_path.exists(),
         source_path,
         target_path,
     })
@@ -1283,23 +1337,49 @@ fn write_move_asset_targets(assets: &MoveWorkspaceAssetPlan) -> std::io::Result<
     Ok(())
 }
 
-fn cleanup_move_targets(pages: &MoveToWorkspacePlan) {
-    for page in &pages.all_pages {
-        let _ = std::fs::remove_file(&page.target_path);
-    }
+/// Whether the file at `path` holds something a move must not remove: content
+/// other than the agreed base of `page`, or some which cannot be read.
+fn holds_unknown_content(page: &crate::core::document::Page, path: &Path) -> bool {
+    matches!(
+        detect_page_conflict(page, path),
+        Some(SaveConflictKind::Modified | SaveConflictKind::Unreadable)
+    )
 }
 
-fn cleanup_move_asset_targets(assets: &MoveWorkspaceAssetPlan) {
-    for transfer in &assets.transfers {
-        let _ = std::fs::remove_file(&transfer.target_path);
-    }
+/// The file of a page which a move has probably deleted, with its content.
+struct DeletedSource {
+    page_key: crate::core::document::PageKey,
+    path: PathBuf,
+    content: Vec<u8>,
 }
 
-fn delete_move_sources(pages: &[MoveWorkspacePage]) -> std::io::Result<()> {
+/// Delete the files of the moved pages and note them in `deleted`, also when a
+/// later one fails. Each file is compared again before: it may have changed while
+/// the targets were written. The error is the page whose file changed, if that
+/// was the cause.
+fn delete_move_sources(
+    document: &crate::core::document::Document,
+    pages: &[MoveWorkspacePage],
+    deleted: &mut Vec<DeletedSource>,
+) -> Result<(), Option<crate::core::document::PageKey>> {
     for page in pages {
-        if page.source_exists {
-            std::fs::remove_file(&page.source_path)?;
-        }
+        let changed = || Some(page.page_key.clone());
+        let loaded = document.get_page(&page.page_key).ok_or_else(changed)?;
+        let content = match read_unchanged_page_file(loaded, &page.source_path) {
+            Ok(Some(content)) => content,
+            Ok(None) | Err(SaveConflictKind::Deleted) => continue,
+            Err(SaveConflictKind::Modified | SaveConflictKind::Unreadable) => {
+                return Err(changed());
+            }
+        };
+        // Noted first: a deletion can take effect and still report an error, for
+        // example on a network share.
+        deleted.push(DeletedSource {
+            page_key: page.page_key.clone(),
+            path: page.source_path.clone(),
+            content,
+        });
+        std::fs::remove_file(&page.source_path).map_err(|_| None)?;
     }
     Ok(())
 }
@@ -1313,33 +1393,87 @@ fn delete_move_asset_sources(assets: &MoveWorkspaceAssetPlan) -> std::io::Result
     Ok(())
 }
 
-fn restore_move_sources(pages: &[MoveWorkspacePage]) -> std::io::Result<()> {
-    for page in pages {
-        if page.source_exists {
-            page.page_file.save_to_file(&page.source_path)?;
-        }
-    }
-    Ok(())
-}
-
-fn restore_move_asset_sources(assets: &MoveWorkspaceAssetPlan) -> std::io::Result<()> {
-    let mut restored_sources = HashSet::new();
-    for source_path in &assets.delete_source_paths {
-        let Some(transfer) = assets
-            .transfers
-            .iter()
-            .find(|transfer| transfer.source_path == *source_path)
-        else {
-            continue;
-        };
-        if restored_sources.insert(source_path.clone()) {
-            if let Some(parent) = source_path.parent() {
-                std::fs::create_dir_all(parent)?;
+impl CommandExecutor {
+    /// Take back a failed move: bring back the deleted files, then remove what
+    /// was written to the target. A file there stays while its source is missing,
+    /// because it may be the only copy, and its page counts as unsaved again.
+    fn undo_move(
+        &mut self,
+        workspace_dir: &Path,
+        pages: &MoveToWorkspacePlan,
+        assets: &MoveWorkspaceAssetPlan,
+        deleted: &[DeletedSource],
+    ) {
+        // The drive would hide whatever is written into the folder left behind.
+        let disconnected = self
+            .document
+            .get_page(&pages.root_page.page_key)
+            .and_then(|page| {
+                disconnected_folder(
+                    &self.document,
+                    page,
+                    workspace_dir,
+                    &self.persistence_config,
+                )
+            })
+            .is_some();
+        // Another program may have written the file since; that version counts.
+        let restore = |path: &Path, write: &dyn Fn() -> std::io::Result<()>| {
+            let restored = if disconnected {
+                Err(std::io::ErrorKind::NotFound.into())
+            } else if path.exists() {
+                Ok(())
+            } else {
+                write()
+            };
+            if let Err(error) = &restored {
+                log_event!(
+                    LogLevel::Error,
+                    "MOVE_SOURCE_RESTORE_FAILED",
+                    "path" => path.display().to_string(),
+                    "error" => error.to_string()
+                );
             }
-            std::fs::copy(&transfer.target_path, source_path)?;
+            restored.is_ok()
+        };
+
+        let mut missing_assets = HashSet::new();
+        for transfer in &assets.transfers {
+            let source = &transfer.source_path;
+            let copy = || std::fs::copy(&transfer.target_path, source).map(|_| ());
+            if assets.delete_source_paths.contains(source)
+                && !missing_assets.contains(source)
+                && !restore(source, &copy)
+            {
+                missing_assets.insert(source.clone());
+                if !disconnected {
+                    // Not a truncated file in place of the missing one.
+                    let _ = std::fs::remove_file(source);
+                }
+            }
+        }
+        for transfer in &assets.transfers {
+            if !missing_assets.contains(&transfer.source_path) {
+                let _ = std::fs::remove_file(&transfer.target_path);
+            }
+        }
+
+        let mut missing_pages = HashSet::new();
+        for source in deleted {
+            // The former content is still the agreed base of the page.
+            let write = || write_markdown_file_atomically(&source.path, &source.content);
+            if !restore(&source.path, &write) {
+                missing_pages.insert(&source.page_key);
+            }
+        }
+        for page in &pages.all_pages {
+            if missing_pages.contains(&page.page_key) {
+                self.document.mark_page_dirty(&page.page_key);
+            } else {
+                let _ = std::fs::remove_file(&page.target_path);
+            }
         }
     }
-    Ok(())
 }
 
 fn is_folder_of_disconnected_mount(
@@ -1400,3 +1534,7 @@ fn remove_pages_from_document_and_state(
         executor.remove_page_from_document_and_state(page_key);
     }
 }
+
+#[cfg(test)]
+#[path = "tests/move_changed_source_tests.rs"]
+mod move_changed_source_tests;
