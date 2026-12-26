@@ -503,7 +503,11 @@ fn root_mouse_input_allowed(runtime_state: &crate::app::runtime::state::AppRunti
     runtime_state.code_copy_chooser.is_none() && runtime_state.template_picker.is_none()
 }
 
-pub(crate) fn run_app(cli_request: CliRequest, process_start: Instant) -> io::Result<()> {
+/// Returns a message for the user to print once the terminal is restored.
+pub(crate) fn run_app(
+    cli_request: CliRequest,
+    process_start: Instant,
+) -> io::Result<Option<String>> {
     // Runtime decomposition map (MRS-1).
     // These seam tags define concrete extraction targets for Wave 9 without behavior changes.
     //
@@ -581,6 +585,11 @@ pub(crate) fn run_app(cli_request: CliRequest, process_start: Instant) -> io::Re
         &mut executor,
         &mut runtime_state,
         startup.recovered_conflicts,
+    );
+    crate::app::runtime::recovery_store::take_over_fallbacks(
+        &mut executor,
+        &mut runtime_state,
+        startup.recovery_fallbacks,
     );
     let mut key_debug_writer = runtime_init.key_debug_writer;
     let mut keymap = runtime_init.keymap;
@@ -1071,9 +1080,12 @@ pub(crate) fn run_app(cli_request: CliRequest, process_start: Instant) -> io::Re
         writer.shutdown();
     }
 
-    process_shutdown(&config, &workspace_dir, &mut executor, &mut runtime_state);
-
-    Ok(())
+    Ok(process_shutdown(
+        &config,
+        &workspace_dir,
+        &mut executor,
+        &mut runtime_state,
+    ))
 }
 
 fn pane_under_pointer(

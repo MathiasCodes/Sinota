@@ -59,16 +59,20 @@ fn main() {
     // Run the application
     let result = match cli_request.mode {
         crate::app::entry_helpers::CliMode::Run => run_app(cli_request, process_start),
-        crate::app::entry_helpers::CliMode::KeyDebug => run_key_debug(),
+        crate::app::entry_helpers::CliMode::KeyDebug => run_key_debug().map(|()| None),
     };
 
     // === Shutdown Sequence (spec 4.1) ===
     restore_terminal();
 
-    // Handle any errors
-    if let Err(err) = result {
-        eprintln!("Error: {}", err);
-        std::process::exit(1);
+    match result {
+        // Text which could not be stored in the workspace (spec 4.5)
+        Ok(Some(message)) => eprintln!("{message}"),
+        Ok(None) => {}
+        Err(err) => {
+            eprintln!("Error: {}", err);
+            std::process::exit(1);
+        }
     }
 }
 

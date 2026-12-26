@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use crate::core::document::{Block, BlockId, Document, Page, PageKey, PageOrigin};
+use crate::core::document::{Block, BlockId, Document, LoadedWorkspace, Page, PageKey, PageOrigin};
 use crate::core::logging::LogLevel;
 use crate::core::mounts::load_workspace_mounts_into_cache;
 
@@ -27,6 +27,7 @@ pub(super) fn load_document(
     if !workspace_dir.exists() {
         return Ok(document);
     }
+    document.loaded_workspace = Some(LoadedWorkspace::at(workspace_dir));
 
     let mut loaded_pages = Vec::new();
     let workspace_gitignore =

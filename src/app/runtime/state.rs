@@ -263,7 +263,7 @@ pub(crate) struct AppRuntimeState {
     pub(crate) pending_stream_scroll_anchor: Option<PendingStreamScrollAnchor>,
     pub(crate) wheel_scroll_suppressed_target: Option<ScrollFollowTarget>,
     pub(crate) last_change_time: Option<Instant>,
-    pub(crate) last_recovery_snapshot_time: Option<Instant>,
+    pub(crate) recovery: super::recovery_store::RecoveryState,
     /// Deadline at which the status-bar "last modified" relative-time string
     /// is due to change (e.g., "just now" → "1m ago"). Set by the status-bar
     /// render for `SinglePage` views and consulted by the idle poll gate so
@@ -433,7 +433,7 @@ impl AppRuntimeState {
             pending_stream_scroll_anchor: None,
             wheel_scroll_suppressed_target: None,
             last_change_time: None,
-            last_recovery_snapshot_time: None,
+            recovery: Default::default(),
             statusbar_time_refresh_deadline: None,
             tasks_overview_reference_date: executor.tasks_overview_options().reference_date,
             tasks_overview_visual_rows_cache: None,

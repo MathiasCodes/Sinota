@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use super::{
@@ -156,6 +157,21 @@ pub(super) fn get_config_dir_impl() -> PathBuf {
     }
 
     PathBuf::from(".")
+}
+
+/// The directory for state on this computer. Relative ones do not count, as
+/// they could lie on a removable drive.
+pub(super) fn state_dir_from(variable: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    let absolute = |name| {
+        variable(name)
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+    };
+    #[cfg(not(target_os = "windows"))]
+    let base = absolute("XDG_STATE_HOME").or_else(|| Some(absolute("HOME")?.join(".local/state")));
+    #[cfg(target_os = "windows")]
+    let base = absolute("LOCALAPPDATA");
+    Some(base?.join("sinota"))
 }
 
 fn validate_theme_file_name(file_name: &str) -> Option<String> {

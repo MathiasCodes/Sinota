@@ -19,8 +19,7 @@ use crate::core::logging::LogLevel;
 use crate::core::logging::switch_log_path;
 use crate::core::mounts::load_workspace_mounts;
 use crate::core::persistence::{
-    SaveConflictKind, clear_recovery_artifact, ensure_workspace_dir, is_new_page_without_text,
-    save_dirty_pages,
+    SaveConflictKind, ensure_workspace_dir, is_new_page_without_text, save_dirty_pages,
 };
 use crate::core::reload::{ResolvedConflict, RetryManager};
 use crate::core::syntax::SyntaxHighlighter;
@@ -36,6 +35,7 @@ use crate::ui::stream_cache::StreamBlockCache;
 use crate::ui::workspace_switcher::WorkspaceSwitcherState;
 
 use super::conflict_resolution::{register_save_conflict, write_copy_or_block};
+use super::recovery_store::{clear_recovery, may_be_stored, take_over_fallbacks};
 use super::save_failure::{SaveBoundary, report_save_failures};
 use super::save_pipeline::{SavePipeline, flush_autosave_pipeline};
 use super::state::{AppRuntimeState, PaneRenderState};
@@ -82,7 +82,8 @@ pub(crate) fn process_pending_workspace_switch(
     flush_autosave_pipeline(config, executor, runtime_state, None);
 
     let mut resolved_conflicts = Vec::new();
-    if executor.document.dirty_page_count() > 0 {
+    let has_unsaved = executor.document.dirty_page_count() > 0;
+    if has_unsaved {
         match save_dirty_pages(&mut executor.document, workspace_dir, config) {
             Err(e) => {
                 runtime_state.flash_message =
@@ -109,7 +110,7 @@ pub(crate) fn process_pending_workspace_switch(
                 ) {
                     ui_state.workspace_switcher.set_error(message);
                     // The next tick drops the saved pages from the artifact.
-                    runtime_state.last_recovery_snapshot_time = None;
+                    runtime_state.recovery.last_snapshot = None;
                     return;
                 }
                 if report
@@ -165,14 +166,14 @@ pub(crate) fn process_pending_workspace_switch(
                 }
             }
         }
-        if let Err(e) = clear_recovery_artifact(workspace_dir) {
-            crate::log_event!(
-                LogLevel::Warn,
-                "RECOVERY_CLEAR_FAILED",
-                "error" => e.to_string()
-            );
-        }
-        runtime_state.last_recovery_snapshot_time = None;
+    }
+    if has_unsaved || may_be_stored(&runtime_state.recovery) {
+        clear_recovery(
+            config,
+            workspace_dir,
+            &executor.document,
+            &mut runtime_state.recovery,
+        );
     }
 
     let new_workspace_dir = match ensure_workspace_dir(&normalized_target, config) {
@@ -200,6 +201,7 @@ pub(crate) fn process_pending_workspace_switch(
         git_startup_state,
         retained_stash_recovery_report,
         recovered_conflicts,
+        recovery_fallbacks,
     } = target_preparation;
     resolved_conflicts.extend(recovered_conflicts);
 
@@ -308,7 +310,6 @@ pub(crate) fn process_pending_workspace_switch(
 
     *workspace_dir = new_workspace_dir;
     runtime_state.workspace_ready = true;
-    runtime_state.last_recovery_snapshot_time = None;
     runtime_state.pending_file_events.clear();
     *link_index = new_link_index;
     *executor = new_executor;
@@ -386,6 +387,7 @@ pub(crate) fn process_pending_workspace_switch(
         runtime_state,
         resolved_conflicts,
     );
+    take_over_fallbacks(executor, runtime_state, recovery_fallbacks);
 
     workspace_state.record_opened(workspace_dir);
     if let Err(e) = workspace_state.save_to_path(workspace_state_path) {

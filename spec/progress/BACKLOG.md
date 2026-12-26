@@ -34,6 +34,14 @@ fixed, decided or moved to a task file; Git history is the archive.
   with `std::fs::copy` (`lifecycle.rs`) and then deletes the originals. Pages are flushed
   with `sync_all`, images are not. If the drive of the target is unplugged right after the
   move, an image can be missing or cut off there, and the original is gone.
+- **Unreadable recovery artifact**: if `.sinota/recovery/` cannot be read when the
+  workspace is opened, only the log says so (`recover_document_state` in
+  `workspace_open/mod.rs`). The next snapshot replaces the artifact, and its text is lost.
+  Files in the state directory are then neither recovered nor named until the next opening.
+- **Folder left behind with pages of the same names**: a workspace counts as connected if
+  half of its page files exist by name (`most_exist` in `disconnected.rs`). An older copy
+  in the folder left behind is taken for the drive. On Windows this also applies to any
+  used folder in which a drive is mounted, because its identity is not known there.
 - **Temporary save files in a commit**: Git stages with `add_all` (`commands.rs`) and does
   not exclude `.sinota-save-*.tmp`. A sync that runs while a page is written can commit
   and push such a file.
@@ -76,6 +84,15 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Recovered page without a known file**: a recovery artifact of an older version has no
   `base` entry. A page recovered from it can be written into an empty mount from which no
   other page is loaded, because nothing shows that the drive is disconnected.
+- **Unsaved text of a workspace opened under another path**: the text in the state directory
+  is found by the path of the workspace (`read_fallbacks` in `recovery_fallback.rs`). If
+  the drive gets another letter or mount point, it stays there without a notice.
+- **Drive connected while its empty folder is open**: if Sinota was started in the folder
+  left behind, which holds pages from earlier starts, and the drive is mounted there then,
+  the drive counts as disconnected (`is_workspace_disconnected`). Saving fails with an
+  alert, and the text in the state directory is recovered only without the drive.
+- **Log file on a disconnected drive**: the log is still written into the folder left
+  behind, where it creates `.sinota/`.
 - **Reconnected drive is not watched**: the file watcher ends its watch when a drive is
   unmounted and `file_watcher.rs` never sets it up again. After reconnecting, changes made
   there outside Sinota are noticed only when the page is saved, until a restart.

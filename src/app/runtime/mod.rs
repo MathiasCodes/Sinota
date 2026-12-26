@@ -10,6 +10,7 @@ pub(crate) mod page_reload;
 pub(crate) mod page_relocation;
 pub(crate) mod page_takeover;
 pub(crate) mod persistence_tick;
+pub(crate) mod recovery_store;
 pub(crate) mod render_cycle;
 pub(crate) mod runner;
 pub(crate) mod save_alert;

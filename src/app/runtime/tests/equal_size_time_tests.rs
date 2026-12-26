@@ -118,12 +118,15 @@ fn no_save_overwrites_a_replaced_file_with_equal_size_and_time() {
                     );
                 }
             }
-            Save::Shutdown => process_shutdown(
-                &config,
-                &session.root,
-                &mut session.executor,
-                &mut session.runtime_state,
-            ),
+            Save::Shutdown => {
+                let message = process_shutdown(
+                    &config,
+                    &session.root,
+                    &mut session.executor,
+                    &mut session.runtime_state,
+                );
+                assert_eq!(message, None);
+            }
         }
         assert_eq!(session.file(PATH), EXTERNAL, "{save:?}");
 

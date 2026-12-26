@@ -1,0 +1,393 @@
+//! Recovery artifacts outside the workspace (`spec/95-persistence.md` §10.4).
+
+use std::fs;
+
+use tempfile::TempDir;
+
+use super::*;
+use crate::core::config::AppConfig;
+use crate::core::persistence::recovery::RecoveredPages;
+use crate::core::persistence::{load_document, recover_pages, write_recovery_artifact};
+
+/// A workspace with the pages A, B, C and D, whose texts are their names.
+struct Fixture {
+    temp: TempDir,
+    workspace: PathBuf,
+    config: AppConfig,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let temp = tempfile::tempdir().unwrap();
+        let fixture = Fixture {
+            workspace: temp.path().join("ws"),
+            config: AppConfig::default(),
+            temp,
+        };
+        fixture.create_files();
+        fixture
+    }
+
+    fn create_files(&self) {
+        let pages = self.workspace.join("pages");
+        fs::create_dir_all(&pages).unwrap();
+        for name in ["A", "B", "C", "D"] {
+            fs::write(pages.join(format!("{name}.md")), format!("- {name}\n")).unwrap();
+        }
+    }
+
+    fn load(&self) -> Document {
+        load_document(&self.workspace, &self.config).unwrap()
+    }
+
+    /// The document with `text` as the unsaved text of the page `name`.
+    fn edited(&self, name: &str, text: &str) -> Document {
+        let mut document = self.load();
+        let key = PageKey::from_name(name);
+        let block = document.get_page(&key).unwrap().root_blocks[0];
+        let block = document.get_block_mut(&block).unwrap();
+        block.delete_text(0, name.len());
+        block.insert_text(0, text);
+        document.mark_page_dirty(&key);
+        document
+    }
+
+    /// Store that text outside the workspace, as another session would.
+    fn store(&self, name: &str, text: &str) -> PathBuf {
+        let (path, pages) = self.write(&self.edited(name, text), None).unwrap();
+        assert_eq!(pages, 1);
+        path
+    }
+
+    fn write(&self, document: &Document, own: Option<&Path>) -> Option<(PathBuf, usize)> {
+        write_recovery_fallback(
+            document,
+            &self.workspace,
+            &self.config.persistence,
+            &HashSet::new(),
+            own,
+        )
+        .unwrap()
+    }
+
+    fn recover(&self) -> (Document, RecoveredPages) {
+        let mut document = self.load();
+        let found =
+            recover_pages(&mut document, &self.workspace, &self.config.persistence).unwrap();
+        (document, found)
+    }
+}
+
+fn text(document: &Document, name: &str) -> String {
+    let page = document.get_page(&PageKey::from_name(name)).unwrap();
+    let block = document.get_block(&page.root_blocks[0]).unwrap();
+    block.text_content().to_string()
+}
+
+fn names(found: &RecoveredPages) -> Vec<&str> {
+    let mut names: Vec<_> = found.keys.iter().map(PageKey::as_str).collect();
+    names.sort_unstable();
+    names
+}
+
+#[test]
+fn a_fallback_is_recovered_and_stays_until_it_is_removed() {
+    let fixture = Fixture::new();
+    let path = fixture.store("A", "unsaved");
+
+    for _ in 0..2 {
+        let (document, found) = fixture.recover();
+        assert_eq!(names(&found), ["a"]);
+        assert_eq!(text(&document, "A"), "unsaved");
+        assert_eq!(found.fallbacks.applied, std::slice::from_ref(&path));
+        assert!(found.fallbacks.withheld.is_empty());
+    }
+
+    remove_recovery_fallback(&path).unwrap();
+    remove_recovery_fallback(&path).unwrap();
+    let (document, found) = fixture.recover();
+    assert!(found.keys.is_empty() && found.fallbacks.applied.is_empty());
+    assert_eq!(text(&document, "A"), "A");
+}
+
+fn insert(document: &mut Document, name: &str, text: &str) {
+    let key = PageKey::from_name(name);
+    let block = document.get_page(&key).unwrap().root_blocks[0];
+    document.get_block_mut(&block).unwrap().insert_text(0, text);
+    document.mark_page_dirty(&key);
+}
+
+#[test]
+fn only_the_newest_artifact_of_a_session_counts() {
+    for fallback_last in [true, false] {
+        let fixture = Fixture::new();
+        let write = |document: &Document, outside: bool| {
+            if outside {
+                fixture.write(document, None).unwrap();
+            } else {
+                write_recovery_artifact(document, &fixture.workspace).unwrap();
+            }
+        };
+        let mut document = fixture.load();
+        insert(&mut document, "A", "older ");
+        insert(&mut document, "B", "saved since ");
+        write(&document, !fallback_last);
+        insert(&mut document, "A", "not ");
+        document.mark_page_clean(&PageKey::from_name("B"));
+        write(&document, fallback_last);
+
+        let (document, found) = fixture.recover();
+
+        assert_eq!(names(&found), ["a"], "{fallback_last}");
+        assert_eq!(text(&document, "A"), "not older A");
+        assert_eq!(text(&document, "B"), "B");
+        assert_eq!(found.fallbacks.applied.len(), 1);
+        assert_eq!(found.fallbacks.withheld, []);
+    }
+}
+
+/// The clock was an hour ahead when the session began and is right since.
+#[test]
+fn a_clock_which_is_set_back_does_not_make_newer_text_outdated() {
+    let fixture = Fixture::new();
+    let mut document = fixture.edited("A", "older");
+    let hour = std::time::Duration::from_secs(3600);
+    document.loaded_workspace.as_mut().unwrap().loaded_at.0 += hour;
+    write_recovery_artifact(&document, &fixture.workspace).unwrap();
+    insert(&mut document, "A", "not ");
+    let (path, _) = fixture.write(&document, None).unwrap();
+
+    let written = read_artifact(&path).unwrap().unwrap().stored_text();
+    assert!(written.unwrap().written > std::time::SystemTime::now() + hour / 2);
+    assert_eq!(text(&fixture.recover().0, "A"), "not older");
+}
+
+/// The drive is read-only when it is back, so the artifact there stays.
+#[test]
+fn text_which_a_later_session_has_recovered_does_not_come_back() {
+    let fixture = Fixture::new();
+    let mut first = fixture.edited("A", "one");
+    write_recovery_artifact(&first, &fixture.workspace).unwrap();
+    insert(&mut first, "A", "two ");
+    let (of_first, _) = fixture.write(&first, None).unwrap();
+
+    let mut previous = of_first;
+    for (before, added) in [("two one", "three "), ("three two one", "four ")] {
+        let (mut document, _) = fixture.recover();
+        assert_eq!(text(&document, "A"), before);
+        insert(&mut document, "A", added);
+        let (path, _) = fixture.write(&document, None).unwrap();
+        remove_recovery_fallback(&previous).unwrap();
+        previous = path;
+    }
+
+    let (document, found) = fixture.recover();
+    assert_eq!(text(&document, "A"), "four three two one");
+    assert_eq!(found.fallbacks.applied, [previous]);
+    assert_eq!(found.fallbacks.withheld, []);
+
+    // The first session was still running and has stored newer text.
+    insert(&mut first, "A", "own ");
+    write_recovery_artifact(&first, &fixture.workspace).unwrap();
+    let (document, found) = fixture.recover();
+    assert_eq!(text(&document, "A"), "own two one");
+    assert_eq!(found.fallbacks.withheld.len(), 1);
+}
+
+#[test]
+fn different_texts_of_two_sessions_are_recovered_one_after_the_other() {
+    let fixture = Fixture::new();
+    let first = fixture.store("A", "first");
+    fixture.store("A", "second");
+    fixture.store("A", "second");
+    fixture.store("B", "only here");
+
+    let (document, found) = fixture.recover();
+
+    assert_eq!(names(&found), ["a", "b"]);
+    assert_eq!(text(&document, "A"), "second");
+    assert_eq!(text(&document, "B"), "only here");
+    assert_eq!(found.fallbacks.applied.len(), 3);
+    let withheld = WithheldRecovery {
+        path: first.clone(),
+        pages: 1,
+        reason: WithheldReason::OtherText,
+    };
+    assert_eq!(found.fallbacks.withheld, [withheld]);
+
+    for path in found.fallbacks.applied {
+        remove_recovery_fallback(&path).unwrap();
+    }
+    let (document, found) = fixture.recover();
+    assert_eq!(text(&document, "A"), "first");
+    assert_eq!(found.fallbacks.applied, [first]);
+}
+
+/// The next artifact replaces that of the workspace, so it cannot wait.
+#[test]
+fn the_artifact_in_the_workspace_comes_first() {
+    let fixture = Fixture::new();
+    let document = fixture.edited("A", "in the workspace");
+    write_recovery_artifact(&document, &fixture.workspace).unwrap();
+    let path = crate::core::persistence::recovery_artifact_path_for_tests(&fixture.workspace);
+    let mut artifact: serde_json::Value =
+        serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    // As written by an older version.
+    for name in ["written", "session"] {
+        artifact.as_object_mut().unwrap().remove(name).unwrap();
+    }
+    fs::write(&path, artifact.to_string()).unwrap();
+    let newer = fixture.store("A", "outside");
+
+    let (document, found) = fixture.recover();
+
+    assert_eq!(text(&document, "A"), "in the workspace");
+    assert_eq!(found.fallbacks.withheld[0].path, newer);
+}
+
+#[test]
+fn a_fallback_is_left_alone_while_most_files_are_missing() {
+    let fixture = Fixture::new();
+    let path = fixture.store("A", "unsaved");
+    let drive = fixture.temp.path().join("unplugged");
+    fs::rename(&fixture.workspace, &drive).unwrap();
+    fs::create_dir_all(fixture.workspace.join("pages")).unwrap();
+    fs::write(fixture.workspace.join("pages/B.md"), "- B\n").unwrap();
+
+    let (document, found) = fixture.recover();
+
+    assert!(found.keys.is_empty());
+    assert!(document.get_page(&PageKey::from_name("A")).is_none());
+    assert!(found.fallbacks.applied.is_empty());
+    let withheld = WithheldRecovery {
+        path: path.clone(),
+        pages: 1,
+        reason: WithheldReason::FilesMissing,
+    };
+    assert_eq!(found.fallbacks.withheld, [withheld]);
+
+    fs::remove_dir_all(&fixture.workspace).unwrap();
+    fs::rename(&drive, &fixture.workspace).unwrap();
+    // Some files may have been deleted on another computer.
+    fs::remove_file(fixture.workspace.join("pages/C.md")).unwrap();
+    fs::remove_file(fixture.workspace.join("pages/D.md")).unwrap();
+
+    let (document, found) = fixture.recover();
+
+    assert_eq!(text(&document, "A"), "unsaved");
+    assert_eq!(found.fallbacks.applied, [path]);
+}
+
+#[test]
+fn only_the_fallbacks_of_the_workspace_are_found() {
+    let fixture = Fixture::new();
+    fixture.store("A", "unsaved");
+    let other = Fixture::new();
+    let theirs = other.store("A", "other workspace");
+    let folder = fallback_folder().unwrap();
+    fs::write(folder.join("broken.json"), "{").unwrap();
+    fs::write(folder.join("notes.txt"), "no artifact").unwrap();
+
+    let (document, found) = other.recover();
+
+    assert_eq!(text(&document, "A"), "other workspace");
+    assert_eq!(found.fallbacks.applied, [theirs]);
+    assert!(folder.join("broken.json").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_workspace_reached_through_a_link_is_the_same() {
+    let fixture = Fixture::new();
+    fixture.store("A", "unsaved");
+    let link = fixture.temp.path().join("link");
+    std::os::unix::fs::symlink(&fixture.workspace, &link).unwrap();
+    let linked = Fixture {
+        temp: tempfile::tempdir().unwrap(),
+        workspace: link,
+        config: AppConfig::default(),
+    };
+
+    assert_eq!(text(&linked.recover().0, "A"), "unsaved");
+}
+
+#[test]
+fn an_unreadable_artifact_in_the_workspace_does_not_hide_a_fallback() {
+    let fixture = Fixture::new();
+    fixture.store("A", "unsaved");
+    let path = crate::core::persistence::recovery_artifact_path_for_tests(&fixture.workspace);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, "{").unwrap();
+
+    assert_eq!(text(&fixture.recover().0, "A"), "unsaved");
+}
+
+/// It may be readable at the next opening, and with it the fallback.
+#[test]
+fn nothing_is_recovered_while_the_artifact_in_the_workspace_cannot_be_read() {
+    let fixture = Fixture::new();
+    let fallback = fixture.store("A", "unsaved");
+    let path = crate::core::persistence::recovery_artifact_path_for_tests(&fixture.workspace);
+    fs::create_dir_all(&path).unwrap();
+    let mut document = fixture.load();
+
+    let result = recover_pages(
+        &mut document,
+        &fixture.workspace,
+        &fixture.config.persistence,
+    );
+
+    assert!(result.is_err());
+    assert_eq!(text(&document, "A"), "A");
+    assert!(fallback.exists());
+}
+
+#[test]
+fn without_unsaved_pages_nothing_is_written() {
+    let fixture = Fixture::new();
+    // Not even the folder is needed.
+    fs::write(fallback_folder().unwrap(), "not a folder").unwrap();
+
+    assert_eq!(fixture.write(&fixture.load(), None), None);
+}
+
+#[test]
+fn a_session_writes_to_its_own_fallback_again() {
+    let fixture = Fixture::new();
+    let document = fixture.edited("A", "unsaved");
+    let (path, _) = fixture.write(&document, None).unwrap();
+
+    assert_eq!(fixture.write(&document, Some(&path)), Some((path, 1)));
+}
+
+/// A start without the drive creates the journal page of its day in the folder
+/// left behind.
+#[test]
+fn a_journal_alone_does_not_make_a_drive_connected() {
+    let fixture = Fixture::new();
+    let journals = fixture.workspace.join("journals");
+    fs::create_dir_all(&journals).unwrap();
+    fs::write(journals.join("2026_01_02.md"), "- day\n").unwrap();
+    assert_eq!(fixture.load().pages().count(), 5);
+    fs::remove_file(fixture.workspace.join("pages/C.md")).unwrap();
+    fs::remove_file(fixture.workspace.join("pages/D.md")).unwrap();
+    fs::remove_file(fixture.workspace.join("pages/B.md")).unwrap();
+    fixture.store("A", "unsaved");
+    fs::remove_file(fixture.workspace.join("pages/A.md")).unwrap();
+
+    let (_, found) = fixture.recover();
+
+    assert_eq!(names(&found), Vec::<&str>::new());
+    assert_eq!(found.fallbacks.withheld.len(), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn others_cannot_read_a_fallback() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let path = Fixture::new().store("A", "unsaved");
+
+    let folder = fs::metadata(path.parent().unwrap()).unwrap();
+    assert_eq!(folder.permissions().mode() & 0o777, 0o700);
+}

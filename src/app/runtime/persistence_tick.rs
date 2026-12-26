@@ -5,9 +5,9 @@ use crate::core::commands::CommandExecutor;
 use crate::core::config::AppConfig;
 use crate::core::git::{GitBatchStartOutcome, GitWorker, execute_commit_with_timeout_outcome};
 use crate::core::logging::LogLevel;
-use crate::core::persistence::{clear_recovery_artifact, write_recovery_artifact_excluding};
 
 use super::conflict_resolution::has_open_conflict;
+use super::recovery_store::{clear_recovery, may_be_stored, report_recovery, store_recovery};
 use super::save_pipeline::{maybe_schedule_autosave, process_autosave_pipeline};
 use super::state::AppRuntimeState;
 
@@ -25,7 +25,8 @@ pub(crate) fn process_persistence_tick(
 
     if executor.document.dirty_page_count() > 0 {
         let should_write_snapshot = runtime_state
-            .last_recovery_snapshot_time
+            .recovery
+            .last_snapshot
             .map(|ts| ts.elapsed() >= Duration::from_secs(1))
             .unwrap_or(true);
         if should_write_snapshot {
@@ -37,32 +38,22 @@ pub(crate) fn process_persistence_tick(
                 executor,
                 runtime_state,
             );
-            match write_recovery_artifact_excluding(&executor.document, workspace_dir, &excluded) {
-                Ok(_) => {
-                    runtime_state.last_recovery_snapshot_time = Some(Instant::now());
-                }
-                Err(e) => {
-                    crate::log_event!(
-                        LogLevel::Warn,
-                        "RECOVERY_WRITE_FAILED",
-                        "error" => e.to_string()
-                    );
-                }
-            }
+            let stored = store_recovery(
+                config,
+                workspace_dir,
+                &executor.document,
+                &mut runtime_state.recovery,
+                &excluded,
+            );
+            report_recovery(executor, runtime_state, &stored);
         }
-    } else if runtime_state.last_recovery_snapshot_time.is_some() {
-        match clear_recovery_artifact(workspace_dir) {
-            Ok(()) => {
-                runtime_state.last_recovery_snapshot_time = None;
-            }
-            Err(e) => {
-                crate::log_event!(
-                    LogLevel::Warn,
-                    "RECOVERY_CLEAR_FAILED",
-                    "error" => e.to_string()
-                );
-            }
-        }
+    } else if may_be_stored(&runtime_state.recovery) {
+        clear_recovery(
+            config,
+            workspace_dir,
+            &executor.document,
+            &mut runtime_state.recovery,
+        );
     }
 
     if executor.document.dirty_page_count() > 0 {

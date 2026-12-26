@@ -7,27 +7,29 @@ use crate::core::document::Document;
 use crate::core::logging::LogLevel;
 use crate::core::persistence::{
     PersistenceError, SaveConflictKind, SaveReport, is_new_page_without_text, save_dirty_pages,
-    write_recovery_artifact_excluding,
 };
 
+use super::recovery_store::{exit_message, store_recovery};
 use super::save_pipeline::flush_autosave_pipeline;
 
 type ShutdownSaveDirtyPagesFn =
     fn(&mut Document, &Path, &AppConfig) -> Result<SaveReport, PersistenceError>;
 
+/// Save what is unsaved. Returns what the user has to know after the terminal
+/// is restored, if text could not be stored in the workspace.
 pub(crate) fn process_shutdown(
     config: &AppConfig,
     workspace_dir: &Path,
     executor: &mut CommandExecutor,
     runtime_state: &mut AppRuntimeState,
-) {
+) -> Option<String> {
     process_shutdown_with_save_dirty_pages(
         config,
         workspace_dir,
         executor,
         runtime_state,
         save_dirty_pages,
-    );
+    )
 }
 
 fn process_shutdown_with_save_dirty_pages(
@@ -36,7 +38,7 @@ fn process_shutdown_with_save_dirty_pages(
     executor: &mut CommandExecutor,
     runtime_state: &mut AppRuntimeState,
     save_dirty_pages_fn: ShutdownSaveDirtyPagesFn,
-) {
+) -> Option<String> {
     #[cfg(feature = "perf")]
     crate::log_event!(
         LogLevel::Warn,
@@ -53,19 +55,15 @@ fn process_shutdown_with_save_dirty_pages(
         executor,
         runtime_state,
     );
+    let mut message = None;
     if executor.document.dirty_page_count() > 0 {
-        match write_recovery_artifact_excluding(&executor.document, workspace_dir, &excluded) {
-            Ok(_) => {
-                runtime_state.last_recovery_snapshot_time = Some(std::time::Instant::now());
-            }
-            Err(e) => {
-                crate::log_event!(
-                    LogLevel::Warn,
-                    "RECOVERY_WRITE_FAILED",
-                    "error" => e.to_string()
-                );
-            }
-        }
+        message = exit_message(&store_recovery(
+            config,
+            workspace_dir,
+            &executor.document,
+            &mut runtime_state.recovery,
+            &excluded,
+        ));
     }
 
     // Shutdown: Save dirty pages before exiting (spec 4.1)
@@ -145,19 +143,13 @@ fn process_shutdown_with_save_dirty_pages(
             }
             // Keep exactly the pages which are still unsaved and not settled;
             // with none left, this removes the artifact.
-            match write_recovery_artifact_excluding(
-                &executor.document,
+            message = exit_message(&store_recovery(
+                config,
                 workspace_dir,
+                &executor.document,
+                &mut runtime_state.recovery,
                 &settled_pages,
-            ) {
-                Ok(0) => runtime_state.last_recovery_snapshot_time = None,
-                Ok(_) => {}
-                Err(e) => crate::log_event!(
-                    LogLevel::Warn,
-                    "RECOVERY_WRITE_FAILED",
-                    "error" => e.to_string()
-                ),
-            }
+            ));
         }
         Err(e) => {
             crate::log_event!(
@@ -175,6 +167,7 @@ fn process_shutdown_with_save_dirty_pages(
     }
 
     runtime_state.save_pipeline.shutdown();
+    message
 }
 
 #[cfg(test)]

@@ -14,8 +14,8 @@ use crate::core::git::{
 use crate::core::logging::LogLevel;
 use crate::core::mounts::{MountConfigError, load_workspace_mounts};
 use crate::core::persistence::{
-    PersistenceError, SaveConflictKind, disconnected_folder, is_new_page_without_text,
-    load_document, recover_pages, settle_never_saved_page,
+    PersistenceError, RecoveryFallbacks, SaveConflictKind, disconnected_folder,
+    is_new_page_without_text, load_document, recover_pages, settle_never_saved_page,
 };
 
 #[cfg(test)]
@@ -35,6 +35,8 @@ pub(crate) struct WorkspaceOpenPreparation {
     /// Conflicts resolved while recovering dirty pages; shown once the
     /// executor exists.
     pub(crate) recovered_conflicts: Vec<crate::core::reload::ResolvedConflict>,
+    /// Recovery artifacts outside the workspace.
+    pub(crate) recovery_fallbacks: RecoveryFallbacks,
 }
 
 #[derive(Debug)]
@@ -180,13 +182,15 @@ where
 
     progress(crate::app::startup_progress::Stage::Document);
     let mut document = load(workspace_dir, config).map_err(WorkspaceOpenError::DocumentLoad)?;
-    let recovered_conflicts = recover_document_state(&mut document, workspace_dir, config);
+    let (recovered_conflicts, recovery_fallbacks) =
+        recover_document_state(&mut document, workspace_dir, config);
 
     Ok(WorkspaceOpenPreparation {
         document,
         git_startup_state,
         retained_stash_recovery_report,
         recovered_conflicts,
+        recovery_fallbacks,
     })
 }
 
@@ -267,7 +271,10 @@ fn recover_document_state(
     document: &mut Document,
     workspace_dir: &Path,
     config: &AppConfig,
-) -> Vec<crate::core::reload::ResolvedConflict> {
+) -> (
+    Vec<crate::core::reload::ResolvedConflict>,
+    RecoveryFallbacks,
+) {
     match recover_pages(document, workspace_dir, &config.persistence) {
         Ok(found) if !found.keys.is_empty() => {
             let recovered = found
@@ -285,16 +292,18 @@ fn recover_document_state(
             for page_key in &found.never_saved {
                 settle_never_saved_page(document, page_key, workspace_dir, &config.persistence);
             }
-            resolve_recovered_conflicts(document, workspace_dir, config, &found.keys)
+            let conflicts =
+                resolve_recovered_conflicts(document, workspace_dir, config, &found.keys);
+            (conflicts, found.fallbacks)
         }
-        Ok(_) => Vec::new(),
+        Ok(found) => (Vec::new(), found.fallbacks),
         Err(error) => {
             crate::log_event!(
                 LogLevel::Warn,
                 "RECOVERY_LOAD_FAILED",
                 "error" => error.to_string()
             );
-            Vec::new()
+            Default::default()
         }
     }
 }

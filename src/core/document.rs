@@ -480,9 +480,67 @@ impl Page {
     }
 }
 
+/// The workspace a document was loaded from.
+#[derive(Debug, Clone)]
+pub(crate) struct LoadedWorkspace {
+    /// Another one for each loading, so also for each running Sinota.
+    pub(crate) session: Uuid,
+    /// Its folder without links.
+    pub(crate) resolved: Option<std::path::PathBuf>,
+    /// Which folder was at its path, see [`LoadedWorkspace::folder_id_of`].
+    pub(crate) folder_id: Option<(u64, u64)>,
+    /// The unsaved text of earlier sessions which this one has recovered.
+    pub(crate) recovered: Vec<StoredText>,
+    /// When it was loaded, for [`LoadedWorkspace::now`].
+    pub(crate) loaded_at: (std::time::SystemTime, std::time::Instant),
+}
+
+/// The unsaved text of a session as it was stored at one time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct StoredText {
+    pub(crate) session: String,
+    pub(crate) written: std::time::SystemTime,
+}
+
+impl LoadedWorkspace {
+    pub(crate) fn at(folder: &std::path::Path) -> Self {
+        Self {
+            session: Uuid::new_v4(),
+            resolved: folder.canonicalize().ok(),
+            folder_id: Self::folder_id_of(folder),
+            recovered: Vec::new(),
+            loaded_at: (std::time::SystemTime::now(), std::time::Instant::now()),
+        }
+    }
+
+    /// The time for this session. It never goes back, also if the clock is set.
+    pub(crate) fn now(&self) -> std::time::SystemTime {
+        self.loaded_at.0 + self.loaded_at.1.elapsed()
+    }
+
+    /// Device and inode of `folder`. Another drive at its path has others. The
+    /// standard library does not offer them on Windows.
+    pub(crate) fn folder_id_of(folder: &std::path::Path) -> Option<(u64, u64)> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let folder = std::fs::metadata(folder).ok()?;
+            Some((folder.dev(), folder.ino()))
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = folder;
+            None
+        }
+    }
+}
+
 /// The main document structure
 #[derive(Debug, Clone)]
 pub struct Document {
+    /// `None` if it was not loaded from disk.
+    pub(crate) loaded_workspace: Option<LoadedWorkspace>,
+
     /// All blocks in the document, indexed by BlockId
     blocks: HashMap<BlockId, Block>,
 
@@ -526,6 +584,7 @@ impl Document {
     /// Create a new empty document
     pub fn new() -> Self {
         Document {
+            loaded_workspace: None,
             blocks: HashMap::new(),
             pages: HashMap::new(),
             root_block_page_index: HashMap::new(),

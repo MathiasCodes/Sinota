@@ -567,6 +567,10 @@ The application MAY auto-save after structural changes to reduce data-loss risk.
 - On abnormal exit, that artifact is used on next startup to restore unsaved local mutations.
 - Recovery load happens before normal editing/reload flow continues.
 - On clean shutdown, recovery artifact is cleared, unless pages could not be saved.
+- While the workspace cannot be written, for example because its drive is disconnected, the
+  artifact is kept in the local state directory (`95-persistence.md` §10.4). If shutdown
+  leaves unsaved text there, or can store it nowhere, Sinota prints a message with the
+  place or the cause to stderr after the terminal is restored. The exit code stays 0.
 - Recovery is durability-oriented and does not introduce block-level trash/safety-net behavior.
 
 ---

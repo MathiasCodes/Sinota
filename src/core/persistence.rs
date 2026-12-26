@@ -21,6 +21,7 @@ mod markdown_io;
 mod page_places;
 mod pathing;
 mod recovery;
+mod recovery_fallback;
 mod save;
 mod validation_log;
 
@@ -414,6 +415,15 @@ pub fn recover_dirty_pages(
 }
 
 pub use recovery::{recover_pages, settle_never_saved_page};
+pub use recovery_fallback::{
+    RecoveryFallbacks, WithheldReason, remove_recovery_fallback, write_recovery_fallback,
+};
+
+/// The folder of the recovery artifacts outside the workspace in this test.
+#[cfg(test)]
+pub(crate) fn recovery_fallback_folder_for_tests() -> std::path::PathBuf {
+    recovery_fallback::fallback_folder().unwrap()
+}
 
 pub fn is_externally_modified(page: &Page, file_path: &std::path::Path) -> bool {
     save::is_externally_modified(page, file_path)
@@ -441,7 +451,7 @@ pub fn load_document(
 
 pub use conflict::{SaveConflict, SaveConflictKind, detect_disk_conflict, detect_page_conflict};
 pub use conflict::{adopt_written_file, is_new_page_without_text, read_unchanged_page_file};
-pub use disconnected::disconnected_folder;
+pub use disconnected::{disconnected_folder, is_workspace_disconnected};
 pub(crate) use duplicate_ids::{log_within_file_duplicates, make_cross_page_duplicates_temporary};
 pub use gitignore::WorkspaceGitignore;
 pub use page_places::PagePlaces;

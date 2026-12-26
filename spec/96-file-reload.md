@@ -135,14 +135,19 @@ again, and leaves the page as it is.
 disconnected, its files are not deleted. Sinota recognises this while pages with a known
 file are loaded from there:
 - For a mount, its folder is missing, cannot be listed or is completely empty.
-- For the workspace, both the pages and the journals directory are missing.
+- For the workspace, both the pages and the journals directory are missing. On Linux and
+  macOS also if another folder is at its path than the one loaded, and fewer than half of
+  up to 50 loaded page files exist there. Journals count only if no other page is loaded
+  and there are at least three of them. An earlier start without the drive can have created
+  both directories, and the journal of its day, in the folder left behind.
 
 Its pages then stay loaded with their unsaved text. Sinota writes no page and no conflict
 copy there and creates no folder for them. Saving a page there fails like any other save
 (§4.4): an alert names the page and the folder, and autosave retries it. Once the drive
 is back, the page is saved, or the change on disk is resolved as a conflict (§4.3).
 Renaming, deleting and moving such a page, pasting an image into it and moving a page
-into such a mount fail without any change.
+into such a mount fail without any change. While the workspace itself is disconnected, its
+unsaved text is kept for recovery on the local computer (`95-persistence.md` §10.4).
 A mount which was emptied, or a workspace whose two directories were deleted, on purpose
 looks the same; its pages stay until the next start, and a page with unsaved text until
 its folder holds a file again.

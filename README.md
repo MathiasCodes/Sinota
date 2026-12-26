@@ -143,6 +143,10 @@ nothing is written to it.
 - Journal pages are regular Markdown files with date-based naming
   (`journals/YYYY_MM_DD.md`).
 - Sinota keeps no database. Your files are the source of truth.
+- Unsaved text is kept for recovery after a crash in `.sinota/recovery/` of the workspace.
+  While the workspace cannot be written, for example because its drive is disconnected, it
+  is kept in `~/.local/state/sinota/recovery/` (Windows:
+  `%LOCALAPPDATA%\sinota\recovery\`) and recovered when you open the workspace again.
 
 ### Markdown Files Not Written by Sinota
 

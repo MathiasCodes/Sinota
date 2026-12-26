@@ -34,6 +34,7 @@ pub(crate) struct StartupContext {
     pub(crate) executor: CommandExecutor,
     pub(crate) git_startup_state: crate::app::workspace_open::StartupGitState,
     pub(crate) recovered_conflicts: Vec<crate::core::reload::ResolvedConflict>,
+    pub(crate) recovery_fallbacks: crate::core::persistence::RecoveryFallbacks,
     pub(crate) startup_timings: crate::app::startup_timing::StartupTimings,
 }
 
@@ -208,6 +209,7 @@ pub(crate) fn initialize_startup_context(
         executor,
         git_startup_state: workspace_open.git_startup_state,
         recovered_conflicts: workspace_open.recovered_conflicts,
+        recovery_fallbacks: workspace_open.recovery_fallbacks,
         startup_timings,
     }
 }
@@ -225,6 +227,7 @@ fn empty_workspace_open() -> crate::app::workspace_open::WorkspaceOpenPreparatio
         git_startup_state: crate::app::workspace_open::StartupGitState::default(),
         retained_stash_recovery_report: None,
         recovered_conflicts: Vec::new(),
+        recovery_fallbacks: Default::default(),
     }
 }
 

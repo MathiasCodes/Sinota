@@ -1222,6 +1222,35 @@ History-pruning isolation rule:
   equality and is not a startup Git divergence.
 - Recovery scope is page-content durability only; no block-level trash/safety-net semantics.
 
+**While the workspace cannot be written.** The artifact lies in the workspace
+(`.sinota/recovery/`). If the drive of the workspace is disconnected
+(`96-file-reload.md` §4.2) or the artifact cannot be written there, it is written to a
+file of its own in the local state directory instead:
+- `$XDG_STATE_HOME/sinota/recovery/`, by default `~/.local/state/sinota/recovery/`; on
+  Windows `%LOCALAPPDATA%\sinota\recovery\`. On Unix, Sinota creates the directory
+  readable for the user alone.
+- The file names the workspace by its absolute path and up to 50 of its page files, or of
+  its journal files if there are no others.
+- Each session, which is one opening of the workspace by one running Sinota, writes only
+  to its own file.
+- Recovery creates nothing in the folder of a disconnected workspace.
+- Once the artifact is written in the workspace again, or nothing is unsaved any more,
+  the file is removed.
+- Opening the workspace recovers these files together with the artifact in the
+  workspace. A file stays until its text is saved or in another artifact.
+- Of each session only the newest artifact counts. An artifact whose text a later session
+  has recovered and stored again is outdated as well, for example if it could not be
+  removed from a read-only drive.
+- If two sessions left different text of the same page, the one in the workspace is
+  recovered first, otherwise the newest. The file of the other is left alone until the
+  next opening, and a warning says so. By then the first text is saved, so the other
+  becomes a conflict copy (`96-file-reload.md` §4.3).
+- If fewer than half of the named files exist when the workspace is opened, its drive is
+  probably still disconnected. The file is then left alone and a warning names it.
+- If the text can be stored in neither place, an alert says so, once until it can be.
+- If quitting leaves text in the state directory, or can store it nowhere, Sinota says so
+  after the terminal is restored (`90-application-lifecycle.md` §4.5).
+
 ---
 
 ## 12. Performance Considerations

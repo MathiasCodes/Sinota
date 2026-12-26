@@ -2316,6 +2316,47 @@ color = "Default"
 }
 
 #[test]
+fn state_directory_is_absolute_or_unknown() {
+    type Case = (
+        &'static [(&'static str, &'static str)],
+        Option<&'static str>,
+    );
+    #[cfg(not(target_os = "windows"))]
+    let cases: [Case; 5] = [
+        (
+            &[("XDG_STATE_HOME", "/state"), ("HOME", "/home/me")],
+            Some("/state/sinota"),
+        ),
+        (
+            &[("XDG_STATE_HOME", "state"), ("HOME", "/home/me")],
+            Some("/home/me/.local/state/sinota"),
+        ),
+        (
+            &[("HOME", "/home/me")],
+            Some("/home/me/.local/state/sinota"),
+        ),
+        (&[("HOME", "")], None),
+        (&[], None),
+    ];
+    #[cfg(target_os = "windows")]
+    let cases: [Case; 3] = [
+        (
+            &[("LOCALAPPDATA", r"C:\Users\me\AppData\Local")],
+            Some(r"C:\Users\me\AppData\Local\sinota"),
+        ),
+        (&[("LOCALAPPDATA", "Local")], None),
+        (&[], None),
+    ];
+    for (variables, expected) in cases {
+        let found = io::state_dir_from(|name| {
+            let (_, value) = variables.iter().find(|(known, _)| *known == name)?;
+            Some(value.into())
+        });
+        assert_eq!(found, expected.map(PathBuf::from), "{variables:?}");
+    }
+}
+
+#[test]
 fn test_theme_rejects_non_colour_callout_fields() {
     for field in [
         "label = \"x\"",

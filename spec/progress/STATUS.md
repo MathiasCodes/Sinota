@@ -68,6 +68,13 @@ After the tests and the push, the user decides on the next packages of backlog d
 - Test by hand: edit `README.md` in the workspace root, end Sinota with `kill -9` two
   seconds later and add `README.md` to `.gitignore`. After the next start, your text must be
   in that file a few seconds later, and `pages/` must hold no conflict copy.
+- Test by hand: open a workspace on a USB drive, edit a page, unplug the drive at once and
+  quit after a few seconds. A message must name a file on your computer. Start Sinota
+  without the drive: if it opens an empty workspace at the same path, a warning must name
+  the file again. Quit and connect the drive. If the system uses another path for it now,
+  delete the folder left behind and connect it again. Start Sinota and, if another
+  workspace opens, choose this one in the workspace switcher: the text must be there, and
+  in the page a few seconds later.
 - Test by hand: while Sinota runs, add `pages/Later.md` to `.gitignore` of the workspace and
   create that file. It must not appear in Quick Open. Remove the line again: after a few
   seconds the page must appear without a restart.

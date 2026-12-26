@@ -210,6 +210,11 @@ pub fn get_config_dir() -> PathBuf {
     io::get_config_dir_impl()
 }
 
+/// Get the Sinota directory for state on this computer, if there is one.
+pub fn get_state_dir() -> Option<PathBuf> {
+    io::state_dir_from(|name| std::env::var_os(name))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThemePathResolution {
     pub path: PathBuf,
