@@ -2,24 +2,29 @@
 
 ## Current
 
-Nothing in progress. The backlog defects on saving, disconnected drives, block excerpts
-and file watching are fixed (packages 1 to 4) and wait for the full check and the tests
-by hand below.
+Nothing in progress. The fixes for the last code review are on the branch
+`claude/pensive-thompson-vvbafq` and not yet in `main`. CI passes there on Linux and
+Windows; on `main` its Windows job fails until the branch is merged. Start new work from
+this branch until then.
 
 ## Next
 
-After the tests and the push, the user decides on the next packages of backlog defects:
+After the merge and the tests by hand, the user decides on the next packages of backlog
+defects:
 
-5. Recovery after a crash and temporary save files in Git
+5. Recovery artifacts which cannot be read, and temporary save files in Git
 6. Block IDs and open code fences
 7. Needless conflict copies and lost or repeated alerts
 8. Clicks on query blocks; changing only the case of a page name on Windows
+9. Images of pages moved to another workspace; what is left on disconnected drives
 
 ## Waiting for the user
 
+- Merge the branch named above into `main`. A release needs this first.
+- Confirm or change the behaviour marked "to confirm" in the first section of the
+  backlog. It was chosen without asking and is already specified and implemented.
 - Set `jobs = 4` under `[build]` in `~/.cargo/config.toml`, so that builds cannot
   exhaust the memory even if an agent forgets the limit in `AGENTS.md`.
-- Run the full check before the next push: `CARGO_BUILD_JOBS=4 ./check.sh`.
 - Test by hand: add `pages/Hidden.md` to `.gitignore` of the workspace, create that file
   with a text and start Sinota. Follow a link `[[Hidden]]` and type at once. The file must
   stay as it is, a conflict copy must hold your text and a warning must name both. Without
@@ -87,7 +92,7 @@ After the tests and the push, the user decides on the next packages of backlog d
   The file must stay as it is and a conflict copy must hold your text.
 - Run `./check-docker.sh` once; agents have no access to Docker. It has to install
   cargo-deny, and tests which rely on file permissions have to pass or skip as root.
-- Decisions: see the first section of the backlog.
+- Other decisions: see the first section of the backlog.
 
 ## Blockers
 

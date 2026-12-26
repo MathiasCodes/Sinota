@@ -31,8 +31,8 @@ initiative that introduced it), and `testing` (test infrastructure).
 | [85-git-integration.md](85-git-integration.md) | domain | Git repository detection, status display and actions | 15, 40, 50, 97, 147 | — |
 | [90-application-lifecycle.md](90-application-lifecycle.md) | domain | Entry point, terminal setup, main loop, shutdown | 40, 50, 80, 97 | — |
 | [92-versioning-and-releases.md](92-versioning-and-releases.md) | domain | Application version semantics and bump rules | — | — |
-| [95-persistence.md](95-persistence.md) | domain | Native Markdown file format, block identity, page properties, parsing and serialisation | 20, 60, 80, 85, 90 | — |
-| [96-file-reload.md](96-file-reload.md) | feature | Detection and reloading of externally modified files | 50, 61, 90, 95 | — |
+| [95-persistence.md](95-persistence.md) | domain | Native Markdown file format, block identity, page properties, parsing and serialisation | 20, 60, 80, 85, 90 | File location of pages, `.gitignore`, moving pages to another workspace, crash recovery |
+| [96-file-reload.md](96-file-reload.md) | feature | Detection and reloading of externally modified files | 50, 61, 90, 95 | Conflict copies, disconnected drives |
 | [97-workspace-management.md](97-workspace-management.md) | domain | Workspace state file, workspace switching, terminal title | 15, 50, 90, 95 | — |
 | [98-internationalization.md](98-internationalization.md) | domain | Localisation of user-visible UI strings | 15, 90 | — |
 | [100-ui-integration-testing.md](100-ui-integration-testing.md) | testing | Automated UI integration testing strategy | — | — |

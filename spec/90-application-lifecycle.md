@@ -433,9 +433,7 @@ The application uses OS-native file watching (via the `notify` crate) to detect 
      a conflict copy page, loads the disk version into the original page (or
      removes the page if the file was deleted), and does not overwrite the
      external version.
-   - A save of a dirty page does not overwrite changed external file contents,
-     except for the known limit of Move to Another Workspace
-     (`95-persistence.md`).
+   - A save of a dirty page does not overwrite changed external file contents.
    - This path does not introduce an interactive conflict prompt in v1.
 
 5. **User Notification:**

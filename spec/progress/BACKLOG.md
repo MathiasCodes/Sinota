@@ -11,6 +11,16 @@ fixed, decided or moved to a task file; Git history is the archive.
 
 ## Decisions for the user
 
+- **To confirm: place of unsaved text**: while the drive of a workspace is disconnected, its
+  unsaved text is kept outside the workspace, in the local state directory
+  (`spec/95` §10.4). Until it is recovered, page text lies there in plain form.
+- **To confirm: folder left behind**: on Linux and macOS a workspace also counts as
+  disconnected if another folder is at its path and holds fewer than half of its pages
+  (`spec/96` §4.2). Windows cannot tell the folders apart.
+- **To confirm: text of two sessions**: if two sessions left different text of the same page,
+  the second is recovered at the next opening, as a conflict copy (`spec/95` §10.4).
+- **To confirm: loaded page excluded since**: if a changed `.gitignore` excludes the file of a
+  loaded page, the page stays loaded until the next start (`spec/95` §2.1.1).
 - **Quotes in table cells**: smart quotes in table editor cells.
 - **Quote folding**: in page-link and tag autocomplete and the property browser.
 - **Line breaks in table-cell links**: `spec/70` §3.1.
@@ -188,6 +198,11 @@ fixed, decided or moved to a task file; Git history is the archive.
 
 ## Upkeep
 
+- **Windows errors not found by the local check**: on Linux, `./check.sh` builds nothing for
+  Windows, so tests which did not compile there were noticed only in CI. With the Rust target
+  `x86_64-pc-windows-gnu` and the MinGW compiler installed, `cargo check --locked
+  --all-targets --all-features --target x86_64-pc-windows-gnu` finds such errors in less
+  than a minute. It could become a stage of `check.sh`. Failing tests still need CI.
 - **Test logs left in the temporary folder**: `init_test_logging` (`logging.rs`)
   keeps its folder in a static, which is never dropped. Every test run leaves a
   `test.log` of about 6 MB in `/tmp`, which many systems hold in memory.

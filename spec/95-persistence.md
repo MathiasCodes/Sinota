@@ -180,7 +180,8 @@ Controlled by `[persistence] respect_gitignore` (default: `true`).
   its file.
 
 **Scope:**
-- Only the workspace-root `.gitignore` is consulted.
+- Only the workspace-root `.gitignore` is consulted, and for the files of a mount only the
+  one in the root of that mount (`147-mountable-markdown-directories.md` §4).
 - Parent-directory gitignore files and the global Git gitignore are not read.
 - This keeps the filter predictable and workspace-local.
 
