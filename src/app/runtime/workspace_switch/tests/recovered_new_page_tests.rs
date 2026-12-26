@@ -9,7 +9,9 @@ use super::recovered_page_tests::{IDLE, config, start, start_with, tick, wait};
 use crate::app::runtime::background_tick::process_background_tick;
 use crate::core::document::{Document, PageKey, PageOrigin};
 use crate::core::journal::format_journal_filename;
-use crate::core::persistence::{save_dirty_pages, write_recovery_artifact};
+#[cfg(unix)]
+use crate::core::persistence::save_dirty_pages;
+use crate::core::persistence::write_recovery_artifact;
 
 /// Leave the recovery artifact of a new page "local" which was never saved.
 fn crash_before_first_save(workspace: &Path, name: &str, origin: Option<PageOrigin>) {

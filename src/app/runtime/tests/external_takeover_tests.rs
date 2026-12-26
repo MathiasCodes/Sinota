@@ -416,7 +416,6 @@ pub(super) fn set_read_only(session: &Session, read_only: bool) -> bool {
 }
 
 /// Let the retry interval pass.
-#[cfg(unix)]
 pub(super) fn pass_retry_interval(session: &mut Session) {
     let now = Instant::now();
     let state = &mut session.runtime_state;
