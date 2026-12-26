@@ -9,7 +9,7 @@ use crate::app::runtime::save_pipeline::{flush_autosave_pipeline, maybe_schedule
 use crate::core::commands::CommandExecutor;
 use crate::core::config::AppConfig;
 use crate::core::cursor::Cursor;
-use crate::core::document::{PageKey, PageOrigin};
+use crate::core::document::{LineEnding, PageKey, PageOrigin};
 use crate::core::file_watcher::FileEvent;
 use crate::core::index::LinkIndex;
 use crate::core::persistence::load_document;
@@ -309,7 +309,9 @@ fn a_new_mounted_page_takes_over_no_file() {
     let mut session = Session::new("kb/Foo.md", "Foo");
     let document = &mut session.executor.document;
     let key = document.get_or_create_page("New".to_string()).key.clone();
-    document.get_page_mut(&key).unwrap().origin = PageOrigin::Mounted {
+    let page = document.get_page_mut(&key).unwrap();
+    page.line_ending = LineEnding::Lf;
+    page.origin = PageOrigin::Mounted {
         mount_alias: "kb".to_string(),
         relative_path: "New.md".into(),
     };

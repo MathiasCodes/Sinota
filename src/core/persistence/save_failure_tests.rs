@@ -4,7 +4,7 @@
 use std::fs;
 
 use crate::core::config::AppConfig;
-use crate::core::document::{Document, PageKey, PageOrigin};
+use crate::core::document::{Document, LineEnding, PageKey, PageOrigin};
 use crate::core::persistence::{
     prepare_page_save, save_dirty_pages, save_document, write_prepared_page_save_checked,
 };
@@ -20,6 +20,7 @@ enum Cause {
 
 fn add_page(document: &mut Document, name: &str) -> PageKey {
     let key = document.get_or_create_page(name.to_string()).key.clone();
+    document.get_page_mut(&key).unwrap().line_ending = LineEnding::Lf;
     let block = document.create_block_with_text(name);
     assert!(document.add_root_block_to_page(&key, block));
     document.mark_page_dirty(&key);

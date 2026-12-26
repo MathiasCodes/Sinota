@@ -10,7 +10,7 @@ use crate::core::clipboard::{
 use crate::core::commands::{Command, CommandExecutor, EditorMode};
 use crate::core::config::AppConfig;
 use crate::core::cursor::Cursor;
-use crate::core::document::{FileSignature, PageKey, PageOrigin};
+use crate::core::document::{FileSignature, LineEnding, PageKey, PageOrigin};
 use crate::core::file_watcher::FileEvent;
 use crate::core::git::{GitOperation, GitOperationError, GitStatus, GitWorker};
 use crate::core::index::LinkIndex;
@@ -1912,6 +1912,7 @@ fn process_background_tick_mounted_other_file_reported_before_the_moved_one_keep
     page.key = key.clone();
     // A saved page whose file was moved unchanged.
     page.file_signature = file_signature_from_path(&moved_path);
+    page.line_ending = LineEnding::Lf;
     executor.document.insert_page(page);
     let block_id = executor.document.create_block_with_text("old content");
     executor.document.add_root_block_to_page(&key, block_id);

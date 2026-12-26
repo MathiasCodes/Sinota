@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use super::SwitchContext;
 use super::recovered_page_tests::{IDLE, config, start, start_with, tick, wait};
 use crate::app::runtime::background_tick::process_background_tick;
-use crate::core::document::{Document, PageKey, PageOrigin};
+use crate::core::document::{Document, LineEnding, PageKey, PageOrigin};
 use crate::core::journal::format_journal_filename;
 #[cfg(unix)]
 use crate::core::persistence::save_dirty_pages;
@@ -20,8 +20,10 @@ fn crash_before_first_save(workspace: &Path, name: &str, origin: Option<PageOrig
     let key = PageKey::from_name(name);
     let block = document.create_block_with_text("local");
     assert!(document.add_root_block_to_page(&key, block));
+    let page = document.get_page_mut(&key).unwrap();
+    page.line_ending = LineEnding::Lf;
     if let Some(origin) = origin {
-        document.get_page_mut(&key).unwrap().origin = origin;
+        page.origin = origin;
     }
     document.mark_page_dirty(&key);
     write_recovery_artifact(&document, workspace).unwrap();
@@ -277,6 +279,7 @@ fn file_is_not_overwritten_while_the_conflict_copy_cannot_be_written() {
 fn new_page(document: &mut Document, text: &str) {
     document.get_or_create_page("Page".to_string());
     let key = PageKey::from_name("Page");
+    document.get_page_mut(&key).unwrap().line_ending = LineEnding::Lf;
     let block = document.create_block_with_text(text);
     assert!(document.add_root_block_to_page(&key, block));
     document.mark_page_dirty(&key);

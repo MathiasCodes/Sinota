@@ -1,7 +1,7 @@
 use super::super::test_helpers::*;
 #[allow(unused_imports)]
 use super::super::*;
-use crate::core::document::{BlockType, Page, PageKey, PageOrigin};
+use crate::core::document::{BlockType, LineEnding, Page, PageKey, PageOrigin};
 use crate::core::index::LinkIndex;
 use crate::core::navigation_history::HistoryEntry;
 use crate::core::persistence::page_file_path;
@@ -899,6 +899,8 @@ fn run_on_never_saved_page(command: Command, content: &str) -> (PathBuf, tempfil
     let mut persistence = crate::core::config::PersistenceConfig::default();
     persistence.delete.strategy = crate::core::config::DeleteStrategy::HardDelete;
     executor.set_persistence_context(workspace.path().to_path_buf(), persistence.clone());
+    let page = executor.document.get_page_mut(&page_key).unwrap();
+    page.line_ending = LineEnding::Lf;
     let file = page_file_path(&page_key, "Plan", workspace.path(), &persistence, true).unwrap();
     std::fs::write(&file, content).unwrap();
 
@@ -952,6 +954,8 @@ fn moving_a_dirty_page_into_a_mount_continues_with_the_written_target() {
     let config = crate::core::config::AppConfig::default();
     let (mut executor, page_key, block_id) = setup_executor_on_page("Plan");
     executor.set_persistence_context(workspace.path().to_path_buf(), config.persistence.clone());
+    let page = executor.document.get_page_mut(&page_key).unwrap();
+    page.line_ending = LineEnding::Lf;
     crate::core::persistence::save_page(
         &mut executor.document,
         &page_key,

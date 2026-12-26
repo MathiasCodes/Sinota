@@ -18,7 +18,7 @@ use crate::app::runtime::save_pipeline::maybe_schedule_autosave;
 use crate::app::runtime::state::AppRuntimeState;
 use crate::core::commands::{Command, CommandExecutor, StatusAlertLevel};
 use crate::core::config::AppConfig;
-use crate::core::document::{BlockId, PageKey, PageOrigin};
+use crate::core::document::{BlockId, LineEnding, PageKey, PageOrigin};
 use crate::core::file_watcher::FileEvent;
 use crate::core::index::LinkIndex;
 use crate::core::persistence::save_dirty_pages;
@@ -65,6 +65,9 @@ impl Fixture {
             .get_or_create_page(name.to_string())
             .key
             .clone();
+        // The tests compare whole files, also on Windows.
+        let page = executor.document.get_page_mut(&key).unwrap();
+        page.line_ending = LineEnding::Lf;
         let block = executor.document.create_block_with_text(text);
         assert!(executor.document.add_root_block_to_page(&key, block));
         executor.document.mark_page_dirty(&key);
