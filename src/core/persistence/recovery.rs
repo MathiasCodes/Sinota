@@ -4,10 +4,10 @@ use std::path::{Component, Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::core::config::PersistenceConfig;
-use crate::core::document::{BlockId, Document, FileSignature, PageKey, PageOrigin};
+use crate::core::document::{BlockId, Document, FileSignature, LineEnding, PageKey, PageOrigin};
 use crate::core::mounts::load_workspace_mounts;
 
-use super::{PageFile, PersistenceError};
+use super::{PageFile, PagePlaces, PersistenceError, display_name_from_filename};
 
 #[cfg(test)]
 use super::AtomicWriteFailpoint;
@@ -35,6 +35,13 @@ struct RecoveryPageSnapshot {
     /// it was never saved or its file is gone.
     #[serde(default)]
     mount: Option<RecoveryMount>,
+    /// File of a local page (`Page::local_path`), needed in the same case.
+    #[serde(default)]
+    local_path: Option<PathBuf>,
+    /// Style of the file, needed in the same case. Missing in artifacts of older
+    /// versions.
+    #[serde(default)]
+    line_ending: Option<LineEnding>,
 }
 
 /// Tell an entry which says `null` from a missing one.
@@ -87,6 +94,26 @@ fn is_mount_file(path: &Path) -> bool {
     path.components()
         .all(|component| matches!(component, Component::Normal(_)))
         && path.extension().is_some_and(|extension| extension == "md")
+}
+
+/// The origin of the page `key` at a recorded local path, if loading would read
+/// that file as this page. Another path could lead a save to any file.
+fn local_origin_at(
+    path: &Path,
+    key: &PageKey,
+    workspace_dir: &Path,
+    places: &PagePlaces,
+) -> Option<PageOrigin> {
+    let climbs = path
+        .components()
+        .any(|component| matches!(component, Component::ParentDir));
+    let name = path.file_name()?.to_str()?;
+    if climbs || PageKey::from_name(&display_name_from_filename(name)) != *key {
+        return None;
+    }
+    places
+        .origin_by_place(&workspace_dir.join(path))
+        .filter(|origin| !matches!(origin, PageOrigin::Mounted { .. }))
 }
 
 /// Persist a recovery artifact for all dirty pages.
@@ -155,6 +182,11 @@ fn write_recovery_artifact_impl(
                 }),
                 _ => None,
             },
+            local_path: page
+                .local_path
+                .clone()
+                .filter(|path| path.to_str().is_some()),
+            line_ending: Some(page.line_ending),
         });
     }
 
@@ -218,11 +250,13 @@ pub fn clear_recovery_artifact(workspace_dir: &Path) -> Result<(), PersistenceEr
 /// Recover unsaved dirty pages from a previously persisted recovery artifact.
 ///
 /// Returns the recovered page keys. If no artifact exists, returns an empty vector.
+/// Assumes the default directories; [`recover_pages`] takes the configured ones.
 pub fn recover_dirty_pages(
     document: &mut Document,
     workspace_dir: &Path,
 ) -> Result<Vec<PageKey>, PersistenceError> {
-    recover_pages(document, workspace_dir).map(|recovered| recovered.keys)
+    let config = PersistenceConfig::default();
+    recover_pages(document, workspace_dir, &config).map(|recovered| recovered.keys)
 }
 
 /// The pages taken from a recovery artifact.
@@ -255,6 +289,7 @@ pub fn settle_never_saved_page(
 pub fn recover_pages(
     document: &mut Document,
     workspace_dir: &Path,
+    config: &PersistenceConfig,
 ) -> Result<RecoveredPages, PersistenceError> {
     let path = recovery_artifact_path(workspace_dir);
     if !path.exists() {
@@ -269,6 +304,7 @@ pub fn recover_pages(
 
     let mut recovered = RecoveredPages::default();
     let mounts = load_workspace_mounts(workspace_dir).unwrap_or_default();
+    let places = PagePlaces::new(workspace_dir, &mounts, config);
 
     for snapshot in artifact.pages {
         let page_file =
@@ -292,6 +328,14 @@ pub fn recover_pages(
                 mount_alias: mount.alias,
                 relative_path: mount.relative_path,
             };
+        } else if let Some(local_path) = snapshot.local_path
+            && let Some(origin) = local_origin_at(&local_path, &page_key, workspace_dir, &places)
+        {
+            recovered_page.origin = origin;
+            recovered_page.local_path = Some(local_path);
+        }
+        if let Some(line_ending) = snapshot.line_ending {
+            recovered_page.line_ending = line_ending;
         }
         // The loaded page knows where the file is now.
         let preserved = document.get_page(&page_key).map(|page| {

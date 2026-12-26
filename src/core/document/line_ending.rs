@@ -6,7 +6,7 @@
 use std::borrow::Cow;
 
 /// Line-ending style used when writing a page file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum LineEnding {
     /// `\n`
     Lf,

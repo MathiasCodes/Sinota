@@ -263,6 +263,36 @@ fn disabled_git_emits_only_document_stage_and_loads_once() {
     );
 }
 
+/// The file is not loaded any more and lies below a configured folder, where the
+/// name of a new page would be written in another way.
+#[test]
+fn recovery_keeps_the_file_in_a_configured_folder() {
+    let workspace = TempDir::new().unwrap();
+    let mut config = AppConfig::default();
+    config.persistence.pages_directory = "notes".to_string();
+    let file = workspace.path().join("notes/100%.md");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(&file, "- text\n").unwrap();
+    let page_key = PageKey::from_name("100%");
+    let mut document = load_document(workspace.path(), &config).unwrap();
+    document.mark_page_dirty(&page_key);
+    write_recovery_artifact(&document, workspace.path()).unwrap();
+    fs::write(workspace.path().join(".gitignore"), "*.md\n").unwrap();
+
+    let preparation = prepare_workspace_open_with(
+        workspace.path(),
+        &config,
+        |_, _| StartupGitState::default(),
+        load_document,
+    )
+    .unwrap();
+
+    assert!(preparation.recovered_conflicts.is_empty());
+    let page = preparation.document.get_page(&page_key).unwrap();
+    assert!(page.dirty);
+    assert_eq!(page.local_path.as_deref(), Some(Path::new("notes/100%.md")));
+}
+
 #[test]
 fn recovery_overlays_the_post_git_base_document_and_remains_dirty() {
     let workspace = TempDir::new().unwrap();

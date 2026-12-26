@@ -142,6 +142,10 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Conflict copies after an update**: the recovery artifact holds a hash from
   `DefaultHasher` (`pathing.rs`), which may differ between Rust versions. After a crash
   followed by an update, every recovered page can then get a conflict copy.
+- **Conflict copy for a recovered page in a folder configured with `..`**: recovery rejects
+  every recorded path with `..` (`local_origin_at` in `recovery.rs`). With for example
+  `pages_directory = "../notes"`, a page whose file is not loaded any more and whose name
+  is written in another way for new pages (`100%.md`) gets a needless conflict copy.
 - **Several conflict copies for a rejected file**: copies are written before a reload is
   rejected because of an alias. Typing on then gives another copy at every retry, and
   pages reloaded together with the rejected one are affected too (`page_takeover.rs`).

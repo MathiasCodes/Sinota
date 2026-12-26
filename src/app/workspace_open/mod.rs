@@ -268,7 +268,7 @@ fn recover_document_state(
     workspace_dir: &Path,
     config: &AppConfig,
 ) -> Vec<crate::core::reload::ResolvedConflict> {
-    match recover_pages(document, workspace_dir) {
+    match recover_pages(document, workspace_dir, &config.persistence) {
         Ok(found) if !found.keys.is_empty() => {
             let recovered = found
                 .keys

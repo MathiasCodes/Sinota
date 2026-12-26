@@ -141,7 +141,9 @@ pub struct PersistenceConfig {
   at a place that is scanned and has the same page key, the page continues with that
   file. While the page's own file exists, the other one is a duplicate and is not
   loaded.
-- Crash recovery keeps the location and, for a mounted page, the mount.
+- Crash recovery keeps the location, the line-ending style and, for a mounted page, the
+  mount, also if the file is not loaded at the next start because it is gone or excluded
+  by `.gitignore` since.
 
 **File discovery:**
 - All `.md` files in `journals/` directory are scanned recursively on startup; only
