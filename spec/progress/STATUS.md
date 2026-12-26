@@ -2,15 +2,11 @@
 
 ## Current
 
-Nothing in progress. The fixes for the last code review are on the branch
-`claude/pensive-thompson-vvbafq` and not yet in `main`. CI passes there on Linux and
-Windows; on `main` its Windows job fails until the branch is merged. Start new work from
-this branch until then.
+Nothing in progress. The fixes for the last code review wait for the tests by hand below.
 
 ## Next
 
-After the merge and the tests by hand, the user decides on the next packages of backlog
-defects:
+After the tests by hand, the user decides on the next packages of backlog defects:
 
 5. Recovery artifacts which cannot be read, and temporary save files in Git
 6. Block IDs and open code fences
@@ -20,7 +16,6 @@ defects:
 
 ## Waiting for the user
 
-- Merge the branch named above into `main`. A release needs this first.
 - Confirm or change the behaviour marked "to confirm" in the first section of the
   backlog. It was chosen without asking and is already specified and implemented.
 - Set `jobs = 4` under `[build]` in `~/.cargo/config.toml`, so that builds cannot
