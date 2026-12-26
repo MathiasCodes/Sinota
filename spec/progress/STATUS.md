@@ -35,6 +35,9 @@ effect.
 - Test by hand: swap the file names of two pages with referenced blocks outside Sinota.
   Each page must show the text of its file. Edit both, wait for the autosave: the block
   references must still work and the `id::` lines must still be in the files.
+- Test by hand: make the folder of a mount read-only, edit a page in it and a local page,
+  and wait without typing. The local page must be saved and an alert must name the other.
+  Make the folder writable again: the page must be saved without a further edit.
 - Test the cargo-deny install of `check-docker.sh`; agents have no access to Docker.
 - Decisions: see the first section of the backlog.
 

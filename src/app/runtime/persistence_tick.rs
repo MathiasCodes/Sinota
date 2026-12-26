@@ -7,6 +7,7 @@ use crate::core::git::{GitBatchStartOutcome, GitWorker, execute_commit_with_time
 use crate::core::logging::LogLevel;
 use crate::core::persistence::{clear_recovery_artifact, write_recovery_artifact_excluding};
 
+use super::conflict_resolution::has_open_conflict;
 use super::save_pipeline::{maybe_schedule_autosave, process_autosave_pipeline};
 use super::state::AppRuntimeState;
 
@@ -18,6 +19,8 @@ pub(crate) fn process_persistence_tick(
     git_worker: Option<&GitWorker>,
 ) {
     process_autosave_pipeline(config, executor, runtime_state, git_worker);
+    // A conflict may have been resolved since the last autosave completed.
+    request_due_git_sync(config, executor, runtime_state);
     maybe_start_pending_autosave_git_sync(config, workspace_dir, runtime_state, git_worker);
 
     if executor.document.dirty_page_count() > 0 {
@@ -70,6 +73,29 @@ pub(crate) fn process_persistence_tick(
     }
 
     maybe_start_pending_autosave_git_sync(config, workspace_dir, runtime_state, git_worker);
+}
+
+/// Request the Git sync for what autosave has written, once nothing but pages
+/// which cannot be saved is unsaved. Those do not hold it back.
+pub(crate) fn request_due_git_sync(
+    config: &AppConfig,
+    executor: &CommandExecutor,
+    runtime_state: &mut AppRuntimeState,
+) {
+    if !runtime_state.unsynced_autosave
+        || !config.git.enabled
+        || !config.git.auto_commit_push_on_autosave
+    {
+        return;
+    }
+    let only_failed_pages_unsaved = executor.document.get_dirty_pages().iter().all(|page| {
+        runtime_state.save_failures.contains_key(&page.key)
+            && !has_open_conflict(runtime_state, &page.key)
+    });
+    if only_failed_pages_unsaved {
+        runtime_state.pending_autosave_git_sync = true;
+        runtime_state.unsynced_autosave = false;
+    }
 }
 
 fn maybe_start_pending_autosave_git_sync(

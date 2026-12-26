@@ -12,6 +12,8 @@ pub(crate) mod page_takeover;
 pub(crate) mod persistence_tick;
 pub(crate) mod render_cycle;
 pub(crate) mod runner;
+pub(crate) mod save_alert;
+pub(crate) mod save_failure;
 pub(crate) mod save_pipeline;
 pub(crate) mod shutdown;
 pub(crate) mod state;

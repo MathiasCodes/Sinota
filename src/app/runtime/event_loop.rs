@@ -22,6 +22,7 @@ pub(crate) struct EventLoopGateResult {
     pub(crate) git_status_updated: bool,
     pub(crate) should_continue_without_render: bool,
     pub(crate) duration_repaint_requested: bool,
+    pub(crate) alert_repaint_requested: bool,
 }
 
 pub(crate) fn tasks_overview_day_rollover(
@@ -291,6 +292,7 @@ where
     let mut git_status_updated = false;
     let mut should_continue_without_render = false;
     let mut duration_repaint_requested = false;
+    let mut alert_repaint_requested = false;
 
     if polled_event.is_none() {
         if poll_event(Duration::from_millis(16))? {
@@ -333,6 +335,8 @@ where
 
                 duration_repaint_requested =
                     refresh_running_cockpit_duration(executor, runtime_state);
+                // Raised by the persistence or the background tick.
+                alert_repaint_requested = runtime_state.alert_frame_requested;
 
                 if !git_running_changed
                     && !git_status_updated
@@ -342,6 +346,7 @@ where
                     && !inline_image_followup_render_due
                     && !tasks_overview_day_changed
                     && !duration_repaint_requested
+                    && !alert_repaint_requested
                 {
                     should_continue_without_render = true;
                 }
@@ -356,6 +361,7 @@ where
         git_status_updated,
         should_continue_without_render,
         duration_repaint_requested,
+        alert_repaint_requested,
     })
 }
 
@@ -397,6 +403,9 @@ mod tests {
 
     use super::*;
     use crate::ui::inline_images::InlineImageRenderMachine;
+
+    #[path = "save_alert_tests.rs"]
+    mod save_alert_tests;
 
     #[path = "wrapped_duration_tests.rs"]
     mod wrapped_duration_tests;

@@ -615,7 +615,8 @@ pub(crate) fn info_box_rect(
         .unwrap_or(1)
         .clamp(1, max_box_width.saturating_sub(2));
     let box_width = (content_width + 2).min(max_box_width) as u16;
-    let box_height = (lines.len().clamp(1, 4) + 2) as u16;
+    // The caller's wrapping limits the number of lines.
+    let box_height = (lines.len().max(1) + 2).min(area.height as usize) as u16;
 
     let x = match position {
         crate::core::config::InfoBoxPosition::TopLeft

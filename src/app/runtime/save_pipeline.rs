@@ -4,18 +4,24 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::{self, JoinHandle};
 
 use crate::core::commands::CommandExecutor;
+use crate::core::commands::StatusAlertLevel;
 use crate::core::config::AppConfig;
 use crate::core::document::{FileSignature, PageKey};
 use crate::core::file_watcher::FileEvent;
 use crate::core::git::GitWorker;
 use crate::core::logging::LogLevel;
 use crate::core::persistence::{
-    PageWriteOutcome, PreparedPageSave, SaveConflict, SaveWarning, prepare_page_save,
+    PageWriteOutcome, PreparedPageSave, SaveConflict, SaveFailure, SaveWarning, prepare_page_save,
     write_prepared_page_save_checked,
 };
 use crate::core::view_mode::ViewMode;
 
 use super::conflict_resolution::register_save_conflict;
+use super::persistence_tick::request_due_git_sync;
+use super::save_alert::show_notice;
+use super::save_failure::{
+    SaveBoundary, forget_settled_save_failures, is_waiting_for_retry, report_save_failures,
+};
 use super::state::{AppRuntimeState, PendingLocalSave};
 
 #[derive(Debug, Clone)]
@@ -27,6 +33,8 @@ struct PreparedAutosavePage {
 #[derive(Debug, Clone)]
 struct PreparedAutosaveRequest {
     pages: Vec<PreparedAutosavePage>,
+    /// Pages which could not be prepared.
+    failed: Vec<SaveFailure>,
 }
 
 #[derive(Debug)]
@@ -39,13 +47,13 @@ struct CompletedAutosavePage {
 
 #[derive(Debug)]
 struct AutosaveCompletion {
-    total_pages: usize,
     requested_pages: Vec<RequestedAutosavePage>,
     saved_pages: Vec<CompletedAutosavePage>,
     /// Pages whose file diverged from the agreed base right before the write;
     /// nothing was written for them.
     conflicts: Vec<SaveConflict>,
-    error: Option<String>,
+    /// Pages which could not be prepared or written.
+    failed: Vec<SaveFailure>,
 }
 
 #[derive(Debug, Clone)]
@@ -147,6 +155,7 @@ pub(crate) fn process_autosave_pipeline(
     runtime_state: &mut AppRuntimeState,
     git_worker: Option<&GitWorker>,
 ) {
+    forget_settled_save_failures(executor, runtime_state);
     while let Some(completion) = runtime_state.save_pipeline.try_recv_completion() {
         apply_autosave_completion(config, executor, runtime_state, git_worker, completion);
         start_queued_autosave(runtime_state);
@@ -165,21 +174,22 @@ pub(crate) fn maybe_schedule_autosave(
         return;
     }
 
+    // Conflicted pages and failed pages which wait for their next attempt.
+    let mut held_back = runtime_state.conflict_blocked_pages.clone();
+    held_back.extend(
+        runtime_state
+            .save_failures
+            .iter()
+            .filter(|(key, _)| is_waiting_for_retry(runtime_state, key))
+            .map(|(key, record)| (key.clone(), record.retry_at)),
+    );
     let Some(request) = prepare_autosave_request(
         &mut executor.document,
         workspace_dir,
         config,
-        &runtime_state.conflict_blocked_pages,
+        &held_back,
         &runtime_state.pending_file_events,
-    )
-    .unwrap_or_else(|error| {
-        crate::log_event!(
-            LogLevel::Warn,
-            "AUTOSAVE_PREPARE_FAILED",
-            "error" => error.to_string()
-        );
-        None
-    }) else {
+    ) else {
         return;
     };
 
@@ -237,10 +247,10 @@ fn execute_autosave_request(
     request: PreparedAutosaveRequest,
     written_signatures: &mut HashMap<PathBuf, FileSignature>,
 ) -> AutosaveCompletion {
-    let total_pages = request.pages.len();
     let requested_pages = requested_pages_from_request(&request);
     let mut saved_pages = Vec::new();
     let mut conflicts = Vec::new();
+    let mut failed = request.failed;
 
     for page in request.pages {
         let known_own: Vec<FileSignature> = written_signatures
@@ -264,24 +274,18 @@ fn execute_autosave_request(
                 page_key: page.prepared.page_key,
                 kind,
             }),
-            Err(error) => {
-                return AutosaveCompletion {
-                    total_pages,
-                    requested_pages,
-                    saved_pages,
-                    conflicts,
-                    error: Some(error.to_string()),
-                };
-            }
+            Err(error) => failed.push(SaveFailure {
+                page_key: page.prepared.page_key,
+                error: error.to_string(),
+            }),
         }
     }
 
     AutosaveCompletion {
-        total_pages,
         requested_pages,
         saved_pages,
         conflicts,
-        error: None,
+        failed,
     }
 }
 
@@ -289,12 +293,12 @@ fn prepare_autosave_request(
     document: &mut crate::core::document::Document,
     workspace_dir: &Path,
     config: &AppConfig,
-    conflict_blocked_pages: &HashMap<PageKey, std::time::Instant>,
+    held_back: &HashMap<PageKey, std::time::Instant>,
     pending_file_events: &VecDeque<FileEvent>,
-) -> Result<Option<PreparedAutosaveRequest>, crate::core::persistence::PersistenceError> {
-    // A page with an unresolved save conflict is never written. Neither is one
-    // with a waiting deletion: a save pending again before every tick would
-    // defer it without end.
+) -> Option<PreparedAutosaveRequest> {
+    // A held-back page is not written: a conflicted one never, a failed one not
+    // before its next attempt. Neither is one with a waiting deletion: a save
+    // pending again before every tick would defer it without end.
     let deletion_waiting: HashSet<&str> = pending_file_events
         .iter()
         .filter_map(|event| match event {
@@ -305,25 +309,31 @@ fn prepare_autosave_request(
     let dirty_pages: Vec<(PageKey, u64)> = document
         .get_dirty_pages()
         .into_iter()
-        .filter(|page| !conflict_blocked_pages.contains_key(&page.key))
+        .filter(|page| !held_back.contains_key(&page.key))
         .filter(|page| !deletion_waiting.contains(page.key.as_str()))
         .map(|page| (page.key.clone(), page.dirty_generation))
         .collect();
 
     if dirty_pages.is_empty() {
-        return Ok(None);
+        return None;
     }
 
     let mut pages = Vec::with_capacity(dirty_pages.len());
+    let mut failed = Vec::new();
     for (page_key, dirty_generation) in dirty_pages {
-        let prepared = prepare_page_save(document, &page_key, workspace_dir, config)?;
-        pages.push(PreparedAutosavePage {
-            prepared,
-            dirty_generation,
-        });
+        match prepare_page_save(document, &page_key, workspace_dir, config) {
+            Ok(prepared) => pages.push(PreparedAutosavePage {
+                prepared,
+                dirty_generation,
+            }),
+            Err(error) => failed.push(SaveFailure {
+                page_key,
+                error: error.to_string(),
+            }),
+        }
     }
 
-    Ok(Some(PreparedAutosaveRequest { pages }))
+    Some(PreparedAutosaveRequest { pages, failed })
 }
 
 fn apply_autosave_completion(
@@ -333,16 +343,6 @@ fn apply_autosave_completion(
     git_worker: Option<&GitWorker>,
     completion: AutosaveCompletion,
 ) {
-    if let Some(error) = completion.error.as_deref() {
-        crate::log_event!(
-            LogLevel::Warn,
-            "AUTOSAVE_FAILED",
-            "error" => error,
-            "saved_pages" => completion.saved_pages.len(),
-            "requested_pages" => completion.total_pages
-        );
-    }
-
     clear_pending_local_saves(runtime_state, &completion.requested_pages);
 
     for conflict in &completion.conflicts {
@@ -357,7 +357,9 @@ fn apply_autosave_completion(
     }
 
     let mut repaired_frontmatter = false;
+    let saved_any = !completion.saved_pages.is_empty();
     for saved_page in completion.saved_pages {
+        runtime_state.save_failures.remove(&saved_page.page_key);
         runtime_state
             .conflict_copy_records
             .remove(&saved_page.page_key);
@@ -392,32 +394,31 @@ fn apply_autosave_completion(
     }
 
     if repaired_frontmatter {
-        executor.set_status_warning(
+        show_notice(
+            executor,
+            runtime_state,
+            StatusAlertLevel::Warning,
             rust_i18n::t!("persistence.alert.frontmatter_children_repaired").to_string(),
         );
     }
 
-    if completion.error.is_none() && executor.document.dirty_page_count() == 0 {
+    report_save_failures(
+        executor,
+        runtime_state,
+        &completion.failed,
+        SaveBoundary::Autosave,
+    );
+
+    if executor.document.dirty_page_count() == 0 {
         runtime_state.last_change_time = None;
     }
 
-    let autosave_fully_caught_up =
-        completion.error.is_none() && executor.document.dirty_page_count() == 0;
-
-    if completion.error.is_none()
-        && completion.total_pages > 0
-        && let Some(worker) = git_worker
-    {
+    if saved_any && let Some(worker) = git_worker {
         worker.trigger_check();
     }
 
-    if autosave_fully_caught_up
-        && completion.total_pages > 0
-        && config.git.enabled
-        && config.git.auto_commit_push_on_autosave
-    {
-        runtime_state.pending_autosave_git_sync = true;
-    }
+    runtime_state.unsynced_autosave |= saved_any;
+    request_due_git_sync(config, executor, runtime_state);
 }
 
 fn start_queued_autosave(runtime_state: &mut AppRuntimeState) {
@@ -425,9 +426,20 @@ fn start_queued_autosave(runtime_state: &mut AppRuntimeState) {
         return;
     }
 
-    let Some(request) = runtime_state.save_pipeline.take_queued_autosave() else {
+    let Some(mut request) = runtime_state.save_pipeline.take_queued_autosave() else {
         return;
     };
+    // Prepared while the save before was running: pages which failed in it
+    // wait for their next attempt.
+    request
+        .pages
+        .retain(|page| !is_waiting_for_retry(runtime_state, &page.prepared.page_key));
+    request
+        .failed
+        .retain(|failure| !is_waiting_for_retry(runtime_state, &failure.page_key));
+    if request.pages.is_empty() && request.failed.is_empty() {
+        return;
+    }
 
     if let Err(error) = start_autosave_request(runtime_state, request) {
         crate::log_event!(
@@ -500,3 +512,7 @@ fn start_autosave_request(
 #[cfg(test)]
 #[path = "tests/save_pipeline_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "tests/save_failure_tests.rs"]
+mod failure_tests;

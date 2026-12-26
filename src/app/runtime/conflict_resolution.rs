@@ -7,7 +7,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use crate::core::commands::CommandExecutor;
+use crate::core::commands::{CommandExecutor, StatusAlertLevel};
 use crate::core::config::AppConfig;
 use crate::core::document::PageKey;
 use crate::core::file_watcher::FileEvent;
@@ -19,10 +19,11 @@ use crate::core::persistence::{
 };
 use crate::core::reload::{ConflictCopy, ResolvedConflict, write_conflict_copy};
 
+use super::save_alert::show_notice;
 use super::state::AppRuntimeState;
 
 /// Delay before an unresolved conflict is retried.
-const CONFLICT_RETRY_INTERVAL: Duration = Duration::from_secs(2);
+pub(super) const CONFLICT_RETRY_INTERVAL: Duration = Duration::from_secs(2);
 
 /// A conflict copy already written for a page whose resolution has not
 /// finished (for example because loading the disk version failed). It lets a
@@ -39,9 +40,22 @@ pub(crate) struct ConflictCopyRecord {
 
 /// Keep a page blocked and schedule its next resolution attempt.
 pub(crate) fn block_for_retry(runtime_state: &mut AppRuntimeState, page_key: &PageKey) {
+    runtime_state.save_failures.remove(page_key);
     runtime_state
         .conflict_blocked_pages
         .insert(page_key.clone(), Instant::now() + CONFLICT_RETRY_INTERVAL);
+}
+
+/// Whether a change on disk of the page is not dealt with yet, however it was
+/// found.
+pub(crate) fn has_open_conflict(runtime_state: &AppRuntimeState, page_key: &PageKey) -> bool {
+    runtime_state.conflict_blocked_pages.contains_key(page_key)
+        || runtime_state.parked_events.contains_key(page_key)
+        || runtime_state.rejected_takeovers.contains_key(page_key)
+        || runtime_state
+            .pending_file_events
+            .iter()
+            .any(|event| matches!(event, FileEvent::Deleted(key) if key == page_key.as_str()))
 }
 
 /// Set the changed file of `page_key` aside until the next retry, because a
@@ -71,6 +85,7 @@ fn queue_due_parked_events(runtime_state: &mut AppRuntimeState, now: Instant) {
 /// Mark a page as conflicted so autosave skips it until it is resolved, and
 /// schedule its resolution on the next background tick.
 pub(crate) fn register_save_conflict(runtime_state: &mut AppRuntimeState, page_key: &PageKey) {
+    runtime_state.save_failures.remove(page_key);
     runtime_state
         .conflict_blocked_pages
         .entry(page_key.clone())
@@ -215,9 +230,7 @@ pub(crate) fn write_copy_or_block(
                 error = error.to_string()
             )
             .to_string();
-            executor.set_status_error(message.clone());
-            runtime_state.flash_message = Some(message);
-            runtime_state.flash_pending_clear = true;
+            show_notice(executor, runtime_state, StatusAlertLevel::Error, message);
             crate::log_event!(
                 LogLevel::Error,
                 "SAVE_CONFLICT_COPY_FAILED",
@@ -247,9 +260,7 @@ pub(crate) fn announce_conflict_resolved(
     };
     let message =
         rust_i18n::t!(key, page = page_name, copy = copy.display_name.as_str()).to_string();
-    executor.set_status_warning(message.clone());
-    runtime_state.flash_message = Some(message);
-    runtime_state.flash_pending_clear = true;
+    show_notice(executor, runtime_state, StatusAlertLevel::Warning, message);
     crate::log_event!(
         LogLevel::Warn,
         "SAVE_CONFLICT_RESOLVED",
@@ -353,9 +364,7 @@ pub(crate) fn report_reload_failed_after_copy(
         error = error
     )
     .to_string();
-    executor.set_status_error(message.clone());
-    runtime_state.flash_message = Some(message);
-    runtime_state.flash_pending_clear = true;
+    show_notice(executor, runtime_state, StatusAlertLevel::Error, message);
     crate::log_event!(
         LogLevel::Error,
         "SAVE_CONFLICT_RELOAD_FAILED",

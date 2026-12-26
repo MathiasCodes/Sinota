@@ -513,7 +513,7 @@ After processing any event (or on timeout):
 ### 4.1 Graceful Shutdown
 On receiving `Quit` command or interrupt signal:
 
-1. **Save state** — If persistence enabled, save document (Phase J); log any save errors but continue shutdown
+1. **Save state** — If persistence enabled, save document (Phase J); log any save errors but continue shutdown. Pages that could not be saved, and only those, stay in the recovery artifact (§4.5)
 2. **Restore terminal**:
    - Show cursor
    - Disable bracketed paste if it was enabled
@@ -541,14 +541,16 @@ The application MAY auto-save after structural changes to reduce data-loss risk.
 - Trigger commands: `SplitBlock`, `MergeWithPrevious` (DeleteBackward at block start), `Indent`, `Outdent`
 - Debounce: At most one auto-save per 5 seconds since last save trigger
 - Scope: Save only affected pages if supported; full-document save is acceptable
-- Errors: Log auto-save errors at warning level; do not block user flow
+- Errors: Log auto-save errors at warning level and show the alert of
+  `96-file-reload.md` §4.4; do not block user flow. The other pages are still saved
 - Dirty tracking for auto-save eligibility MUST be command-based and mode-independent:
   Select-mode mutating commands are included.
 - Optional Git follow-up: when `git.auto_commit_push_on_autosave` is enabled
   and the autosave succeeds, the runtime MUST schedule a background Git
   commit-and-push using the configured Git commit message.
 - Autosave-triggered Git work MUST start only after the file save completes
-  successfully and MUST NOT block the editor event loop.
+  successfully and MUST NOT block the editor event loop. Pages that cannot be
+  written do not hold it back if other pages were saved.
 - If a Git operation is already running when autosave succeeds, the runtime
   MUST queue at most one follow-up autosave Git sync; additional autosaves
   while queued/running coalesce into that single pending run.
@@ -560,7 +562,7 @@ The application MAY auto-save after structural changes to reduce data-loss risk.
 - Runtime MUST persist a recovery artifact for unsaved dirty-page mutations.
 - On abnormal exit, that artifact is used on next startup to restore unsaved local mutations.
 - Recovery load happens before normal editing/reload flow continues.
-- On clean shutdown, recovery artifact is cleared.
+- On clean shutdown, recovery artifact is cleared, unless pages could not be saved.
 - Recovery is durability-oriented and does not introduce block-level trash/safety-net behavior.
 
 ---

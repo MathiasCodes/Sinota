@@ -222,6 +222,14 @@ Failure rules:
   a later save.
 - Sinota MUST not expose a truncated or half-written destination page file after
   a failed save
+- A page that cannot be prepared or written MUST NOT keep other pages from being
+  saved. This applies to autosave, the save before a Git command, workspace switch and
+  shutdown.
+- Autosave retries a failed page at an interval of a few seconds, not on every
+  tick. The other saves always try it.
+- An alert names the page and the cause. For several pages it names one of them and
+  the number of the others. Autosave shows it once per page until that page has been
+  saved.
 
 ---
 

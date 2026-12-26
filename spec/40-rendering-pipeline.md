@@ -517,6 +517,9 @@ Visual guidance:
   - Shown when an active warning/error exists.
   - Not auto-hidden by timeout.
   - Persists until user dismisses it (`DismissAlerts`) or app exits.
+  - Alerts of saves and save conflicts are drawn at once, also without input. Those
+    that arise before a frame has drawn the box share it, one below the other.
+  - Each alert takes at most four lines; the box never exceeds the viewport.
 - **Link-Target Box**:
   - Shown only when a link context is available:
     - Edit mode: cursor is on a link.

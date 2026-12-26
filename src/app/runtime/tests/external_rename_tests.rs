@@ -528,10 +528,11 @@ fn page_moved_under_the_same_key_during_a_retry_backoff_stays_loaded() {
 }
 
 /// A workspace in which the dirty page `foo` is preceded in every autosave by a
-/// page which cannot be written, so that `foo` is never reached.
+/// page which cannot be written.
 fn session_with_failing_save() -> Session {
     let other = "pages/Other.md";
-    // The order of the pages in a save differs from document to document.
+    // The order of the pages in a save differs from document to document, and a
+    // failure must not keep the pages after it waiting.
     loop {
         let files = [("pages/Foo.md", content()), (other, "- other\n".into())];
         let files = files.each_ref().map(|(path, text)| (*path, text.as_str()));

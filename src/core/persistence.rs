@@ -178,6 +178,16 @@ pub struct SaveReport {
     /// Pages whose write was skipped because their file changed or vanished
     /// on disk (spec/96-file-reload.md section 4.3). They stay dirty.
     pub conflicts: Vec<SaveConflict>,
+    /// Pages which could not be prepared or written. They stay dirty; the
+    /// other pages of the save are not affected.
+    pub failed: Vec<SaveFailure>,
+}
+
+/// A page which could not be saved, with the cause.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SaveFailure {
+    pub page_key: PageKey,
+    pub error: String,
 }
 
 impl SaveReport {
@@ -186,6 +196,7 @@ impl SaveReport {
             saved_pages,
             warnings: Vec::new(),
             conflicts: Vec::new(),
+            failed: Vec::new(),
         }
     }
 
@@ -421,6 +432,9 @@ mod tests;
 
 #[cfg(test)]
 mod file_location_tests;
+
+#[cfg(test)]
+mod save_failure_tests;
 
 #[cfg(test)]
 mod line_ending_tests;

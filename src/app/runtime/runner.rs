@@ -641,7 +641,7 @@ pub(crate) fn run_app(cli_request: CliRequest, process_start: Instant) -> io::Re
             synthetic_escape,
             file_events_processed,
             git_status_updated,
-            duration_repaint_requested,
+            repaint_requested,
         ) = if let Some(event) = pending_terminal_event.take() {
             (Some(event), false, false, false, false)
         } else {
@@ -665,7 +665,7 @@ pub(crate) fn run_app(cli_request: CliRequest, process_start: Instant) -> io::Re
                 poll_gate.synthetic_escape,
                 poll_gate.file_events_processed,
                 poll_gate.git_status_updated,
-                poll_gate.duration_repaint_requested,
+                poll_gate.duration_repaint_requested || poll_gate.alert_repaint_requested,
             )
         };
 
@@ -683,7 +683,7 @@ pub(crate) fn run_app(cli_request: CliRequest, process_start: Instant) -> io::Re
             git_status_updated,
             scroll_debounce_expired,
             runtime_state.inline_image_followup_render_pending,
-            duration_repaint_requested,
+            repaint_requested,
         );
 
         // --- [SEAM-INPUT-ROOT] root input dispatch ---

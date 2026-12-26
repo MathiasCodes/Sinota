@@ -23,15 +23,18 @@ fixed, decided or moved to a task file; Git history is the archive.
   original is deleted, its block IDs become temporary, and the next save drops the
   `id::` lines. The same probably happens if files swapped names while Sinota was not
   running after a crash: `resolve_conflict_headless` reloads the recovered pages singly.
-- **One unwritable page stops other saves**: a write error ends the whole autosave,
-  shutdown save or workspace switch (`save_pipeline.rs`, `save_dirty_pages`), for
-  example a linking page in a read-only mount after a rename.
 - **Autosave overwrites a restored older version**: the save worker remembers its last
   write per file for good (`written_signatures` in `save_pipeline.rs`). If another
   program restores exactly that content later, an autosave before the watcher event
   takes it for Sinota's own write and overwrites it.
 - **Changed `mounts.toml` with equal size and time**: the cache in `mounts.rs` takes it as
   unchanged. If a mount path changed, saves still go to the old folder until a restart.
+- **Recovered pages wait for an edit**: after a restart or a switch, recovered pages are
+  dirty, but the autosave timer (`last_change_time`) starts empty. They are neither saved
+  nor reported until the next edit; the text stays in the recovery artifact.
+- **Temporary save files in a commit**: Git stages with `add_all` (`commands.rs`) and does
+  not exclude `.sinota-save-*.tmp`. A sync that runs while a page is written can commit
+  and push such a file.
 - **Late deletion event for a recreated page**: `handle_deleted_page_event`
   (`background_tick.rs`) writes a conflict copy only for a page with a known file. If a
   deleted page is created again and edited before the event arrives and before its
@@ -116,6 +119,12 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Second conflict copy after a rename**: `conflict_copy_records` keeps the old page
   key. If a copy was written but the external version could not be loaded, renaming the
   page writes another copy, against `spec/96` §4.3 step 6.
+- **Save reported as failed after the file was replaced**: if only flushing the folder
+  fails, as on some network file systems (`sync_parent_directory` in `atomic_write.rs`),
+  the page counts as not saved. The next attempt takes the own file for an external
+  change and writes a conflict copy.
+- **Conflict copy for a page of a missing mount**: if the mount alias is gone at the next
+  start, a recovered page probably counts as deleted and gets a conflict copy.
 - **Conflict copy for an own save**: if the autosave replaces a file while an earlier event
   for it is being handled, the checks in `handle_modified_page_event` can read different
   contents and take the own save for an external change. The Undo history is lost too.

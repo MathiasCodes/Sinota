@@ -6,7 +6,7 @@ use crate::app::main_loop_helpers::{
 };
 use crate::app::runtime::state::AppRuntimeState;
 use crate::core::commands::types::BoundaryDirection;
-use crate::core::commands::{Command, CommandExecutor};
+use crate::core::commands::{Command, CommandExecutor, StatusAlertLevel};
 use crate::core::config::AppConfig;
 use crate::core::git::GitWorker;
 use crate::core::logging::LogLevel;
@@ -26,6 +26,8 @@ use crate::ui::workspace_switcher::WorkspaceSwitcherState;
 use std::path::{Path, PathBuf};
 
 use super::autocomplete::record_recent_target_if_eligible;
+use crate::app::runtime::save_alert::show_notice;
+use crate::app::runtime::save_failure::{SaveBoundary, report_save_failures};
 use crate::app::runtime::save_pipeline::flush_autosave_pipeline;
 
 const STATUS_BAR_HEIGHT: usize = 3;
@@ -863,11 +865,21 @@ fn dispatch_command_action(
                         if report.warnings.iter().any(|warning| {
                             matches!(warning, SaveWarning::RepairedFrontmatterChildren { .. })
                         }) {
-                            executor.set_status_warning(
+                            show_notice(
+                                executor,
+                                runtime_state,
+                                StatusAlertLevel::Warning,
                                 rust_i18n::t!("persistence.alert.frontmatter_children_repaired")
                                     .to_string(),
                             );
                         }
+                        // Keeps autosave retrying the failed pages.
+                        report_save_failures(
+                            executor,
+                            runtime_state,
+                            &report.failed,
+                            SaveBoundary::GitCommand,
+                        );
                     }
                 }
 

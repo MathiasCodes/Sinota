@@ -63,6 +63,8 @@ page_name:
 persistence:
   alert:
     frontmatter_children_repaired: "Ungültige Kindblöcke unter Frontmatter wurden beim Speichern in den Seiteninhalt verschoben."
+    save_failed: "\"%{page}\" konnte nicht gespeichert werden (%{error})."
+    save_failed_several: "\"%{page}\" konnte nicht gespeichert werden (%{error}). Weitere nicht gespeicherte Seiten: %{count}."
     save_conflict_modified: "\"%{page}\" wurde auf der Festplatte geändert; deine Änderungen wurden als \"%{copy}\" gesichert"
     save_conflict_deleted: "\"%{page}\" wurde auf der Festplatte gelöscht; deine Änderungen wurden als \"%{copy}\" gesichert"
     save_conflict_copy_failed: "\"%{page}\" wurde auf der Festplatte geändert; Konfliktkopie konnte nicht gespeichert werden (%{error}). Speichern dieser Seite ist blockiert."

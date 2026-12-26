@@ -6,8 +6,7 @@ use crate::core::config::AppConfig;
 use crate::core::document::Document;
 use crate::core::logging::LogLevel;
 use crate::core::persistence::{
-    PersistenceError, SaveReport, clear_recovery_artifact, save_dirty_pages,
-    write_recovery_artifact_excluding,
+    PersistenceError, SaveReport, save_dirty_pages, write_recovery_artifact_excluding,
 };
 
 use super::save_pipeline::flush_autosave_pipeline;
@@ -127,28 +126,28 @@ fn process_shutdown_with_save_dirty_pages(
                     "warning_count" => report.warnings.len()
                 );
             }
-            if copied_pages.len() > excluded.len()
-                && let Err(e) = write_recovery_artifact_excluding(
-                    &executor.document,
-                    workspace_dir,
-                    &copied_pages,
-                )
-            {
+            for failure in &report.failed {
                 crate::log_event!(
+                    LogLevel::Warn,
+                    "SHUTDOWN_SAVE_FAILED",
+                    "page" => failure.page_key.as_str(),
+                    "error" => failure.error.as_str()
+                );
+            }
+            // Keep exactly the pages which are still unsaved and in no copy;
+            // with none left, this removes the artifact.
+            match write_recovery_artifact_excluding(
+                &executor.document,
+                workspace_dir,
+                &copied_pages,
+            ) {
+                Ok(0) => runtime_state.last_recovery_snapshot_time = None,
+                Ok(_) => {}
+                Err(e) => crate::log_event!(
                     LogLevel::Warn,
                     "RECOVERY_WRITE_FAILED",
                     "error" => e.to_string()
-                );
-            }
-            if executor.document.dirty_page_count() == 0 {
-                if let Err(e) = clear_recovery_artifact(workspace_dir) {
-                    crate::log_event!(
-                        LogLevel::Warn,
-                        "RECOVERY_CLEAR_FAILED",
-                        "error" => e.to_string()
-                    );
-                }
-                runtime_state.last_recovery_snapshot_time = None;
+                ),
             }
         }
         Err(e) => {

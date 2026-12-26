@@ -84,7 +84,6 @@ fn dual_pane_autosave_preparation_requests_each_dirty_page_once() {
         &std::collections::HashMap::new(),
         &Default::default(),
     )
-    .unwrap()
     .expect("both dirty pages should produce one shared autosave request");
     assert_eq!(request.pages.len(), 2);
     assert_eq!(
@@ -124,7 +123,6 @@ fn apply_autosave_completion_clears_dirty_and_queues_git_sync_when_generation_ma
         &mut runtime_state,
         None,
         AutosaveCompletion {
-            total_pages: 1,
             requested_pages: vec![RequestedAutosavePage {
                 page_key: page_key.clone(),
                 dirty_generation,
@@ -136,7 +134,7 @@ fn apply_autosave_completion_clears_dirty_and_queues_git_sync_when_generation_ma
                 warnings: Vec::new(),
             }],
             conflicts: Vec::new(),
-            error: None,
+            failed: Vec::new(),
         },
     );
 
@@ -179,7 +177,6 @@ fn apply_autosave_completion_keeps_dirty_when_page_changed_after_snapshot() {
         &mut runtime_state,
         None,
         AutosaveCompletion {
-            total_pages: 1,
             requested_pages: vec![RequestedAutosavePage {
                 page_key: page_key.clone(),
                 dirty_generation: stale_generation,
@@ -191,7 +188,7 @@ fn apply_autosave_completion_keeps_dirty_when_page_changed_after_snapshot() {
                 warnings: Vec::new(),
             }],
             conflicts: Vec::new(),
-            error: None,
+            failed: Vec::new(),
         },
     );
 
@@ -224,14 +221,16 @@ fn apply_autosave_completion_keeps_dirty_on_error() {
         &mut runtime_state,
         None,
         AutosaveCompletion {
-            total_pages: 1,
             requested_pages: vec![RequestedAutosavePage {
                 page_key: page_key.clone(),
                 dirty_generation,
             }],
             saved_pages: Vec::new(),
             conflicts: Vec::new(),
-            error: Some("write failed".to_string()),
+            failed: vec![SaveFailure {
+                page_key: page_key.clone(),
+                error: "write failed".to_string(),
+            }],
         },
     );
 
@@ -290,7 +289,6 @@ fn apply_autosave_completion_queues_git_sync_for_mounted_page_autosave() {
         &mut runtime_state,
         None,
         AutosaveCompletion {
-            total_pages: 1,
             requested_pages: vec![RequestedAutosavePage {
                 page_key: mounted_key.clone(),
                 dirty_generation,
@@ -302,7 +300,7 @@ fn apply_autosave_completion_queues_git_sync_for_mounted_page_autosave() {
                 warnings: Vec::new(),
             }],
             conflicts: Vec::new(),
-            error: None,
+            failed: Vec::new(),
         },
     );
 
@@ -323,7 +321,6 @@ fn register_pending_local_saves_tracks_expected_payload_signature() {
         &std::collections::HashMap::new(),
         &Default::default(),
     )
-    .unwrap()
     .unwrap();
     let expected_page = request
         .pages
@@ -356,7 +353,6 @@ fn apply_autosave_completion_clears_pending_local_save_after_failure() {
         &std::collections::HashMap::new(),
         &Default::default(),
     )
-    .unwrap()
     .unwrap();
     let requested_pages = requested_pages_from_request(&request);
     register_pending_local_saves(&mut runtime_state, &request);
@@ -367,11 +363,13 @@ fn apply_autosave_completion_clears_pending_local_save_after_failure() {
         &mut runtime_state,
         None,
         AutosaveCompletion {
-            total_pages: requested_pages.len(),
             requested_pages,
             saved_pages: Vec::new(),
             conflicts: Vec::new(),
-            error: Some("write failed".to_string()),
+            failed: vec![SaveFailure {
+                page_key: page_key.clone(),
+                error: "write failed".to_string(),
+            }],
         },
     );
 
@@ -393,7 +391,6 @@ fn start_autosave_request_clears_pending_local_save_when_worker_is_unavailable()
         &std::collections::HashMap::new(),
         &Default::default(),
     )
-    .unwrap()
     .unwrap();
 
     let error = start_autosave_request(&mut runtime_state, request).unwrap_err();
@@ -415,7 +412,6 @@ fn prepared_autosave_request_records_expected_signature_for_rendered_payload() {
         &std::collections::HashMap::new(),
         &Default::default(),
     )
-    .unwrap()
     .unwrap();
     let prepared = &request
         .pages
@@ -448,7 +444,6 @@ fn prepared_autosave_request_for_crlf_page_records_signature_of_crlf_payload() {
         &std::collections::HashMap::new(),
         &Default::default(),
     )
-    .unwrap()
     .unwrap();
     let prepared = &request
         .pages
@@ -475,7 +470,6 @@ fn flush_autosave_pipeline_waits_for_in_flight_and_discards_queued_snapshot() {
         &std::collections::HashMap::new(),
         &Default::default(),
     )
-    .unwrap()
     .unwrap();
     runtime_state
         .save_pipeline
@@ -496,7 +490,6 @@ fn flush_autosave_pipeline_waits_for_in_flight_and_discards_queued_snapshot() {
         &std::collections::HashMap::new(),
         &Default::default(),
     )
-    .unwrap()
     .unwrap();
     runtime_state.save_pipeline.queue_autosave(queued_request);
 
@@ -534,7 +527,6 @@ fn apply_autosave_completion_invalidates_page_stats_for_current_page_on_successf
         &mut runtime_state,
         None,
         AutosaveCompletion {
-            total_pages: 1,
             requested_pages: vec![RequestedAutosavePage {
                 page_key: page_key.clone(),
                 dirty_generation,
@@ -550,7 +542,7 @@ fn apply_autosave_completion_invalidates_page_stats_for_current_page_on_successf
                 warnings: Vec::new(),
             }],
             conflicts: Vec::new(),
-            error: None,
+            failed: Vec::new(),
         },
     );
 
@@ -584,7 +576,6 @@ fn apply_autosave_completion_keeps_page_stats_cache_when_saved_page_is_not_curre
         &mut runtime_state,
         None,
         AutosaveCompletion {
-            total_pages: 1,
             requested_pages: vec![RequestedAutosavePage {
                 page_key: page_key.clone(),
                 dirty_generation,
@@ -600,7 +591,7 @@ fn apply_autosave_completion_keeps_page_stats_cache_when_saved_page_is_not_curre
                 warnings: Vec::new(),
             }],
             conflicts: Vec::new(),
-            error: None,
+            failed: Vec::new(),
         },
     );
 
@@ -628,7 +619,6 @@ fn apply_autosave_completion_keeps_page_stats_cache_when_no_signature_produced()
         &mut runtime_state,
         None,
         AutosaveCompletion {
-            total_pages: 1,
             requested_pages: vec![RequestedAutosavePage {
                 page_key: page_key.clone(),
                 dirty_generation,
@@ -640,7 +630,7 @@ fn apply_autosave_completion_keeps_page_stats_cache_when_no_signature_produced()
                 warnings: Vec::new(),
             }],
             conflicts: Vec::new(),
-            error: None,
+            failed: Vec::new(),
         },
     );
 
@@ -928,8 +918,7 @@ mod save_conflicts {
             &fixture.config,
             &fixture.runtime_state.conflict_blocked_pages,
             &Default::default(),
-        )
-        .unwrap();
+        );
         assert!(request.is_none());
 
         // Once the directory is back, the retry resolves the conflict.
@@ -962,7 +951,6 @@ mod save_conflicts {
             &HashMap::new(),
             &Default::default(),
         )
-        .unwrap()
         .unwrap();
         // The external edit lands after preparing, before the worker writes.
         write_externally(&fixture.path, "- external version\n");
@@ -1023,7 +1011,6 @@ mod save_conflicts {
             &HashMap::new(),
             &Default::default(),
         )
-        .unwrap()
         .unwrap();
         std::fs::remove_file(&fixture.path).unwrap();
 
@@ -1055,7 +1042,6 @@ mod save_conflicts {
                 &HashMap::new(),
                 &Default::default(),
             )
-            .unwrap()
             .unwrap();
             // The completion is deliberately not applied: the main thread has
             // not yet recorded the first write when the second request runs.
@@ -1094,7 +1080,6 @@ mod save_conflicts {
             &HashMap::new(),
             &Default::default(),
         )
-        .unwrap()
         .unwrap();
         write_externally(&fixture.path, "- external version\n");
 

@@ -63,6 +63,8 @@ page_name:
 persistence:
   alert:
     frontmatter_children_repaired: "Invalid child blocks under frontmatter were moved into page content during save."
+    save_failed: "Could not save \"%{page}\" (%{error})."
+    save_failed_several: "Could not save \"%{page}\" (%{error}). Other pages not saved: %{count}."
     save_conflict_modified: "\"%{page}\" changed on disk; your edits were saved as \"%{copy}\""
     save_conflict_deleted: "\"%{page}\" was deleted on disk; your edits were saved as \"%{copy}\""
     save_conflict_copy_failed: "\"%{page}\" changed on disk; could not save a conflict copy (%{error}). Saving this page is blocked."

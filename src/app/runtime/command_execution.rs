@@ -70,6 +70,10 @@ pub(crate) fn integrate_command_result(
 ) {
     let result = &execution.result;
 
+    if result.success && matches!(command, Command::DismissAlerts) {
+        runtime_state.unseen_alert = Default::default();
+    }
+
     if !result.success
         && result.failure_reason
             == Some(crate::core::commands::types::CommandFailureReason::InvalidTaskTrackingData)

@@ -3,8 +3,8 @@ use std::path::Path;
 use crate::core::document::{Document, Page, PageKey};
 
 use super::{
-    PageFile, PageWriteOutcome, PersistenceError, PreparedPageSave, SaveReport, SaveWarning,
-    detect_disk_conflict, file_signature_from_path, page_file_path_for_page, pathing,
+    PageFile, PageWriteOutcome, PersistenceError, PreparedPageSave, SaveFailure, SaveReport,
+    SaveWarning, detect_disk_conflict, file_signature_from_path, page_file_path_for_page, pathing,
 };
 
 fn repair_frontmatter_children(document: &mut Document, page_key: &PageKey) -> usize {
@@ -175,13 +175,39 @@ pub(super) fn save_document(
 
     let mut report = SaveReport::new(page_keys.len());
     for page_key in page_keys {
-        let page_report = save_page(document, &page_key, workspace_dir, config)?;
-        report.saved_pages -= page_report.conflicts.len();
-        report.conflicts.extend(page_report.conflicts);
-        report.extend_warnings(page_report.warnings);
+        save_page_into_report(document, &page_key, workspace_dir, config, &mut report);
     }
 
     Ok(report)
+}
+
+/// Save one of several pages and account for it in `report`, which counts it as
+/// saved beforehand. Returns whether the page was written: a conflict or a
+/// failure of this page does not end the whole save.
+fn save_page_into_report(
+    document: &mut Document,
+    page_key: &PageKey,
+    workspace_dir: &Path,
+    config: &crate::core::config::AppConfig,
+    report: &mut SaveReport,
+) -> bool {
+    match save_page(document, page_key, workspace_dir, config) {
+        Ok(page_report) => {
+            let written = page_report.conflicts.is_empty();
+            report.saved_pages -= page_report.conflicts.len();
+            report.conflicts.extend(page_report.conflicts);
+            report.extend_warnings(page_report.warnings);
+            written
+        }
+        Err(error) => {
+            report.saved_pages -= 1;
+            report.failed.push(SaveFailure {
+                page_key: page_key.clone(),
+                error: error.to_string(),
+            });
+            false
+        }
+    }
 }
 
 pub(super) fn save_dirty_pages(
@@ -198,16 +224,11 @@ pub(super) fn save_dirty_pages(
 
     let mut report = SaveReport::new(count);
     for page_key in page_keys {
-        let page_report = save_page(document, &page_key, workspace_dir, config)?;
-        if page_report.conflicts.is_empty() {
+        // A conflicted or failed page keeps its edits in memory and stays
+        // dirty; the caller resolves or reports it.
+        if save_page_into_report(document, &page_key, workspace_dir, config, &mut report) {
             document.mark_page_clean(&page_key);
-        } else {
-            // A conflicted page keeps its edits in memory and stays dirty;
-            // the caller resolves it with a conflict copy.
-            report.saved_pages -= page_report.conflicts.len();
-            report.conflicts.extend(page_report.conflicts);
         }
-        report.extend_warnings(page_report.warnings);
     }
 
     Ok(report)

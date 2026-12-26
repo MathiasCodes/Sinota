@@ -288,6 +288,15 @@ pub(crate) struct AppRuntimeState {
     pub(crate) conflict_copy_records:
         HashMap<crate::core::document::PageKey, super::conflict_resolution::ConflictCopyRecord>,
     pub(crate) conflict_blocked_pages: HashMap<crate::core::document::PageKey, Instant>,
+    /// Pages which could not be saved.
+    pub(crate) save_failures:
+        HashMap<crate::core::document::PageKey, super::save_failure::SaveFailureRecord>,
+    /// Save and conflict alerts which no frame has drawn yet.
+    pub(crate) unseen_alert: super::save_alert::UnseenAlert,
+    /// Set by such an alert, so that the idle loop draws a frame.
+    pub(crate) alert_frame_requested: bool,
+    /// An autosave has written a page since the last Git sync request.
+    pub(crate) unsynced_autosave: bool,
     /// Pages whose last conflict copy failed, mapped to the next attempt.
     pub(crate) copy_retry_at: HashMap<crate::core::document::PageKey, Instant>,
     /// Changed files which wait for such an attempt on another page, with
@@ -446,6 +455,10 @@ impl AppRuntimeState {
             pending_delete_checks: HashMap::new(),
             duplicate_paths: HashMap::new(),
             conflict_blocked_pages: HashMap::new(),
+            save_failures: HashMap::new(),
+            unseen_alert: Default::default(),
+            alert_frame_requested: false,
+            unsynced_autosave: false,
             copy_retry_at: HashMap::new(),
             parked_events: HashMap::new(),
             rejected_takeovers: HashMap::new(),

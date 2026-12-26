@@ -18,6 +18,7 @@ use crate::app::runtime::render_cycle::overlay_primitives::{
     build_single_line_overlay_input_line, overlay_border_set, overlay_border_style,
     overlay_text_style,
 };
+use crate::app::runtime::save_alert::{ALERT_SEPARATOR, alert_frame_drawn};
 use crate::app::runtime::state::AppRuntimeState;
 use crate::core::commands::{Command, CommandExecutor};
 use crate::core::config::AppConfig;
@@ -340,6 +341,8 @@ pub(crate) fn render_status_and_info_overlays(
         || delete_page_dialog.is_open()
         || move_page_dialog.is_open();
 
+    let mut drawn_alert = None;
+    let mut first_alert_complete = false;
     if viewport_area.width >= 3 && viewport_area.height >= 3 {
         let alerts_pos = config.visual.info_boxes.alerts.position;
         let link_pos = config.visual.info_boxes.link_target.position;
@@ -359,8 +362,16 @@ pub(crate) fn render_status_and_info_overlays(
                 let max_content_width = (((viewport_area.width as usize) * 80) / 100)
                     .saturating_sub(2)
                     .max(1);
-                let lines = wrap_info_box_lines(&alert.message, max_content_width, 4);
+                // Alerts sharing the box take up to four lines each.
+                let mut alerts = alert
+                    .message
+                    .split(ALERT_SEPARATOR)
+                    .map(|part| wrap_info_box_lines(part, max_content_width, 4));
+                let mut lines = alerts.next().unwrap_or_default();
+                let first_alert_lines = lines.len();
+                lines.extend(alerts.flatten());
                 let rect = info_box_rect(viewport_area, alerts_pos, &lines);
+                first_alert_complete = first_alert_lines + 2 <= usize::from(rect.height);
                 let text_lines: Vec<Line> = lines.into_iter().map(Line::from).collect();
                 let (title, color) = match alert.level {
                     crate::core::commands::StatusAlertLevel::Warning => (
@@ -376,6 +387,7 @@ pub(crate) fn render_status_and_info_overlays(
                     .block(Block::default().borders(Borders::ALL).title(title));
                 frame.render_widget(Clear, rect);
                 frame.render_widget(box_widget.style(Style::default().fg(color)), rect);
+                drawn_alert = Some(alert.message.clone());
             }
         }
 
@@ -462,6 +474,8 @@ pub(crate) fn render_status_and_info_overlays(
             frame.render_widget(WhichKeyOverlay::new(&snapshot, config), viewport_area);
         }
     }
+
+    alert_frame_drawn(runtime_state, drawn_alert.as_deref(), first_alert_complete);
 
     // Non-command transient flashes still use status-bar line 1.
     if runtime_state.info_overlays.alert.is_none()

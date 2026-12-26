@@ -35,6 +35,7 @@ use crate::ui::stream_cache::StreamBlockCache;
 use crate::ui::workspace_switcher::WorkspaceSwitcherState;
 
 use super::conflict_resolution::{register_save_conflict, write_copy_or_block};
+use super::save_failure::{SaveBoundary, report_save_failures};
 use super::save_pipeline::{SavePipeline, flush_autosave_pipeline};
 use super::state::{AppRuntimeState, PaneRenderState};
 
@@ -98,6 +99,17 @@ pub(crate) fn process_pending_workspace_switch(
                 // registered conflicts completely and reuses the copies.
                 for conflict in &report.conflicts {
                     register_save_conflict(runtime_state, &conflict.page_key);
+                }
+                if let Some(message) = report_save_failures(
+                    executor,
+                    runtime_state,
+                    &report.failed,
+                    SaveBoundary::WorkspaceSwitch,
+                ) {
+                    ui_state.workspace_switcher.set_error(message);
+                    // The next tick drops the saved pages from the artifact.
+                    runtime_state.last_recovery_snapshot_time = None;
+                    return;
                 }
                 if report
                     .conflicts
@@ -332,6 +344,9 @@ pub(crate) fn process_pending_workspace_switch(
     runtime_state.conflict_blocked_pages.clear();
     runtime_state.conflict_copy_records.clear();
     runtime_state.copy_retry_at.clear();
+    runtime_state.save_failures.clear();
+    runtime_state.unseen_alert = Default::default();
+    runtime_state.unsynced_autosave = false;
     runtime_state.parked_events.clear();
     runtime_state.rejected_takeovers.clear();
     runtime_state.info_overlays = Default::default();

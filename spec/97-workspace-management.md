@@ -268,6 +268,8 @@ Restore guarantee after switch:
 - If the selected path is empty, show an inline error and keep the dialog open.
 - If creating or opening the workspace directory fails, show an error and
   abort the switch (remain in current workspace).
+- If a page cannot be saved, save the other pages, show an error naming the page
+  and abort the switch.
 - If a page with a save conflict cannot be read or its conflict copy cannot be
   written, show an error and abort the switch. After any aborted switch the
   current workspace resolves open save conflicts as usual
