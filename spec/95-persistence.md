@@ -173,6 +173,11 @@ Controlled by `[persistence] respect_gitignore` (default: `true`).
   matches a gitignore pattern is silently skipped.
 - The live file watcher applies the same filter: events for ignored paths are
   dropped before they reach the reload pipeline.
+- When `.gitignore` is created, changed or removed while Sinota runs, for example by a
+  Git pull, the new rules apply at once: files which are no longer excluded are loaded,
+  and files excluded since are not loaded when they appear. A page which is already
+  loaded stays loaded until the next start, with its unsaved text, and keeps following
+  its file.
 
 **Scope:**
 - Only the workspace-root `.gitignore` is consulted.
@@ -193,8 +198,9 @@ Controlled by `[persistence] respect_gitignore` (default: `true`).
 **Implementation note:**
 The filter uses the `ignore` crate's `gitignore::Gitignore` type, which handles
 all standard gitignore semantics including glob patterns, directory-only
-patterns (`dir/`), and negations (`!path`). The filter is built once per
-workspace load/switch and shared between the initial scan and the file watcher.
+patterns (`dir/`), and negations (`!path`). The file watcher keeps the former
+rules next to the new ones, so that it still reports the files of loaded pages; the
+decision to load a file is made by the rules valid at that time.
 
 ### 2.1.2 Runtime Import of Externally Created Files
 

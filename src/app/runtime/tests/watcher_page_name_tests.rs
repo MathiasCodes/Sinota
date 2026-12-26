@@ -22,6 +22,9 @@ mod external_takeover_tests;
 #[path = "external_takeover_wait_tests.rs"]
 mod external_takeover_wait_tests;
 
+#[path = "changed_gitignore_tests.rs"]
+mod changed_gitignore_tests;
+
 #[path = "file_place_tests.rs"]
 mod file_place_tests;
 

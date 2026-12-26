@@ -94,6 +94,30 @@ impl PagePlaces {
             }
     }
 
+    /// If `path` is the `.gitignore` of the workspace or of a mount, take in its
+    /// rules as they are now next to the former ones. Returns whether they have
+    /// changed; they apply to the folder of the file.
+    pub fn widen_gitignore(&mut self, path: &Path) -> bool {
+        if path.file_name().is_none_or(|name| name != ".gitignore") {
+            return false;
+        }
+        let Some(folder) = path.parent() else {
+            return false;
+        };
+        // The workspace can be a mount as well.
+        let mut changed = folder == self.workspace_dir && self.gitignore.widen(folder);
+        for mount in &mut self.mounts {
+            changed |= folder == mount.path && mount.gitignore.widen(folder);
+        }
+        changed
+    }
+
+    /// Whether only `.gitignore` keeps loading from reading a file at `path`.
+    pub fn is_excluded(&self, path: &Path) -> bool {
+        self.origin_by_place(path)
+            .is_some_and(|origin| self.is_ignored(path, &origin))
+    }
+
     /// The folder of the mount `alias`.
     pub fn mount_path(&self, alias: &str) -> Option<&Path> {
         self.mounts

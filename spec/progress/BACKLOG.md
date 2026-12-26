@@ -94,6 +94,18 @@ fixed, decided or moved to a task file; Git history is the archive.
   Windows, and on Linux `file_watcher.rs` ignores its `Rescan` event. The changes are then
   noticed only at the next event or save of a page. Handling `Rescan` as a
   `FolderChanged` of every watched root would fix it on Linux.
+- **Replaced folder of a mount with another `.gitignore`**: if the folder of a mount inside
+  the workspace is replaced as a whole, no event names its `.gitignore`. Its files are
+  loaded by the new rules, but the watcher keeps the former ones (`widen_gitignore` in
+  `page_places.rs`), so later changes of files which only those exclude are not noticed.
+- **Unreadable `.gitignore`**: a `.gitignore` which exists but cannot be read excludes
+  nothing (`read_rules` in `gitignore.rs`). If another program locks it on Windows just
+  when Sinota applies a change of it, the excluded files are loaded until the next start.
+- **Many events after a changed `.gitignore`**: the watcher drops only what all former rules
+  exclude. If it reads the file while an editor or Git replaces it, it drops nothing any
+  more until the workspace is opened again. The files are skipped later, but thousands of
+  changes in an ignored folder of a mount delay others, as each counts for the limit of
+  `process_background_tick`.
 - **Index rebuilt for every removed page**: each page removed because its file is gone
   rebuilds the whole link index (`handle_deleted_page_event`). A large folder moved away
   can therefore block the interface for a while.
@@ -149,6 +161,9 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Several conflict copies for a rejected file**: copies are written before a reload is
   rejected because of an alias. Typing on then gives another copy at every retry, and
   pages reloaded together with the rejected one are affected too (`page_takeover.rs`).
+- **Repeated warning for a rejected file**: a file rejected because of an alias, or a second
+  duplicate of a page, is reported again after every change of `.gitignore`, because
+  `queue_files_no_longer_ignored` knows only one duplicate per page.
 - **Missing warning for a recreated page**: `rejected_takeovers` keeps its entry when the
   page is deleted outside Sinota. If the page is created again and rejected for the same
   reason, no warning is shown.

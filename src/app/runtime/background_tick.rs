@@ -82,11 +82,16 @@ pub(crate) fn process_background_tick(
     // The folder events come first and all together, so that the new place of
     // a moved file is known before a deletion of the old one is counted.
     let mut folders = Vec::new();
+    let mut ignore_roots = Vec::new();
     runtime_state
         .pending_file_events
         .retain(|event| match event {
             crate::core::file_watcher::FileEvent::FolderChanged(folder) => {
                 folders.push(folder.clone());
+                false
+            }
+            crate::core::file_watcher::FileEvent::IgnoreRulesChanged(root) => {
+                ignore_roots.push(root.clone());
                 false
             }
             _ => true,
@@ -99,6 +104,10 @@ pub(crate) fn process_background_tick(
     if !folders.is_empty() {
         result.file_events_processed = true;
         handle_folder_events(folders, config, workspace_dir, executor, runtime_state);
+    }
+    if !ignore_roots.is_empty() {
+        result.file_events_processed = true;
+        queue_files_no_longer_ignored(ignore_roots, config, workspace_dir, executor, runtime_state);
     }
 
     for _ in 0..events_to_process {
@@ -134,7 +143,7 @@ pub(crate) fn process_background_tick(
                 );
             }
             // Taken out of the queue above.
-            FileEvent::FolderChanged(_) => {}
+            FileEvent::FolderChanged(_) | FileEvent::IgnoreRulesChanged(_) => {}
             FileEvent::ConfigChanged => {
                 handle_config_change_event(
                     config,
@@ -424,22 +433,31 @@ fn handle_folder_events(
 
     // Also found under the spelling a folder had before a renaming in case.
     let spellings: HashSet<PathBuf> = folders.iter().map(|folder| lowercased(folder)).collect();
-    let mut gone: Vec<PageKey> = executor
-        .document
-        .pages()
-        .filter(|page| page.file_signature.is_some())
-        .filter(|page| {
-            page_file_of(page, &places, workspace_dir, config).is_some_and(|path| {
-                lowercased(&path)
-                    .ancestors()
-                    .skip(1)
-                    .any(|folder| spellings.contains(folder))
-                    && std::fs::metadata(&path).is_err_and(|error| is_no_file(&error))
-            })
-        })
-        .map(|page| page.key.clone())
-        .collect();
+    let mut gone = Vec::new();
+    // Files of loaded pages which the scan below leaves out.
+    let mut excluded = Vec::new();
+    for page in executor.document.pages() {
+        let Some(path) = page_file_of(page, &places, workspace_dir, config) else {
+            continue;
+        };
+        let concerned = page.file_signature.is_some()
+            && lowercased(&path)
+                .ancestors()
+                .skip(1)
+                .any(|folder| spellings.contains(folder));
+        if !concerned {
+            continue;
+        }
+        match std::fs::metadata(&path) {
+            Err(error) if is_no_file(&error) => gone.push(page.key.clone()),
+            _ if places.is_excluded(&path) => {
+                excluded.push((page.key.as_str().to_string(), path));
+            }
+            _ => {}
+        }
+    }
     gone.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+    excluded.sort();
     // The deletions come first: a renamed file is loaded as a page again.
     for page_key in gone {
         queue_deletion_check(runtime_state, &page_key);
@@ -451,6 +469,12 @@ fn handle_folder_events(
         .filter(|event| matches!(event, FileEvent::Modified(..)))
         .cloned()
         .collect();
+    for (page_key, path) in excluded {
+        let event = FileEvent::Modified(page_key, path);
+        if waiting.insert(event.clone()) {
+            runtime_state.pending_file_events.push_back(event);
+        }
+    }
     // A folder below another one is scanned with it.
     let outermost = folders.iter().filter(|folder| {
         !folder
@@ -471,6 +495,58 @@ fn handle_folder_events(
             let event = FileEvent::Modified(page_key, path);
             if waiting.insert(event.clone()) {
                 runtime_state.pending_file_events.push_back(event);
+            }
+        }
+    }
+}
+
+/// After a change of `.gitignore` in `roots`, look at the files there which
+/// loading would read now and which belong to no page, or to one which has not
+/// followed them while they were ignored (`spec/95-persistence.md` §2.1.1).
+/// Pages of files ignored since stay loaded.
+fn queue_files_no_longer_ignored(
+    roots: Vec<PathBuf>,
+    config: &AppConfig,
+    workspace_dir: &Path,
+    executor: &CommandExecutor,
+    runtime_state: &mut AppRuntimeState,
+) {
+    let places = tick_places(runtime_state, workspace_dir, config);
+    // Neither the unchanged files of pages nor known duplicates are news.
+    let mut known: HashSet<PathBuf> = executor
+        .document
+        .pages()
+        .filter_map(|page| {
+            let path = page_file_of(page, &places, workspace_dir, config)?;
+            let file = std::fs::metadata(&path).ok()?;
+            let loaded = page.file_signature?;
+            let unchanged = file.len() == loaded.size_bytes
+                && file.modified().is_ok_and(|time| time == loaded.modified);
+            unchanged.then_some(path)
+        })
+        .chain(runtime_state.duplicate_paths.values().cloned())
+        .collect();
+    known.extend(
+        runtime_state
+            .pending_file_events
+            .iter()
+            .filter_map(|event| match event {
+                FileEvent::Modified(_, path) => Some(path.clone()),
+                _ => None,
+            }),
+    );
+    for root in roots {
+        for path in places.page_files_below(&root) {
+            if let Some(page_key) = page_key_of_file(&path)
+                && known.insert(path.clone())
+            {
+                // The file is looked at before a deletion is decided.
+                runtime_state
+                    .pending_delete_checks
+                    .remove(&PageKey::from_canonical(page_key.clone()));
+                runtime_state
+                    .pending_file_events
+                    .push_back(FileEvent::Modified(page_key, path));
             }
         }
     }
@@ -741,6 +817,25 @@ fn handle_modified_page_event(
     let mut suppress_duplicate_flash = false;
     let mut conflict_notice: Option<(String, ConflictCopy)> = None;
 
+    // The watcher also reports files which a former `.gitignore` did not
+    // exclude. By the present one, only the file of a loaded page counts.
+    let places = tick_places(runtime_state, workspace_dir, config);
+    let is_own_file = executor
+        .document
+        .get_page(&page_key)
+        .and_then(|page| page_file_of(page, &places, workspace_dir, config))
+        .is_some_and(|own| own == event_file_path || differs_in_case_only(&own, event_file_path));
+    if !is_own_file && places.is_excluded(event_file_path) {
+        runtime_state.rejected_takeovers.remove(&page_key);
+        crate::log_event!(
+            LogLevel::Debug,
+            "IMPORT_SKIPPED",
+            "page" => page_key.as_str(),
+            "reason" => "gitignore"
+        );
+        return;
+    }
+
     // A renamed file arrives as a new page. The old page, which owns the same
     // block IDs and aliases, has to be removed before the import
     // (spec/96-file-reload.md section 4.2).
@@ -793,7 +888,6 @@ fn handle_modified_page_event(
     }
 
     let mut takeover = None;
-    let places = tick_places(runtime_state, workspace_dir, config);
     if let Some(page) = executor.document.get_page(&page_key) {
         let Some(route) = resolve_existing_page_event_route(
             &places,
@@ -1295,7 +1389,7 @@ fn route_event_to_import_path(
         runtime_state,
         link_index,
     } = context;
-    // Without `.gitignore`, which has been applied to the event.
+    // Without `.gitignore`, which has been applied before.
     let import_origin =
         tick_places(runtime_state, workspace_dir, config).origin_by_place(event_file_path);
     match import_new_page(

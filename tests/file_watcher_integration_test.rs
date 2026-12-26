@@ -103,7 +103,9 @@ fn test_file_modification_detection() {
         FileEvent::ConfigChanged => {
             panic!("Expected Modified event, got ConfigChanged");
         }
-        FileEvent::FolderChanged(_) | FileEvent::ThemeChanged(_) => {
+        FileEvent::FolderChanged(_)
+        | FileEvent::IgnoreRulesChanged(_)
+        | FileEvent::ThemeChanged(_) => {
             panic!("Expected Modified event, got ThemeChanged");
         }
     }
@@ -157,7 +159,9 @@ fn test_file_deletion_detection() {
         FileEvent::ConfigChanged => {
             panic!("Expected Deleted event, got ConfigChanged");
         }
-        FileEvent::FolderChanged(_) | FileEvent::ThemeChanged(_) => {
+        FileEvent::FolderChanged(_)
+        | FileEvent::IgnoreRulesChanged(_)
+        | FileEvent::ThemeChanged(_) => {
             panic!("Expected Deleted event, got ThemeChanged");
         }
     }
@@ -226,7 +230,9 @@ fn test_multiple_rapid_changes() {
             FileEvent::ConfigChanged => {
                 panic!("Expected only Modified events, got ConfigChanged");
             }
-            FileEvent::FolderChanged(_) | FileEvent::ThemeChanged(_) => {
+            FileEvent::FolderChanged(_)
+            | FileEvent::IgnoreRulesChanged(_)
+            | FileEvent::ThemeChanged(_) => {
                 panic!("Expected only Modified events, got ThemeChanged");
             }
         }
@@ -591,4 +597,42 @@ fn test_config_file_change_detection() {
 
     watcher.shutdown();
     fs::remove_dir_all(&workspace.root).unwrap();
+}
+
+/// Also when the file is replaced by a renaming, as Git and editors do.
+#[test]
+fn test_changed_gitignore_is_reported() {
+    let workspace = create_workspace("gitignore");
+    let ignore_file = workspace.root.join(".gitignore");
+    fs::write(&ignore_file, "Hidden.md\n").unwrap();
+    let watcher = FileWatcher::new(FileWatcherConfig {
+        workspace_dir: &workspace.root,
+        mounts: &[],
+        persistence: &PersistenceConfig::default(),
+        config_path: None,
+        debounce_ms: 50,
+    })
+    .unwrap();
+    thread::sleep(Duration::from_millis(100));
+
+    let is_change =
+        |event: &FileEvent| *event == FileEvent::IgnoreRulesChanged(workspace.root.clone());
+    fs::write(&ignore_file, "Other.md\n").unwrap();
+    assert!(wait_for_event_matching(&watcher, Duration::from_secs(5), is_change).is_some());
+
+    let staged = workspace.root.join("staged");
+    fs::write(&staged, "").unwrap();
+    fs::rename(&staged, &ignore_file).unwrap();
+    assert!(wait_for_event_matching(&watcher, Duration::from_secs(5), is_change).is_some());
+
+    fs::write(workspace.pages.join("Hidden.md"), "- text\n").unwrap();
+    let hidden = wait_for_event_matching(
+        &watcher,
+        Duration::from_secs(5),
+        |event| matches!(event, FileEvent::Modified(key, _) if key == "hidden"),
+    );
+    assert!(hidden.is_some());
+
+    watcher.shutdown();
+    let _ = fs::remove_dir_all(&workspace.root);
 }

@@ -26,6 +26,8 @@ pub enum FileEvent {
     /// A folder was created, removed or renamed. The path may also be that of
     /// a file which is gone: the platform does not always tell them apart.
     FolderChanged(PathBuf),
+    /// The `.gitignore` of this folder, the workspace or a mount, was changed.
+    IgnoreRulesChanged(PathBuf),
     /// Global config file changed
     ConfigChanged,
     /// Theme file changed
@@ -40,6 +42,7 @@ impl PartialEq for FileEvent {
             (FileEvent::Modified(k1, p1), FileEvent::Modified(k2, p2)) => k1 == k2 && p1 == p2,
             (FileEvent::Deleted(k1), FileEvent::Deleted(k2)) => k1 == k2,
             (FileEvent::FolderChanged(p1), FileEvent::FolderChanged(p2)) => p1 == p2,
+            (FileEvent::IgnoreRulesChanged(p1), FileEvent::IgnoreRulesChanged(p2)) => p1 == p2,
             (FileEvent::ConfigChanged, FileEvent::ConfigChanged) => true,
             (FileEvent::ThemeChanged(p1), FileEvent::ThemeChanged(p2)) => p1 == p2,
             _ => false,
@@ -60,7 +63,9 @@ impl std::hash::Hash for FileEvent {
             }
             FileEvent::Deleted(key) => key.hash(state),
             FileEvent::ConfigChanged => {}
-            FileEvent::FolderChanged(path) | FileEvent::ThemeChanged(path) => path.hash(state),
+            FileEvent::FolderChanged(path)
+            | FileEvent::IgnoreRulesChanged(path)
+            | FileEvent::ThemeChanged(path) => path.hash(state),
         }
     }
 }
@@ -68,9 +73,10 @@ impl std::hash::Hash for FileEvent {
 /// File watcher for workspace directory
 ///
 /// Watches the workspace directory and the mounts recursively but only emits
-/// events for the files which loading would read, and for folders which may
-/// hold such files. Runs in a background thread to never block the main event
-/// loop.
+/// events for the files which loading would read, for folders which may hold
+/// such files, and for a changed `.gitignore`. Files excluded only by a changed
+/// one are still reported, because they can belong to loaded pages. Runs in a
+/// background thread to never block the main event loop.
 pub struct FileWatcher {
     /// Receiver for file events from background thread
     receiver: Receiver<FileEvent>,
@@ -210,7 +216,7 @@ fn create_watcher_with_debouncing(
     let (raw_sender, raw_receiver) = channel::<FileEvent>();
 
     let WatcherDebounceConfig {
-        places,
+        mut places,
         workspace_dir,
         mounts,
         config_path,
@@ -223,7 +229,12 @@ fn create_watcher_with_debouncing(
     let mut watcher = RecommendedWatcher::new(
         move |res: Result<Event, notify::Error>| {
             if let Ok(event) = res {
-                handle_event(&places, event_config_path.as_deref(), event, &raw_sender);
+                handle_event(
+                    &mut places,
+                    event_config_path.as_deref(),
+                    event,
+                    &raw_sender,
+                );
             }
         },
         notify::Config::default(),
@@ -310,7 +321,7 @@ fn debounce_events(raw_receiver: Receiver<FileEvent>, sender: Sender<FileEvent>,
 
 /// Handle a file system event
 fn handle_event(
-    places: &PagePlaces,
+    places: &mut PagePlaces,
     config_path: Option<&Path>,
     event: Event,
     sender: &Sender<FileEvent>,
@@ -325,6 +336,19 @@ fn handle_event(
                 let _ = sender.send(FileEvent::ConfigChanged);
             } else if is_theme_candidate_path(config_path, path) {
                 let _ = sender.send(FileEvent::ThemeChanged(path.to_path_buf()));
+            }
+        }
+    }
+
+    if matches!(
+        event.kind,
+        EventKind::Modify(_) | EventKind::Create(_) | EventKind::Remove(_)
+    ) {
+        for path in &event.paths {
+            if places.widen_gitignore(path)
+                && let Some(folder) = path.parent()
+            {
+                let _ = sender.send(FileEvent::IgnoreRulesChanged(folder.to_path_buf()));
             }
         }
     }
@@ -528,9 +552,9 @@ pub(crate) fn events_for_tests(
         respect_gitignore: false,
         ..Default::default()
     };
-    let places = PagePlaces::new(workspace_dir, mounts, &persistence);
+    let mut places = PagePlaces::new(workspace_dir, mounts, &persistence);
     let (sender, receiver) = channel();
-    handle_event(&places, None, event, &sender);
+    handle_event(&mut places, None, event, &sender);
     receiver.try_iter().collect()
 }
 
@@ -570,6 +594,10 @@ mod tests {
             paths: paths.to_vec(),
             attrs: Default::default(),
         };
+        reported_by(&mut places.clone(), event)
+    }
+
+    fn reported_by(places: &mut PagePlaces, event: Event) -> Vec<FileEvent> {
         let (sender, receiver) = channel();
         handle_event(places, None, event, &sender);
         receiver.try_iter().collect()
@@ -752,6 +780,72 @@ mod tests {
                     "{kind:?} {folder}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_changed_gitignore_is_reported_and_former_rules_still_count() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        std::fs::create_dir_all(root.join("pages")).unwrap();
+        std::fs::create_dir_all(root.join("kb")).unwrap();
+        let mount = WorkspaceMount {
+            alias: "kb".to_string(),
+            path: root.join("kb"),
+        };
+        for folder in [root.to_path_buf(), root.join("kb/")] {
+            let page = |name: &str| match folder == root {
+                true => folder.join("pages").join(name),
+                false => folder.join(name),
+            };
+            let ignore_file = folder.join(".gitignore");
+            std::fs::write(&ignore_file, "Old.md\nBoth.md\n").unwrap();
+            let config = PersistenceConfig::default();
+            let mut places = PagePlaces::new(root, std::slice::from_ref(&mount), &config);
+            let mut report = |kind, path: &Path| {
+                let event = Event {
+                    kind,
+                    paths: vec![path.to_path_buf()],
+                    attrs: Default::default(),
+                };
+                reported_by(&mut places, event)
+            };
+            let written = EventKind::Modify(ModifyKind::Any);
+            assert_eq!(report(written, &ignore_file), []);
+            assert_eq!(report(written, &page("Old.md")), []);
+
+            std::fs::write(&ignore_file, "Both.md\nNew.md\n").unwrap();
+            let changed = [FileEvent::IgnoreRulesChanged(folder.components().collect())];
+            assert_eq!(report(written, &ignore_file), changed);
+            assert_eq!(report(written, &ignore_file), []);
+            // A page may have been loaded from "New.md" before.
+            for name in ["Old.md", "New.md"] {
+                assert_eq!(report(written, &page(name)).len(), 1, "{name}");
+            }
+            assert_eq!(report(written, &page("Both.md")), []);
+
+            std::fs::remove_file(&ignore_file).unwrap();
+            let removed = EventKind::Remove(RemoveKind::File);
+            assert_eq!(report(removed, &ignore_file), changed);
+            assert_eq!(report(written, &page("Both.md")).len(), 1);
+        }
+    }
+
+    #[test]
+    fn a_gitignore_of_another_folder_or_without_effect_is_not_reported() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        std::fs::create_dir_all(root.join("pages")).unwrap();
+        for (folder, respect_gitignore) in [("pages", true), ("", false)] {
+            let config = PersistenceConfig {
+                respect_gitignore,
+                ..Default::default()
+            };
+            let places = PagePlaces::new(root, &[], &config);
+            let ignore_file = root.join(folder).join(".gitignore");
+            std::fs::write(&ignore_file, "*.md\n").unwrap();
+            let written = EventKind::Modify(ModifyKind::Any);
+            assert_eq!(reported(&places, written, &[ignore_file]), [], "{folder}");
         }
     }
 

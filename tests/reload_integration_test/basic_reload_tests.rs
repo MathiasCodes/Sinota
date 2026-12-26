@@ -70,7 +70,9 @@ fn test_reload_integration_single_page() {
         FileEvent::ConfigChanged => {
             panic!("Expected Modified event, got ConfigChanged");
         }
-        FileEvent::FolderChanged(_) | FileEvent::ThemeChanged(_) => {
+        FileEvent::FolderChanged(_)
+        | FileEvent::IgnoreRulesChanged(_)
+        | FileEvent::ThemeChanged(_) => {
             panic!("Expected Modified event, got ThemeChanged");
         }
     }
@@ -209,6 +211,7 @@ fn test_reload_integration_multiple_pages() {
                 FileEvent::Deleted(_) => panic!("Expected only Modified events"),
                 FileEvent::ConfigChanged => panic!("Expected only Modified events"),
                 FileEvent::FolderChanged(_) => panic!("Expected only Modified events"),
+                FileEvent::IgnoreRulesChanged(_) => panic!("Expected only Modified events"),
                 FileEvent::ThemeChanged(_) => panic!("Expected only Modified events"),
             }
         }
