@@ -178,13 +178,16 @@ Resolution (conflict copy):
    The crash recovery artifact records each dirty page's agreed base. A page
    whose local version is already in a conflict copy is not recovered over the
    original. On recovery, a page whose file no longer matches its recorded base
-   is resolved as a conflict instead of overlaying the disk version.
+   is resolved as a conflict instead of overlaying the disk version. The same
+   applies to a page which was never saved, if its file exists at recovery with
+   other content than Sinota would write. If the content is the same, that file
+   is the agreed base.
 
 **Known limit (Alpha):** a page created in Sinota has no recorded disk
 version until its first save. If a file of that name appears on disk before
-that save, there is no agreed base to compare with, so the first save
-overwrites the file. This is documented in the README and not fixed before
-the Alpha.
+that save while the workspace is open, there is no agreed base to compare with,
+so the first save overwrites the file. This is documented in the README and not
+fixed before the Alpha.
 
 Other pages save and reload normally. Clean pages still reload external
 changes automatically. The user resolves the conflict manually by merging the

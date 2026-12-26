@@ -20,13 +20,13 @@ use crate::core::persistence::{
     load_document, recovery_artifact_path_for_tests, write_recovery_artifact,
 };
 
-const IDLE: u64 = 30;
+pub(super) const IDLE: u64 = 30;
 
 fn key() -> PageKey {
     PageKey::from_name("Page")
 }
 
-fn config() -> AppConfig {
+pub(super) fn config() -> AppConfig {
     let mut config = AppConfig::default();
     config.editor.auto_save_idle_seconds = IDLE;
     config
@@ -58,8 +58,12 @@ fn crashed_workspace() -> tempfile::TempDir {
 }
 
 /// Open the workspace as a start does.
-fn start(workspace: &Path) -> SwitchContext {
-    let mut context = SwitchContext::new(workspace, config());
+pub(super) fn start(workspace: &Path) -> SwitchContext {
+    start_with(workspace, config())
+}
+
+pub(super) fn start_with(workspace: &Path, config: AppConfig) -> SwitchContext {
+    let mut context = SwitchContext::new(workspace, config);
     let preparation = prepare_workspace_open(workspace, &context.config).unwrap();
     context.executor.document = preparation.document;
     context
@@ -75,7 +79,7 @@ fn start(workspace: &Path) -> SwitchContext {
     context
 }
 
-fn tick(context: &mut SwitchContext) {
+pub(super) fn tick(context: &mut SwitchContext) {
     process_persistence_tick(
         &context.config,
         &context.workspace_dir,
@@ -96,7 +100,7 @@ fn finish_save(context: &mut SwitchContext) {
 }
 
 /// Let `seconds` of the running idle time pass, then tick and save.
-fn wait(context: &mut SwitchContext, seconds: u64) {
+pub(super) fn wait(context: &mut SwitchContext, seconds: u64) {
     if let Some(time) = context.runtime_state.last_change_time.as_mut() {
         *time = time.checked_sub(Duration::from_secs(seconds)).unwrap();
     }

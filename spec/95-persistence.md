@@ -1202,7 +1202,9 @@ History-pruning isolation rule:
   was opened.
 - The recovery artifact records each page's agreed base; a recovered page whose
   file changed since that base is resolved as a conflict
-  (`96-file-reload.md` §4.3).
+  (`96-file-reload.md` §4.3). The artifact also records that a page was never saved;
+  a file of its name found at recovery is a conflict too, unless its content is the
+  same.
 - Recovered dirty pages may intentionally differ from the final disk state.
   This explicit recovery overlay is the only exception to post-Git base-snapshot
   equality and is not a startup Git divergence.

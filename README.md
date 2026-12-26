@@ -165,8 +165,9 @@ yourself.
 
 Known limits of this protection in the Alpha:
 
-- A page created in Sinota whose file appears on disk before its first save
-  has no recorded disk version, so the first save overwrites that file.
+- A page created in Sinota whose file appears on disk before its first save,
+  while the workspace is open, has no recorded disk version, so the first save
+  overwrites that file.
 - Moving a page to another workspace writes the version held in memory and
   deletes or overwrites the source file without checking whether it changed
   on disk, and without checking the target workspace's format marker. Save

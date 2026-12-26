@@ -13,7 +13,9 @@ use crate::core::git::{
 };
 use crate::core::logging::LogLevel;
 use crate::core::mounts::{MountConfigError, load_workspace_mounts};
-use crate::core::persistence::{PersistenceError, load_document, recover_dirty_pages};
+use crate::core::persistence::{
+    PersistenceError, load_document, recover_pages, settle_never_saved_page,
+};
 
 #[cfg(test)]
 mod tests;
@@ -265,9 +267,10 @@ fn recover_document_state(
     workspace_dir: &Path,
     config: &AppConfig,
 ) -> Vec<crate::core::reload::ResolvedConflict> {
-    match recover_dirty_pages(document, workspace_dir) {
-        Ok(recovered_pages) if !recovered_pages.is_empty() => {
-            let recovered = recovered_pages
+    match recover_pages(document, workspace_dir) {
+        Ok(found) if !found.keys.is_empty() => {
+            let recovered = found
+                .keys
                 .iter()
                 .map(|key| key.as_str().to_string())
                 .collect::<Vec<_>>()
@@ -276,9 +279,12 @@ fn recover_document_state(
                 LogLevel::Warn,
                 "RECOVERY_LOADED",
                 "pages" => recovered,
-                "count" => recovered_pages.len()
+                "count" => found.keys.len()
             );
-            resolve_recovered_conflicts(document, workspace_dir, config, &recovered_pages)
+            for page_key in &found.never_saved {
+                settle_never_saved_page(document, page_key, workspace_dir, &config.persistence);
+            }
+            resolve_recovered_conflicts(document, workspace_dir, config, &found.keys)
         }
         Ok(_) => Vec::new(),
         Err(error) => {

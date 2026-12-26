@@ -411,6 +411,8 @@ pub fn recover_dirty_pages(
     recovery::recover_dirty_pages(document, workspace_dir)
 }
 
+pub use recovery::{recover_pages, settle_never_saved_page};
+
 pub fn is_externally_modified(page: &Page, file_path: &std::path::Path) -> bool {
     save::is_externally_modified(page, file_path)
 }

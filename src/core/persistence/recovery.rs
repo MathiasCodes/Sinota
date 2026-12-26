@@ -3,6 +3,7 @@ use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::core::config::PersistenceConfig;
 use crate::core::document::{BlockId, Document, FileSignature, PageKey, PageOrigin};
 use crate::core::mounts::load_workspace_mounts;
 
@@ -25,14 +26,22 @@ struct RecoveryPageSnapshot {
     key: String,
     display_name: String,
     markdown: String,
-    /// Agreed on-disk base of the page when the snapshot was written. Absent
-    /// in artifacts of older versions and for pages never saved.
-    #[serde(default)]
-    base: Option<RecoveryBase>,
+    /// Agreed on-disk base of the page when the snapshot was written. `None`
+    /// if the entry is absent, as in artifacts of older versions;
+    /// `Some(None)` (`null`) for a page never saved.
+    #[serde(default, deserialize_with = "present_base")]
+    base: Option<Option<RecoveryBase>>,
     /// Mount of a mounted page, needed if the page is not loaded at recovery:
     /// it was never saved or its file is gone.
     #[serde(default)]
     mount: Option<RecoveryMount>,
+}
+
+/// Tell an entry which says `null` from a missing one.
+fn present_base<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<RecoveryBase>>, D::Error> {
+    Option::deserialize(deserializer).map(Some)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -134,7 +143,7 @@ fn write_recovery_artifact_impl(
             key: page.key.as_str().to_string(),
             display_name: page.display_name.clone(),
             markdown,
-            base: page.file_signature.map(RecoveryBase::from_signature),
+            base: Some(page.file_signature.map(RecoveryBase::from_signature)),
             mount: match &page.origin {
                 // A path which is not UTF-8 cannot be written to JSON.
                 PageOrigin::Mounted {
@@ -213,18 +222,69 @@ pub fn recover_dirty_pages(
     document: &mut Document,
     workspace_dir: &Path,
 ) -> Result<Vec<PageKey>, PersistenceError> {
+    recover_pages(document, workspace_dir).map(|recovered| recovered.keys)
+}
+
+/// The pages taken from a recovery artifact.
+#[derive(Debug, Default)]
+pub struct RecoveredPages {
+    pub keys: Vec<PageKey>,
+    /// Those which were never saved. A file of their name has to be checked
+    /// with [`settle_never_saved_page`].
+    pub never_saved: Vec<PageKey>,
+}
+
+/// Give a recovered page which was never saved its base
+/// (spec/96-file-reload.md section 4.3): none without a file, the file if it
+/// holds what a save would write, and otherwise one which no file matches.
+pub fn settle_never_saved_page(
+    document: &mut Document,
+    page_key: &PageKey,
+    workspace_dir: &Path,
+    config: &PersistenceConfig,
+) {
+    let Some(page) = document.get_page(page_key) else {
+        return;
+    };
+    let Ok(path) = super::page_file_path_for_page(page, workspace_dir, config, false) else {
+        return;
+    };
+    let base = if matches!(path.try_exists(), Ok(false)) {
+        None
+    } else {
+        let content = PageFile::from_page_in_document(page, document).to_file_content();
+        // One signature is both compared and kept: a file replaced after a
+        // separate comparison would become the base and be overwritten.
+        super::file_signature_from_path(&path)
+            .filter(|found| {
+                found.size_bytes == content.len() as u64
+                    && found.content_hash == super::pathing::content_hash(content.as_bytes())
+            })
+            .or_else(|| Some(super::conflict::unmatched_base()))
+    };
+    if let Some(page) = document.get_page_mut(page_key) {
+        page.file_signature = base;
+        page.last_local_save_signature = None;
+    }
+}
+
+/// [`recover_dirty_pages`], naming the pages which were never saved.
+pub fn recover_pages(
+    document: &mut Document,
+    workspace_dir: &Path,
+) -> Result<RecoveredPages, PersistenceError> {
     let path = recovery_artifact_path(workspace_dir);
     if !path.exists() {
-        return Ok(Vec::new());
+        return Ok(RecoveredPages::default());
     }
 
     let payload = std::fs::read(path)?;
     let artifact: RecoveryArtifact = serde_json::from_slice(&payload)?;
     if artifact.pages.is_empty() {
-        return Ok(Vec::new());
+        return Ok(RecoveredPages::default());
     }
 
-    let mut recovered_keys = Vec::new();
+    let mut recovered = RecoveredPages::default();
     let mounts = load_workspace_mounts(workspace_dir).unwrap_or_default();
 
     for snapshot in artifact.pages {
@@ -291,7 +351,7 @@ pub fn recover_dirty_pages(
         // disk state loaded now. A file that changed since then therefore
         // shows up as a conflict instead of being overwritten
         // (spec/96-file-reload.md section 4.3).
-        if let Some(base) = recorded_base {
+        if let Some(Some(base)) = recorded_base {
             recovered_page.file_signature = Some(base.to_signature());
         }
         recovered_page.dirty = true;
@@ -317,8 +377,11 @@ pub fn recover_dirty_pages(
             document.insert_block(block);
         }
 
-        recovered_keys.push(page_key);
+        if matches!(recorded_base, Some(None)) {
+            recovered.never_saved.push(page_key.clone());
+        }
+        recovered.keys.push(page_key);
     }
 
-    Ok(recovered_keys)
+    Ok(recovered)
 }

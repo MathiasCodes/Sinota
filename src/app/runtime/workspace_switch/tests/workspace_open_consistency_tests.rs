@@ -351,10 +351,14 @@ fn workspace_switch_applies_recovery_after_the_target_base_snapshot() {
     fs::create_dir_all(target.path().join("pages")).unwrap();
     fs::write(target.path().join("pages/Alpha.md"), "- disk state\n").unwrap();
     let key = PageKey::from_name("Alpha");
-    let mut recovery = Document::new();
-    recovery.get_or_create_page("Alpha".to_string());
-    let block = recovery.create_block_with_text("recovered state");
-    assert!(recovery.add_root_block_to_page(&key, block));
+    // Loaded first, so that the artifact records the file as the base.
+    let mut recovery =
+        crate::core::persistence::load_document(target.path(), &AppConfig::default()).unwrap();
+    let block = recovery.get_page(&key).unwrap().root_blocks[0];
+    recovery
+        .get_block_mut(&block)
+        .unwrap()
+        .insert_text(0, "recovered ");
     recovery.mark_page_dirty(&key);
     write_recovery_artifact(&recovery, target.path()).unwrap();
     let mut context = SwitchContext::new(source.path(), AppConfig::default());
@@ -363,7 +367,7 @@ fn workspace_switch_applies_recovery_after_the_target_base_snapshot() {
 
     assert_eq!(
         page_text(&context.executor.document, "Alpha"),
-        "recovered state"
+        "recovered disk state"
     );
     assert!(context.executor.document.get_page(&key).unwrap().dirty);
     assert_eq!(

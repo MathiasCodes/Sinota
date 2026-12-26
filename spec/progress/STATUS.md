@@ -40,6 +40,9 @@ effect.
   Make the folder writable again: the page must be saved without a further edit.
 - Test by hand: edit a page and end Sinota with `kill -9` two seconds later. After the next
   start, the text must be there and be in the file a few seconds later without typing.
+- Test by hand: create a page, type a text and end Sinota with `kill -9` within the first
+  seconds. Create a file of that name with another text in `pages/`, then start Sinota.
+  The file must stay as it is and a conflict copy must hold your text.
 - Test the cargo-deny install of `check-docker.sh`; agents have no access to Docker.
 - Decisions: see the first section of the backlog.
 

@@ -42,6 +42,18 @@ fn dirty_document(page_name: &str, text: &str) -> Document {
     document
 }
 
+/// The page as loaded from its file, with `text` not saved yet: the recovery
+/// artifact of such a page records the file as its base.
+fn dirty_loaded_document(workspace: &Path, page_name: &str, text: &str) -> Document {
+    let page_key = PageKey::from_name(page_name);
+    let mut document = load_document(workspace, &AppConfig::default()).unwrap();
+    let block_id = document.get_page(&page_key).unwrap().root_blocks[0];
+    let block = document.get_block_mut(&block_id).unwrap();
+    block.insert_text(0, text);
+    document.mark_page_dirty(&page_key);
+    document
+}
+
 fn init_repo(path: &Path, seed_name: &str) -> Repository {
     let repo = Repository::init(path).unwrap();
     let mut config = repo.config().unwrap();
@@ -254,8 +266,10 @@ fn disabled_git_emits_only_document_stage_and_loads_once() {
 #[test]
 fn recovery_overlays_the_post_git_base_document_and_remains_dirty() {
     let workspace = TempDir::new().unwrap();
+    // The edit rests on the state which startup Git restores below.
+    write_page(workspace.path(), "Alpha", "final Git state");
+    let recovery = dirty_loaded_document(workspace.path(), "Alpha", "unsaved ");
     write_page(workspace.path(), "Alpha", "old disk state");
-    let recovery = dirty_document("Alpha", "unsaved recovered state");
     assert_eq!(
         write_recovery_artifact(&recovery, workspace.path()).unwrap(),
         1
@@ -277,7 +291,7 @@ fn recovery_overlays_the_post_git_base_document_and_remains_dirty() {
     let page_key = PageKey::from_name("Alpha");
     assert_eq!(
         page_text(&preparation.document, "Alpha"),
-        "unsaved recovered state"
+        "unsaved final Git state"
     );
     assert!(preparation.document.get_page(&page_key).unwrap().dirty);
     assert_eq!(

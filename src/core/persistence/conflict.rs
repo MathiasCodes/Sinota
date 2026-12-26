@@ -28,6 +28,17 @@ pub struct SaveConflict {
     pub kind: SaveConflictKind,
 }
 
+/// A base which no file matches, for a page whose file exists although the
+/// page never agreed with it. No save writes over that file, and the recovery
+/// artifact keeps the base over a further crash.
+pub(super) fn unmatched_base() -> FileSignature {
+    FileSignature {
+        modified: std::time::SystemTime::UNIX_EPOCH,
+        size_bytes: u64::MAX,
+        content_hash: 0,
+    }
+}
+
 /// Compare the file at `path` with the agreed `base` signature.
 ///
 /// Only content counts (size and content hash); a changed modification time
