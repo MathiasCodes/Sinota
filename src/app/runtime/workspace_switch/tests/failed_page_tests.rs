@@ -5,8 +5,68 @@ use std::fs;
 
 use super::super::*;
 use super::SwitchContext;
+use crate::app::runtime::input_dispatch::commands::dispatch_key_action;
+use crate::core::commands::Command;
 use crate::core::document::{PageKey, PageOrigin};
 use crate::core::persistence::{load_document, recovery_artifact_path_for_tests};
+use crate::ui::tui::{KeyAction, Keymap};
+
+#[test]
+fn switch_and_git_command_report_a_page_of_a_disconnected_mount() {
+    let source = tempfile::tempdir().unwrap();
+    let target = tempfile::tempdir().unwrap();
+    let drive = tempfile::tempdir().unwrap();
+    // Mount paths are compared as resolved.
+    let folder = fs::canonicalize(drive.path()).unwrap();
+    fs::create_dir_all(source.path().join(".sinota")).unwrap();
+    fs::write(
+        source.path().join(".sinota/mounts.toml"),
+        format!(
+            "[mounts.kb]\npath = {}\n",
+            crate::core::mounts::path_to_toml_string_for_tests(&folder)
+        ),
+    )
+    .unwrap();
+    fs::write(folder.join("Page.md"), "- base\n").unwrap();
+    let mut context = SwitchContext::new(source.path(), AppConfig::default());
+    context.executor.document = load_document(source.path(), &context.config).unwrap();
+    let key = PageKey::from_name("Page");
+    context.executor.document.mark_page_dirty(&key);
+    fs::remove_file(folder.join("Page.md")).unwrap();
+
+    context.switch_to(target.path());
+
+    assert_eq!(context.workspace_dir, source.path());
+    let error = context.workspace_switcher.error.clone().unwrap();
+    assert!(error.contains("\"Page\""), "{error}");
+    assert!(error.contains(&folder.display().to_string()), "{error}");
+
+    context.runtime_state.flash_message = None;
+    let mut should_render = false;
+    dispatch_key_action(
+        KeyAction::Command(Command::GitCommit),
+        &mut Keymap::arrow_first(),
+        &mut context.executor,
+        &mut context.runtime_state,
+        &mut context.quick_open,
+        &mut context.command_list,
+        &mut context.workspace_switcher,
+        &mut context.rename_page_dialog,
+        &mut context.delete_page_dialog,
+        &mut context.move_page_dialog,
+        &[],
+        source.path(),
+        &context.config,
+        None,
+        80,
+        &mut should_render,
+    );
+
+    let alert = &context.executor.status_alert().unwrap().message;
+    assert!(alert.contains("\"Page\""), "{alert}");
+    assert!(context.executor.document.get_page(&key).unwrap().dirty);
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+}
 
 #[test]
 fn switch_with_a_failing_page_saves_the_others_and_is_aborted() {

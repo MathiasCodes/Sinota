@@ -14,7 +14,8 @@ use crate::core::mounts::load_workspace_mounts_cached;
 use crate::core::page_link_rewrite::rewrite_page_link_targets;
 use crate::core::page_name_validation::validate_rename_target;
 use crate::core::persistence::{
-    PageFile, adopt_written_file, page_file_path, page_file_path_for_page, written_file_signature,
+    PageFile, PersistenceError, adopt_written_file, disconnected_folder, page_file_path,
+    page_file_path_for_page, written_file_signature,
 };
 use crate::core::view_mode::{StreamCursorContext, ViewMode, parse_journal_date};
 use crate::core::view_state::ViewTarget;
@@ -120,6 +121,17 @@ impl CommandExecutor {
 
         let workspace_dir = self.workspace_dir.clone();
         if let Some(workspace_dir) = &workspace_dir {
+            // Before the folder of the new path is created.
+            if disconnected_folder(
+                &self.document,
+                &current_page,
+                workspace_dir,
+                &self.persistence_config,
+            )
+            .is_some()
+            {
+                return CommandResult::failure();
+            }
             let old_path = match page_file_path_for_page(
                 &current_page,
                 workspace_dir,
@@ -354,6 +366,18 @@ impl CommandExecutor {
             None => return CommandResult::failure(),
         };
 
+        if let Some(folder) = disconnected_folder(
+            &self.document,
+            &page,
+            &workspace_dir,
+            &self.persistence_config,
+        ) {
+            return CommandResult::failure_with_cause(
+                CommandFailureReason::DeleteFailed,
+                PersistenceError::Disconnected(folder).to_string(),
+            );
+        }
+
         let file_path =
             match page_file_path_for_page(&page, &workspace_dir, &self.persistence_config, false) {
                 Ok(path) => path,
@@ -535,6 +559,16 @@ impl CommandExecutor {
             Ok(plan) => plan,
             Err(_) => return CommandResult::failure(),
         };
+
+        // The target may be a mount of this workspace.
+        if is_folder_of_disconnected_mount(
+            &self.document,
+            &current_workspace_dir,
+            &target_workspace_path,
+            &self.persistence_config,
+        ) {
+            return CommandResult::failure();
+        }
 
         if ensure_target_workspace_layout(&target_workspace_path, &self.persistence_config).is_err()
         {
@@ -1020,6 +1054,13 @@ fn build_move_workspace_page(
             "mounted pages cannot be moved to workspace",
         ));
     }
+    if let Some(folder) =
+        disconnected_folder(document, &page, current_workspace_dir, persistence_config)
+    {
+        return Err(std::io::Error::other(PersistenceError::Disconnected(
+            folder,
+        )));
+    }
 
     let source_path =
         page_file_path_for_page(&page, current_workspace_dir, persistence_config, false)?;
@@ -1299,6 +1340,35 @@ fn restore_move_asset_sources(assets: &MoveWorkspaceAssetPlan) -> std::io::Resul
         }
     }
     Ok(())
+}
+
+fn is_folder_of_disconnected_mount(
+    document: &crate::core::document::Document,
+    current_workspace_dir: &Path,
+    folder: &Path,
+    persistence_config: &crate::core::config::PersistenceConfig,
+) -> bool {
+    let Ok(mounts) = load_workspace_mounts_cached(current_workspace_dir) else {
+        return false;
+    };
+    // A missing folder has no canonical path.
+    let canonical = folder.canonicalize().ok();
+    let Some(mount) = mounts
+        .into_iter()
+        .find(|mount| mount.path == folder || Some(&mount.path) == canonical.as_ref())
+    else {
+        return false;
+    };
+    // Any page of the mount tells: the check looks at all of them.
+    document
+        .pages()
+        .find(|page| {
+            matches!(&page.origin, PageOrigin::Mounted { mount_alias, .. }
+                if *mount_alias == mount.alias)
+        })
+        .is_some_and(|page| {
+            disconnected_folder(document, page, current_workspace_dir, persistence_config).is_some()
+        })
 }
 
 fn mounted_page_origin_for_workspace_target(

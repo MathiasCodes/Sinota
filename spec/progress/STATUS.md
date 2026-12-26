@@ -4,10 +4,9 @@
 
 The backlog defects are fixed in packages, one after the other, one commit each:
 
-2. Disconnected drives: "Empty mount point counts as available" (in progress)
-3. Block excerpt and link index: "Redo of an excerpt root deletion", "Template status and
-   link index", "Cleared excerpt root in the link index", "Excerpt targets after page
-   rename", "Leaving a block excerpt", "Block excerpt without a cursor"
+3. Block excerpt and link index (in progress): "Redo of an excerpt root deletion",
+   "Template status and link index", "Cleared excerpt root in the link index", "Excerpt
+   targets after page rename", "Leaving a block excerpt", "Block excerpt without a cursor"
 4. File watching by the rules of loading: "Workspace root is not watched", "Event lost
    while a file is locked", "Files outside the scanned places are imported", "Folders
    renamed outside Sinota", "Page moved into the assets folder of a mount", "No alert for
@@ -35,6 +34,10 @@ change saving and reloading again.
   with a text and start Sinota. Follow a link `[[Hidden]]` and type at once. The file must
   stay as it is, a conflict copy must hold your text and a warning must name both. Without
   typing, the page must show the file after a few seconds, without a copy.
+- Test by hand, with a mount on a USB drive: open a page of it, unmount the drive while
+  Sinota runs and type into the page. The page must stay, an alert must name the page and
+  the folder, and the folder left behind must stay empty. Mount the drive again: after a
+  few seconds the file must hold your text, without a conflict copy.
 - Test by hand: edit a page, change its file outside Sinota at once, and switch to a
   workspace with a broken `.sinota/mounts.toml`. The external version must be loaded,
   a conflict copy announced, and Undo must not bring back the local text.

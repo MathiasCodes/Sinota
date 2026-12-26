@@ -269,6 +269,48 @@ fn recovered_page_blocked_by_a_conflict_is_not_written() {
     assert_eq!(file(workspace.path()), "- base\n");
 }
 
+/// The mount point of an unmounted drive is left empty.
+#[test]
+fn recovered_page_of_a_disconnected_mount_stays_dirty_and_is_not_written() {
+    let workspace = tempfile::tempdir().unwrap();
+    let drive = tempfile::tempdir().unwrap();
+    // Mount paths are compared as resolved.
+    let folder = fs::canonicalize(drive.path()).unwrap();
+    fs::create_dir_all(workspace.path().join(".sinota")).unwrap();
+    fs::create_dir_all(workspace.path().join("pages")).unwrap();
+    fs::write(
+        workspace.path().join(".sinota/mounts.toml"),
+        format!(
+            "[mounts.kb]\npath = {}\n",
+            crate::core::mounts::path_to_toml_string_for_tests(&folder)
+        ),
+    )
+    .unwrap();
+    fs::write(folder.join("Page.md"), "- base\n").unwrap();
+    let mut document = load_document(workspace.path(), &config()).unwrap();
+    let block = document.get_page(&key()).unwrap().root_blocks[0];
+    document
+        .get_block_mut(&block)
+        .unwrap()
+        .insert_text(0, "my ");
+    document.mark_page_dirty(&key());
+    write_recovery_artifact(&document, workspace.path()).unwrap();
+    fs::remove_file(folder.join("Page.md")).unwrap();
+
+    let mut context = start(workspace.path());
+    tick(&mut context);
+    wait(&mut context, IDLE + 1);
+
+    let document = &context.executor.document;
+    let block = document.get_page(&key()).unwrap().root_blocks[0];
+    assert_eq!(
+        document.get_block(&block).unwrap().text_content(),
+        "my base"
+    );
+    assert!(dirty(&context));
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+}
+
 #[test]
 fn idle_timer_stays_off_without_dirty_pages() {
     let workspace = workspace_with_page();

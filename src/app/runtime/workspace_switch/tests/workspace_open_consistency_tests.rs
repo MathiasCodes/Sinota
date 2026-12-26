@@ -194,6 +194,40 @@ fn workspace_switch_keeps_source_active_when_target_mount_validation_fails() {
     context.git_worker.take().unwrap().shutdown();
 }
 
+/// The list of mounts remembered from the first open must not hide that a
+/// folder is missing (`spec/147-mountable-markdown-directories.md` §3).
+#[test]
+fn workspace_with_a_missing_mount_folder_cannot_be_opened_again() {
+    let first = tempfile::tempdir().unwrap();
+    let second = tempfile::tempdir().unwrap();
+    let drive = tempfile::tempdir().unwrap();
+    let folder = drive.path().join("kb");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("Page.md"), "- base\n").unwrap();
+    fs::create_dir_all(first.path().join(".sinota")).unwrap();
+    fs::write(
+        first.path().join(".sinota/mounts.toml"),
+        format!(
+            "[mounts.kb]\npath = {}\n",
+            crate::core::mounts::path_to_toml_string_for_tests(&folder)
+        ),
+    )
+    .unwrap();
+    let mut context = SwitchContext::new(second.path(), AppConfig::default());
+    context.switch_to(first.path());
+    assert_eq!(context.workspace_dir, first.path());
+    context.switch_to(second.path());
+    fs::remove_dir_all(&folder).unwrap();
+
+    context.switch_to(first.path());
+
+    assert_eq!(context.workspace_dir, second.path());
+    let message = context.runtime_state.flash_message.clone().unwrap();
+    assert!(message.contains("points to missing path"), "{message}");
+    assert!(prepare_workspace_open(first.path(), &context.config).is_err());
+    assert!(!folder.exists());
+}
+
 #[test]
 fn workspace_switch_reports_retained_stashes_until_a_later_open_after_removal() {
     let source = tempfile::tempdir().unwrap();

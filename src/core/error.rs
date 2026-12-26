@@ -78,6 +78,7 @@ impl std::error::Error for SinotaError {
                 PersistenceError::Io(e) => Some(e),
                 PersistenceError::Json(e) => Some(e),
                 PersistenceError::LoadConflict(_) => None,
+                PersistenceError::Disconnected(_) => None,
                 _ => None,
             },
             SinotaError::Reload(ReloadError::Io(e)) => Some(e),

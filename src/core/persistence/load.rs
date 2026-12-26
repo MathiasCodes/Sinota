@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use crate::core::document::{Block, BlockId, Document, Page, PageKey, PageOrigin};
 use crate::core::logging::LogLevel;
-use crate::core::mounts::load_workspace_mounts;
+use crate::core::mounts::load_workspace_mounts_into_cache;
 
 use super::{PageFile, PersistenceError, WorkspaceGitignore, journal_date_from_filename};
 
@@ -80,7 +80,8 @@ pub(super) fn load_document(
         },
     )?;
 
-    let mounts = load_workspace_mounts(workspace_dir).map_err(|err| {
+    // Remembered, so that the folder of a mount stays known once it has vanished.
+    let mounts = load_workspace_mounts_into_cache(workspace_dir).map_err(|err| {
         PersistenceError::LoadConflict(format!("invalid mount configuration: {}", err))
     })?;
 

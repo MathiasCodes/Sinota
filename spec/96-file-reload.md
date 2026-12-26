@@ -100,7 +100,7 @@ owns an ID or alias which its file no longer holds:
   running, its conflict copy cannot be written, or its new file is rejected), the
   changed file waits and is loaded later. Until then its page keeps its old text and is
   not written over the file. A warning is shown once, not for every attempt.
-- A file in an unavailable mount does not count as deleted.
+- A file on a disconnected drive (§4.2) does not count as deleted.
 - A block excerpt follows its root block to the new page. The cursor stays on its block
   if that is still under the root; otherwise it moves to the root.
 - If both files hold the ID or alias, it is a duplicate (`95-persistence.md` §10.3).
@@ -126,6 +126,22 @@ A page which was never saved has no file that could be deleted. A deletion repor
 its name concerns an earlier file, for example of a page that was deleted and created
 again, and leaves the page as it is.
 
+**Disconnected drive:** if a mount or the whole workspace is on a drive that is
+disconnected, its files are not deleted. Sinota recognises this while pages with a known
+file are loaded from there:
+- For a mount, its folder is missing, cannot be listed or is completely empty.
+- For the workspace, both the pages and the journals directory are missing.
+
+Its pages then stay loaded with their unsaved text. Sinota writes no page and no conflict
+copy there and creates no folder for them. Saving a page there fails like any other save
+(§4.4): an alert names the page and the folder, and autosave retries it. Once the drive
+is back, the page is saved, or the change on disk is resolved as a conflict (§4.3).
+Renaming, deleting and moving such a page, pasting an image into it and moving a page
+into such a mount fail without any change.
+A mount which was emptied, or a workspace whose two directories were deleted, on purpose
+looks the same; its pages stay until the next start, and a page with unsaved text until
+its folder holds a file again.
+
 A file that is renamed, or moved to a place that is not scanned, is deleted under its
 old name, unless the page continues with another file (`95-persistence.md` §2.1). The
 renamed file is loaded as a new page. The old page is removed first, so the new page
@@ -139,7 +155,8 @@ changed modification time alone is not a change. An equal size and modification
 time do not prove equal content, because swapped, copied or unpacked files can
 share both, so the content is always compared. A disk state matching the
 last local-save signature is an own save, not a change. An external deletion
-of the file of a dirty page is also a conflict. If the file exists but its
+of the file of a dirty page is also a conflict, but not a disconnected drive
+(§4.2), also at recovery. If the file exists but its
 state cannot be read, Sinota does not write the page: it stays dirty and the
 check is retried later.
 

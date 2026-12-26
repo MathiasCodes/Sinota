@@ -170,6 +170,18 @@ pub fn load_workspace_mounts_cached(
         return Ok(entry.mounts);
     }
 
+    load_workspace_mounts_into_cache(workspace_dir)
+}
+
+/// [`load_workspace_mounts`], remembering the result for
+/// [`load_workspace_mounts_cached`].
+pub fn load_workspace_mounts_into_cache(
+    workspace_dir: &Path,
+) -> Result<Vec<WorkspaceMount>, MountConfigError> {
+    let workspace_key = std::fs::canonicalize(workspace_dir)
+        .unwrap_or_else(|_| normalize_components(workspace_dir));
+    let config_path = workspace_dir.join(".sinota").join("mounts.toml");
+    let signature = mount_config_signature(&config_path);
     let mounts = load_workspace_mounts(workspace_dir)?;
     mounts_cache()
         .lock()
@@ -195,14 +207,6 @@ fn mount_config_signature(config_path: &Path) -> MountConfigSignature {
             size_bytes: 0,
         },
     }
-}
-
-#[cfg(test)]
-fn clear_mounts_cache_for_tests() {
-    mounts_cache()
-        .lock()
-        .expect("mount cache mutex poisoned")
-        .clear();
 }
 
 #[cfg(test)]
@@ -386,7 +390,6 @@ mod tests {
 
     #[test]
     fn missing_mount_file_means_no_mounts() {
-        clear_mounts_cache_for_tests();
         let workspace = tempfile::tempdir().unwrap();
         let mounts = load_workspace_mounts(workspace.path()).unwrap();
         assert!(mounts.is_empty());
@@ -405,7 +408,6 @@ mod tests {
 
     #[test]
     fn valid_aliases_and_relative_path_are_loaded() {
-        clear_mounts_cache_for_tests();
         let workspace = tempfile::tempdir().unwrap();
         let rel_target = workspace.path().join("shared");
         std::fs::create_dir_all(&rel_target).unwrap();
@@ -427,7 +429,6 @@ path = "shared"
 
     #[test]
     fn invalid_alias_is_rejected() {
-        clear_mounts_cache_for_tests();
         let workspace = tempfile::tempdir().unwrap();
         let target = workspace.path().join("shared");
         std::fs::create_dir_all(&target).unwrap();
@@ -445,7 +446,6 @@ path = "shared"
 
     #[test]
     fn missing_path_is_rejected() {
-        clear_mounts_cache_for_tests();
         let workspace = tempfile::tempdir().unwrap();
         write_mounts(
             workspace.path(),
@@ -462,7 +462,6 @@ label = "x"
     #[cfg(not(target_os = "windows"))]
     #[test]
     fn home_shorthand_is_resolved() {
-        clear_mounts_cache_for_tests();
         let workspace = tempfile::tempdir().unwrap();
         let fake_home = tempfile::tempdir().unwrap();
         let home_target = fake_home.path().join("mounted");
@@ -484,7 +483,6 @@ path = "~/mounted"
 
     #[test]
     fn duplicate_canonical_paths_are_rejected() {
-        clear_mounts_cache_for_tests();
         let workspace = tempfile::tempdir().unwrap();
         let shared = workspace.path().join("shared");
         std::fs::create_dir_all(&shared).unwrap();
@@ -508,7 +506,6 @@ path = "./shared"
 
     #[test]
     fn self_mount_is_rejected() {
-        clear_mounts_cache_for_tests();
         let workspace = tempfile::tempdir().unwrap();
         write_mounts(
             workspace.path(),
@@ -524,7 +521,6 @@ path = "."
 
     #[test]
     fn cached_mounts_reload_after_config_change() {
-        clear_mounts_cache_for_tests();
         let workspace = tempfile::tempdir().unwrap();
         let a = workspace.path().join("a");
         let b = workspace.path().join("b");
@@ -562,7 +558,6 @@ path = "b"
 
     #[test]
     fn cached_mounts_are_isolated_per_workspace() {
-        clear_mounts_cache_for_tests();
         let ws_a = tempfile::tempdir().unwrap();
         let ws_b = tempfile::tempdir().unwrap();
         let target_a = ws_a.path().join("shared_a");

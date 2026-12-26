@@ -8,7 +8,8 @@ use chrono::NaiveDateTime;
 use crate::core::config::AppConfig;
 use crate::core::document::{Document, PageKey, PageOrigin};
 use crate::core::persistence::{
-    PageFile, SaveConflictKind, page_file_path_for_page, page_filename,
+    PageFile, PersistenceError, SaveConflictKind, disconnected_folder, page_file_path_for_page,
+    page_filename,
 };
 
 use super::{ReloadError, import_new_page, reload_page};
@@ -65,6 +66,13 @@ pub fn write_conflict_copy(
         .get_page(page_key)
         .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "page not found"))?;
     let original_path = page_file_path_for_page(page, workspace_dir, &config.persistence, false)?;
+    // Last guard: a copy in the folder left behind would be hidden by the drive.
+    if let Some(folder) = disconnected_folder(document, page, workspace_dir, &config.persistence) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            PersistenceError::Disconnected(folder),
+        ));
+    }
 
     let (dir, copy_origin) = match &page.origin {
         PageOrigin::LocalNormal | PageOrigin::LocalJournal => {

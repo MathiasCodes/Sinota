@@ -5,7 +5,7 @@ use crate::core::commands::{Command, CommandResult, EditorMode, InvalidationSet}
 use crate::core::format::{end_before_numbering_line, single_bare_external_link_target};
 use crate::core::logging::LogLevel;
 use crate::core::markdown::parse_markdown_file;
-use crate::core::persistence::content_root_dir_for_page;
+use crate::core::persistence::{PersistenceError, content_root_dir_for_page, disconnected_folder};
 use crate::log_event;
 use rust_i18n::t;
 
@@ -214,6 +214,30 @@ impl CommandExecutor {
             "width" => image_data.width.to_string(),
             "height" => image_data.height.to_string()
         );
+
+        // Writing into the folder left behind would make it look connected.
+        let disconnected = self
+            .document
+            .find_page_of_block(&block_id)
+            .and_then(|page| {
+                disconnected_folder(
+                    &self.document,
+                    page,
+                    workspace_dir,
+                    &self.persistence_config,
+                )
+            });
+        if let Some(folder) = disconnected {
+            let error = PersistenceError::Disconnected(folder);
+            log_event!(LogLevel::Error, "CLIPBOARD_IMAGE_SAVE_FAILED",
+                "error" => error.to_string()
+            );
+            self.set_status_error(format!("Failed to save image: {}", error));
+            // The page is not changed, so it does not become dirty.
+            return Some(
+                CommandResult::success(InvalidationSet::new()).with_shared_document_mutation(false),
+            );
+        }
 
         // Save image to assets directory
         let relative_path = match image_data.save_as_png(&assets_root, &assets_directory) {

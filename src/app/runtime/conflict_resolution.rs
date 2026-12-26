@@ -14,8 +14,8 @@ use crate::core::file_watcher::FileEvent;
 use crate::core::index::LinkIndex;
 use crate::core::logging::LogLevel;
 use crate::core::persistence::{
-    SaveConflictKind, detect_page_conflict, disk_fingerprint, page_file_path_for_page,
-    page_local_fingerprint,
+    SaveConflictKind, detect_page_conflict, disconnected_folder, disk_fingerprint,
+    page_file_path_for_page, page_local_fingerprint,
 };
 use crate::core::reload::{ConflictCopy, ResolvedConflict, write_conflict_copy};
 
@@ -134,6 +134,18 @@ pub(crate) fn queue_due_conflict_resolutions(
             None => {
                 runtime_state.conflict_blocked_pages.remove(&page_key);
                 runtime_state.conflict_copy_records.remove(&page_key);
+            }
+            // Released, so that the next save reports the page as failed.
+            Some(SaveConflictKind::Deleted)
+                if disconnected_folder(
+                    &executor.document,
+                    page,
+                    workspace_dir,
+                    &config.persistence,
+                )
+                .is_some() =>
+            {
+                runtime_state.conflict_blocked_pages.remove(&page_key);
             }
             Some(kind) => {
                 runtime_state

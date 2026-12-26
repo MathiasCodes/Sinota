@@ -81,9 +81,21 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Folders renamed outside Sinota**: `path_to_page_key` ignores folder events, so pages
   in a renamed or moved folder of a mount or the journals probably stay loaded with
   their old paths.
-- **Empty mount point counts as available**: `owners.rs` checks only that the mount
-  directory exists. If a drive is unmounted and its empty directory stays, a local file
-  with an ID or the name of one of its pages removes that page until a restart.
+- **Disconnected drive as a target**: moving a page into a subfolder of a disconnected
+  mount, or switching to the mount's folder as a workspace, still creates folders in the
+  empty folder left behind; reconnecting the drive hides them. `lifecycle.rs` compares
+  only the mount folder itself, `workspace_switch.rs` checks nothing. A missing mount
+  folder below a symlinked folder is not recognised either, because only the typed path
+  can be compared.
+- **Pasting while the workspace is disconnected**: `mounts.toml` is gone too, so pasting
+  into a page of a mount fails with "Failed to resolve page asset root", also for plain
+  text, and marks the page as changed. No text is lost.
+- **Recovered page without a known file**: a recovery artifact of an older version has no
+  `base` entry. A page recovered from it can be written into an empty mount from which no
+  other page is loaded, because nothing shows that the drive is disconnected.
+- **Reconnected drive is not watched**: the file watcher ends its watch when a drive is
+  unmounted and `file_watcher.rs` never sets it up again. After reconnecting, changes made
+  there outside Sinota are noticed only when the page is saved, until a restart.
 - **Block excerpt without a cursor**: if the root block moves to another file outside
   Sinota and the source file is reloaded first in the same tick, the excerpt stays open
   with nothing selected (`page_excerpt.rs`).

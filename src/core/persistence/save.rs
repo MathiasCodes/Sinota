@@ -4,7 +4,7 @@ use crate::core::document::{Document, FileSignature, Page, PageKey};
 
 use super::{
     PageFile, PageWriteOutcome, PersistenceError, PreparedPageSave, SaveFailure, SaveReport,
-    SaveWarning, detect_disk_conflict, page_file_path_for_page, pathing,
+    SaveWarning, detect_disk_conflict, disconnected_folder, page_file_path_for_page, pathing,
 };
 
 fn repair_frontmatter_children(document: &mut Document, page_key: &PageKey) -> usize {
@@ -71,10 +71,14 @@ pub(super) fn prepare_page_save(
     workspace_dir: &Path,
     config: &crate::core::config::AppConfig,
 ) -> Result<PreparedPageSave, PersistenceError> {
-    if document.get_page(page_key).is_none() {
+    let Some(page) = document.get_page(page_key) else {
         return Err(PersistenceError::PageNotFound(
             page_key.as_str().to_string(),
         ));
+    };
+    // Before any folder is created: it would be hidden by the drive.
+    if let Some(folder) = disconnected_folder(document, page, workspace_dir, &config.persistence) {
+        return Err(PersistenceError::Disconnected(folder));
     }
 
     let moved_root_count = repair_frontmatter_children(document, page_key);
@@ -112,6 +116,16 @@ pub(super) fn prepare_page_save(
 pub(super) fn write_prepared_page_save_checked(
     prepared: &PreparedPageSave,
 ) -> Result<PageWriteOutcome, PersistenceError> {
+    // Preparing has created the folder. If it is gone, its drive may be, so it
+    // is not created again.
+    if let Some(folder) = prepared.path.parent()
+        && !folder.is_dir()
+    {
+        return Err(PersistenceError::Io(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("folder is missing: {}", folder.display()),
+        )));
+    }
     // A file which already holds the payload loses nothing by the write.
     let payload = FileSignature {
         modified: std::time::SystemTime::UNIX_EPOCH,
@@ -222,8 +236,6 @@ pub(super) fn save_dirty_pages(
     workspace_dir: &Path,
     config: &crate::core::config::AppConfig,
 ) -> Result<SaveReport, PersistenceError> {
-    std::fs::create_dir_all(workspace_dir)?;
-
     let dirty_pages = document.get_dirty_pages();
     let count = dirty_pages.len();
 

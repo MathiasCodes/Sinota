@@ -4,9 +4,11 @@
 use std::path::{Path, PathBuf};
 
 use crate::core::config::PersistenceConfig;
-use crate::core::document::{Page, PageOrigin};
-use crate::core::mounts::load_workspace_mounts;
-use crate::core::persistence::{is_local_page_path, page_file_path, page_file_path_for_page};
+use crate::core::document::{Document, Page, PageOrigin};
+use crate::core::mounts::load_workspace_mounts_cached;
+use crate::core::persistence::{
+    disconnected_folder, is_local_page_path, page_file_path, page_file_path_for_page,
+};
 
 /// Origin and local path which `page` gets at `path`.
 pub(crate) struct PageLocation {
@@ -53,15 +55,21 @@ pub(crate) fn location_at(
 
 /// The location at which `page` takes over the file at `path`: only once its
 /// own file is gone. Before, the other file is a duplicate. A page which never
-/// had a file has nothing that could have moved.
+/// had a file has nothing that could have moved, and the files of a
+/// disconnected drive are not gone.
 pub(crate) fn takeover_location(
+    document: &Document,
     workspace_dir: &Path,
     path: &Path,
     page: &Page,
     persistence: &PersistenceConfig,
 ) -> Option<PageLocation> {
     let own_path = page_file_path_for_page(page, workspace_dir, persistence, false).ok()?;
-    if page.file_signature.is_none() || own_path.exists() || !path.is_file() {
+    if page.file_signature.is_none()
+        || own_path.exists()
+        || !path.is_file()
+        || disconnected_folder(document, page, workspace_dir, persistence).is_some()
+    {
         return None;
     }
     location_at(workspace_dir, path, page, persistence)
@@ -70,6 +78,7 @@ pub(crate) fn takeover_location(
 /// Another file of a page whose own file is gone: the duplicate seen earlier or
 /// the file at the computed path.
 pub(crate) fn other_file_of_page(
+    document: &Document,
     workspace_dir: &Path,
     page: &Page,
     duplicate: Option<&PathBuf>,
@@ -87,7 +96,7 @@ pub(crate) fn other_file_of_page(
         .cloned()
         .into_iter()
         .chain(computed)
-        .find(|path| takeover_location(workspace_dir, path, page, persistence).is_some())
+        .find(|path| takeover_location(document, workspace_dir, path, page, persistence).is_some())
 }
 
 /// The mounted origin of a file, if it lies in a mount.
@@ -95,7 +104,9 @@ pub(crate) fn resolve_import_origin_for_event_path(
     workspace_dir: &Path,
     event_file_path: &Path,
 ) -> Option<PageOrigin> {
-    let mounts = load_workspace_mounts(workspace_dir).ok()?;
+    // Cached: loading anew fails for all mounts while the folder of one is
+    // missing.
+    let mounts = load_workspace_mounts_cached(workspace_dir).ok()?;
     for mount in mounts {
         if event_file_path.starts_with(&mount.path) {
             let relative_path = event_file_path

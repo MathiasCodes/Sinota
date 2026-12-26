@@ -7,7 +7,7 @@ use std::path::Path;
 use crate::core::config::AppConfig;
 use crate::core::document::{BlockId, Document, Page, PageKey};
 use crate::core::persistence::{
-    PageFile, content_root_dir_for_page, file_signature_from_path, page_file_path_for_page,
+    PageFile, disconnected_folder, file_signature_from_path, page_file_path_for_page,
 };
 
 use super::collect_aliases_from_blocks;
@@ -46,7 +46,12 @@ fn read_claims(path: &Path) -> Option<FileClaims> {
     })
 }
 
-fn owner_file(page: &Page, workspace_dir: &Path, config: &AppConfig) -> OwnerFile {
+fn owner_file(
+    document: &Document,
+    page: &Page,
+    workspace_dir: &Path,
+    config: &AppConfig,
+) -> OwnerFile {
     let Some(base) = page.file_signature else {
         return OwnerFile::Holding;
     };
@@ -54,11 +59,12 @@ fn owner_file(page: &Page, workspace_dir: &Path, config: &AppConfig) -> OwnerFil
         return OwnerFile::Holding;
     };
     if matches!(path.try_exists(), Ok(false)) {
-        // The files of a disconnected mount are not deleted.
-        return if content_root_dir_for_page(page, workspace_dir).is_ok_and(|root| root.is_dir()) {
-            OwnerFile::Gone
-        } else {
+        // The files of a disconnected drive are not deleted.
+        let disconnected = disconnected_folder(document, page, workspace_dir, &config.persistence);
+        return if disconnected.is_some() {
             OwnerFile::Holding
+        } else {
+            OwnerFile::Gone
         };
     }
     // Compared by content: files which swap names can keep size and time.
@@ -131,7 +137,7 @@ pub fn find_stale_owners(
             }
             let file = files
                 .entry(owner.key.clone())
-                .or_insert_with(|| owner_file(owner, workspace_dir, config));
+                .or_insert_with(|| owner_file(document, owner, workspace_dir, config));
             let stale = match (file, claim) {
                 (OwnerFile::Gone, _) => true,
                 (OwnerFile::Holding, _) | (OwnerFile::Changed(_), Claim::Name) => false,

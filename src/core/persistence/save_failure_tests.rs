@@ -5,7 +5,9 @@ use std::fs;
 
 use crate::core::config::AppConfig;
 use crate::core::document::{Document, PageKey, PageOrigin};
-use crate::core::persistence::{save_dirty_pages, save_document};
+use crate::core::persistence::{
+    prepare_page_save, save_dirty_pages, save_document, write_prepared_page_save_checked,
+};
 
 /// Why a page cannot be saved. Neither needs file permissions.
 #[derive(Clone, Copy, Debug)]
@@ -121,4 +123,20 @@ fn new_page_with_a_name_too_long_for_a_file_fails_without_a_conflict() {
     assert_eq!(report.failed.len(), 1);
     assert_eq!(report.failed[0].page_key, key);
     assert!(document.get_page(&key).unwrap().dirty);
+}
+
+#[test]
+fn folder_lost_between_preparing_and_writing_is_not_created_again() {
+    let workspace = tempfile::tempdir().unwrap();
+    let mut document = Document::new();
+    let key = add_page(&mut document, "New");
+    let config = AppConfig::default();
+    let prepared = prepare_page_save(&mut document, &key, workspace.path(), &config).unwrap();
+    let pages = workspace.path().join("pages");
+    fs::remove_dir(&pages).unwrap();
+
+    let error = write_prepared_page_save_checked(&prepared).unwrap_err();
+
+    assert!(error.to_string().contains("folder is missing"), "{error}");
+    assert!(!pages.exists());
 }

@@ -288,6 +288,9 @@ before entering the reload/import pipeline. Externally created `.md` files in a
 mount are imported as mounted normal pages and must pass global uniqueness
 validation before becoming visible in the document.
 
+If the drive of a mount is disconnected while Sinota runs, its pages stay loaded and
+nothing is written into the folder left behind (`96-file-reload.md` §4.2).
+
 For mounted roots, event routing MUST use both canonical page key and event path
 identity:
 - A create/rename event for a mounted `.md` file whose event path does not match

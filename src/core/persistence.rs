@@ -12,6 +12,7 @@ use crate::core::document::{
 mod atomic_write;
 mod conflict;
 mod conversions;
+mod disconnected;
 mod duplicate_ids;
 mod frontmatter;
 mod gitignore;
@@ -136,6 +137,8 @@ pub enum PersistenceError {
     Json(serde_json::Error),
     PageNotFound(String),
     LoadConflict(String),
+    /// The drive holding this folder is disconnected.
+    Disconnected(PathBuf),
 }
 
 impl std::fmt::Display for PersistenceError {
@@ -145,6 +148,9 @@ impl std::fmt::Display for PersistenceError {
             PersistenceError::Json(e) => write!(f, "Serialization error: {}", e),
             PersistenceError::PageNotFound(key) => write!(f, "Page not found: {}", key),
             PersistenceError::LoadConflict(message) => write!(f, "Load conflict: {}", message),
+            PersistenceError::Disconnected(folder) => {
+                write!(f, "Folder is disconnected: {}", folder.display())
+            }
         }
     }
 }
@@ -429,6 +435,7 @@ pub fn load_document(
 
 pub use conflict::{SaveConflict, SaveConflictKind, detect_disk_conflict, detect_page_conflict};
 pub use conflict::{adopt_written_file, is_new_page_without_text};
+pub use disconnected::disconnected_folder;
 pub(crate) use duplicate_ids::{log_within_file_duplicates, make_cross_page_duplicates_temporary};
 pub use gitignore::WorkspaceGitignore;
 pub(crate) use validation_log::log_validation_report;

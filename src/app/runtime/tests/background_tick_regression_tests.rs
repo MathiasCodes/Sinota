@@ -1478,6 +1478,8 @@ fn process_background_tick_imports_externally_created_mounted_page_file_with_mou
     );
     let undo_before = executor.undo_stack_len();
 
+    // A completely empty mount would count as disconnected.
+    std::fs::write(mount_dir.path().join("other.txt"), "stays\n").unwrap();
     let file_path = mount_dir.path().join("Mounted AI Page.md");
     std::fs::write(&file_path, "- TODO mounted task\n").unwrap();
     let file_path = std::fs::canonicalize(file_path).unwrap();

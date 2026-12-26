@@ -14,8 +14,9 @@ use crate::core::git::{GitOperation, GitStatus, GitWorker};
 use crate::core::index::LinkIndex;
 use crate::core::logging::LogLevel;
 use crate::core::persistence::{
-    SaveConflictKind, adopt_written_file, detect_page_conflict, file_signature_from_path,
-    is_externally_modified, is_new_page_without_text, page_file_path_for_page,
+    SaveConflictKind, adopt_written_file, detect_page_conflict, disconnected_folder,
+    file_signature_from_path, is_externally_modified, is_new_page_without_text,
+    page_file_path_for_page,
 };
 use crate::core::reload::{ConflictCopy, ReloadError, handle_deleted_page, import_new_page};
 use crate::core::syntax::SyntaxHighlighter;
@@ -364,6 +365,27 @@ fn handle_deleted_page_event(
 ) {
     let page_key = PageKey::from_canonical(page_key_str.to_string());
 
+    // The files of a disconnected drive are not deleted. Neither is a known file
+    // whose path cannot be resolved, as when `mounts.toml` has vanished with
+    // the workspace.
+    if let Some(page) = executor.document.get_page(&page_key)
+        && (disconnected_folder(&executor.document, page, workspace_dir, &config.persistence)
+            .is_some()
+            || (page.file_signature.is_some()
+                && page_file_path_for_page(page, workspace_dir, &config.persistence, false)
+                    .is_err()))
+    {
+        runtime_state.pending_delete_checks.remove(&page_key);
+        crate::log_event!(
+            LogLevel::Debug,
+            "EXTERNAL_EVENT_SUPPRESSED",
+            "event" => "delete",
+            "page" => page_key.as_str(),
+            "reason" => "disconnected_drive"
+        );
+        return;
+    }
+
     // On Windows, fs::rename replacing an existing file generates a spurious Remove
     // event for the destination before the corresponding Create event arrives.
     // Suppress the deletion if we have a pending own-save for this page (in-flight
@@ -453,6 +475,7 @@ fn handle_deleted_page_event(
     // it and deleted the original later. The page then continues there.
     if let Some(page) = executor.document.get_page(&page_key)
         && let Some(path) = other_file_of_page(
+            &executor.document,
             workspace_dir,
             page,
             runtime_state.duplicate_paths.get(&page_key),
@@ -649,6 +672,7 @@ fn handle_modified_page_event(
     let mut takeover = None;
     if let Some(page) = executor.document.get_page(&page_key) {
         let Some(route) = resolve_existing_page_event_route(
+            &executor.document,
             workspace_dir,
             event_file_path,
             page,
@@ -1050,6 +1074,7 @@ enum ExistingPageEventRoute {
 }
 
 fn resolve_existing_page_event_route(
+    document: &crate::core::document::Document,
     workspace_dir: &Path,
     event_file_path: &Path,
     page: &crate::core::document::Page,
@@ -1062,7 +1087,7 @@ fn resolve_existing_page_event_route(
 
     // A file moved outside Sinota. While the page's file exists, the other one
     // is a duplicate, which the import rejects.
-    let location = takeover_location(workspace_dir, event_file_path, page, persistence);
+    let location = takeover_location(document, workspace_dir, event_file_path, page, persistence);
     Some(location.map_or(
         ExistingPageEventRoute::RouteViaImportPath,
         ExistingPageEventRoute::UpdatePathAndReload,
@@ -1195,6 +1220,10 @@ mod rename_conflict_tests;
 #[cfg(test)]
 #[path = "tests/new_page_file_tests.rs"]
 mod new_page_file_tests;
+
+#[cfg(test)]
+#[path = "tests/disconnected_drive_tests.rs"]
+mod disconnected_drive_tests;
 
 #[cfg(test)]
 mod tests {

@@ -2274,3 +2274,168 @@ fn test_confirm_move_page_to_workspace_rejects_mounted_root_page() {
     });
     assert!(!result.success);
 }
+
+/// Rename, delete and move the page `name` of the loaded workspace, whose
+/// drive has left the empty folder `left_behind`.
+fn assert_lifecycle_fails_on_disconnected_drive(
+    workspace: &std::path::Path,
+    name: &str,
+    left_behind: &std::path::Path,
+    disconnect: impl FnOnce(),
+) {
+    let config = crate::core::config::AppConfig::default();
+    let document = crate::core::persistence::load_document(workspace, &config).unwrap();
+    let page_key = PageKey::from_name(name);
+    let block = document.get_page(&page_key).unwrap().root_blocks[0];
+    let mut executor = CommandExecutor::with_document_and_cursor(
+        document,
+        Cursor::new(block, 0),
+        Rc::new(RefCell::new(LinkIndex::new())),
+        1000,
+    );
+    executor.view_mode = ViewMode::single_page(page_key.clone());
+    executor.set_persistence_context(workspace.to_path_buf(), config.persistence.clone());
+    executor.set_trash_delete_for_test(|_| panic!("no file may be touched"));
+    disconnect();
+
+    let target = tempdir().unwrap();
+    let target_workspace = target.path().join("target");
+    let commands = [
+        Command::ConfirmRenamePage {
+            new_name: "Renamed".to_string(),
+        },
+        Command::ConfirmDeletePage,
+        Command::ConfirmMovePageToWorkspace {
+            target_workspace_path: target_workspace.clone(),
+            target_workspace_creation_confirmed: true,
+            keep_placeholder_page: false,
+            linked_page_keys: Vec::new(),
+            placeholder_text: None,
+        },
+    ];
+    for command in commands {
+        let delete = matches!(command, Command::ConfirmDeletePage);
+
+        let result = executor.execute(command);
+
+        assert!(!result.success);
+        if delete {
+            let cause = result.failure_cause.unwrap();
+            assert!(cause.contains("disconnected"), "{cause}");
+        }
+        let page = executor.document.get_page(&page_key).unwrap();
+        assert_eq!(page.display_name, name);
+        assert_eq!(page.root_blocks, [block]);
+        assert_eq!(
+            executor.document.get_block(&block).unwrap().text_content(),
+            "text"
+        );
+        assert_eq!(std::fs::read_dir(left_behind).unwrap().count(), 0);
+        assert!(!target_workspace.exists());
+    }
+}
+
+#[test]
+fn test_lifecycle_commands_fail_on_disconnected_workspace() {
+    let root = tempdir().unwrap();
+    let workspace = root.path().join("ws");
+    std::fs::create_dir_all(workspace.join("pages")).unwrap();
+    std::fs::write(workspace.join("pages/Page.md"), "- text\n").unwrap();
+
+    assert_lifecycle_fails_on_disconnected_drive(&workspace, "Page", &workspace, || {
+        std::fs::rename(&workspace, root.path().join("away")).unwrap();
+        std::fs::create_dir(&workspace).unwrap();
+    });
+}
+
+#[test]
+fn test_lifecycle_commands_fail_on_disconnected_mount() {
+    let root = tempdir().unwrap();
+    // Mount paths are compared as resolved.
+    let base = std::fs::canonicalize(root.path()).unwrap();
+    let workspace = base.join("ws");
+    let drive = base.join("drive");
+    std::fs::create_dir_all(workspace.join(".sinota")).unwrap();
+    std::fs::create_dir_all(drive.join("sub")).unwrap();
+    std::fs::write(
+        workspace.join(".sinota/mounts.toml"),
+        "[mounts.kb]\npath = \"../drive\"\n",
+    )
+    .unwrap();
+    std::fs::write(drive.join("sub/Page.md"), "- text\n").unwrap();
+
+    assert_lifecycle_fails_on_disconnected_drive(&workspace, "Page", &drive, || {
+        std::fs::rename(&drive, base.join("away")).unwrap();
+        std::fs::create_dir(&drive).unwrap();
+    });
+}
+
+/// Move the local page "Move" into the mount folder `drive`, after `prepare`
+/// has changed it. The workspace and the folder are kept by the result.
+fn move_into_mount(
+    drive_files: &[&str],
+    prepare: impl FnOnce(&std::path::Path),
+) -> (tempfile::TempDir, std::path::PathBuf, CommandResult) {
+    let root = tempdir().unwrap();
+    // Mount paths are compared as resolved.
+    let base = std::fs::canonicalize(root.path()).unwrap();
+    let workspace = base.join("ws");
+    let drive = base.join("drive");
+    std::fs::create_dir_all(workspace.join(".sinota")).unwrap();
+    std::fs::create_dir_all(workspace.join("pages")).unwrap();
+    std::fs::create_dir_all(&drive).unwrap();
+    std::fs::write(
+        workspace.join(".sinota/mounts.toml"),
+        "[mounts.kb]\npath = \"../drive\"\n",
+    )
+    .unwrap();
+    std::fs::write(workspace.join("pages/Move.md"), "- text\n").unwrap();
+    for name in drive_files {
+        std::fs::write(drive.join(name), "- other\n").unwrap();
+    }
+    let config = crate::core::config::AppConfig::default();
+    let mut executor = CommandExecutor::new(Rc::new(RefCell::new(LinkIndex::new())), 1000);
+    executor.document = crate::core::persistence::load_document(&workspace, &config).unwrap();
+    executor.view_mode = ViewMode::single_page(PageKey::from_name("Move"));
+    executor.set_persistence_context(workspace, config.persistence.clone());
+    prepare(&drive);
+
+    let result = executor.execute(Command::ConfirmMovePageToWorkspace {
+        target_workspace_path: drive.clone(),
+        target_workspace_creation_confirmed: true,
+        keep_placeholder_page: false,
+        linked_page_keys: Vec::new(),
+        placeholder_text: None,
+    });
+    (root, drive, result)
+}
+
+#[test]
+fn test_move_into_a_disconnected_mount_fails() {
+    for leave_empty in [true, false] {
+        let (root, drive, result) = move_into_mount(&["Other.md"], |drive| {
+            std::fs::remove_file(drive.join("Other.md")).unwrap();
+            if !leave_empty {
+                std::fs::remove_dir(drive).unwrap();
+            }
+        });
+
+        assert!(!result.success, "{leave_empty}");
+        assert!(root.path().join("ws/pages/Move.md").is_file());
+        if leave_empty {
+            assert_eq!(std::fs::read_dir(&drive).unwrap().count(), 0);
+        } else {
+            assert!(!drive.exists());
+        }
+    }
+}
+
+#[test]
+fn test_move_into_a_connected_or_new_mount_succeeds() {
+    for files in [&["Other.md"][..], &[]] {
+        let (_root, drive, result) = move_into_mount(files, |_| {});
+
+        assert!(result.success, "{files:?}");
+        assert!(drive.join("pages/Move.md").is_file(), "{files:?}");
+    }
+}
