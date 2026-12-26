@@ -324,7 +324,6 @@ fn git_command_saves_the_other_pages_and_autosave_goes_on_retrying() {
     assert!(fixture.dirty(BAD) && fixture.dirty(WORSE));
     let alert = fixture.take_alert().unwrap();
     assert!(both_failed(&alert), "{alert}");
-    assert!(fixture.runtime_state.last_change_time.is_some());
 
     // The user asks again, so the failure is shown again.
     fixture.git_command();
@@ -333,7 +332,20 @@ fn git_command_saves_the_other_pages_and_autosave_goes_on_retrying() {
     fs::remove_dir(fixture.path(BAD)).unwrap();
     fixture.restore_mount_of(WORSE);
     fixture.retry_now();
-    fixture.autosave();
+    // Without an edit: the persistence tick runs the retry.
+    process_persistence_tick(
+        &fixture.config,
+        fixture.workspace.path(),
+        &mut fixture.executor,
+        &mut fixture.runtime_state,
+        None,
+    );
+    flush_autosave_pipeline(
+        &fixture.config,
+        &mut fixture.executor,
+        &mut fixture.runtime_state,
+        None,
+    );
     assert!(fixture.saved(BAD) && fixture.saved(WORSE));
 }
 

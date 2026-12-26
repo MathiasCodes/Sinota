@@ -91,12 +91,6 @@ pub(crate) fn report_save_failures(
             });
         }
     }
-    if !failures.is_empty() {
-        // The retry needs the autosave timer, also without a further edit.
-        runtime_state
-            .last_change_time
-            .get_or_insert_with(Instant::now);
-    }
 
     show_failures(executor, runtime_state, unseen)
 }

@@ -543,6 +543,9 @@ The application MAY auto-save after structural changes to reduce data-loss risk.
 - Scope: Save only affected pages if supported; full-document save is acceptable
 - Errors: Log auto-save errors at warning level and show the alert of
   `96-file-reload.md` §4.4; do not block user flow. The other pages are still saved
+- Every dirty page is saved without a further edit, also one which was already dirty
+  when the workspace was opened: a recovered page (§4.5) or a new journal page whose
+  first save failed (§2.1.0). The idle time then starts when the workspace is opened
 - Dirty tracking for auto-save eligibility MUST be command-based and mode-independent:
   Select-mode mutating commands are included.
 - Optional Git follow-up: when `git.auto_commit_push_on_autosave` is enabled
@@ -661,7 +664,7 @@ Then:
 - The post-Git base document is loaded before recovery is applied
 - Recovery artifact is loaded before normal interaction
 - Unsaved page state is restored
-- Restored pages are marked dirty and eligible for save
+- Restored pages are marked dirty and saved by autosave without a further edit
 
 ### S7 – Startup Git Precedes The Document Snapshot
 

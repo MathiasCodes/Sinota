@@ -29,9 +29,10 @@ fixed, decided or moved to a task file; Git history is the archive.
   takes it for Sinota's own write and overwrites it.
 - **Changed `mounts.toml` with equal size and time**: the cache in `mounts.rs` takes it as
   unchanged. If a mount path changed, saves still go to the old folder until a restart.
-- **Recovered pages wait for an edit**: after a restart or a switch, recovered pages are
-  dirty, but the autosave timer (`last_change_time`) starts empty. They are neither saved
-  nor reported until the next edit; the text stays in the recovery artifact.
+- **Recovered new page overwrites a file of that name**: a page created in Sinota has no
+  base until its first save. If a crash comes before it and startup Git then brings a file
+  of that name, `recovery.rs` takes that file as the base and autosave replaces it. This
+  is the known limit in `spec/96` §4.3, but here a conflict could be recognised.
 - **Temporary save files in a commit**: Git stages with `add_all` (`commands.rs`) and does
   not exclude `.sinota-save-*.tmp`. A sync that runs while a page is written can commit
   and push such a file.
@@ -123,6 +124,10 @@ fixed, decided or moved to a task file; Git history is the archive.
   fails, as on some network file systems (`sync_parent_directory` in `atomic_write.rs`),
   the page counts as not saved. The next attempt takes the own file for an external
   change and writes a conflict copy.
+- **Second conflict copy after a recovery**: if every recovered page was a conflict, no
+  page is dirty afterwards and the recovery artifact stays on disk
+  (`persistence_tick.rs`, `workspace_switch.rs`). After a switch away or another crash,
+  the next opening recovers the pages again and writes another copy of each.
 - **Conflict copy for a page of a missing mount**: if the mount alias is gone at the next
   start, a recovered page probably counts as deleted and gets a conflict copy.
 - **Conflict copy for an own save**: if the autosave replaces a file while an earlier event

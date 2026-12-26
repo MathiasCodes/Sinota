@@ -873,7 +873,7 @@ fn dispatch_command_action(
                                     .to_string(),
                             );
                         }
-                        // Keeps autosave retrying the failed pages.
+                        // Autosave goes on retrying the failed pages.
                         report_save_failures(
                             executor,
                             runtime_state,

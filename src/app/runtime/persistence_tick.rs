@@ -65,11 +65,15 @@ pub(crate) fn process_persistence_tick(
         }
     }
 
-    if executor.document.dirty_page_count() > 0
-        && let Some(change_time) = runtime_state.last_change_time
-        && change_time.elapsed() >= Duration::from_secs(config.editor.auto_save_idle_seconds)
-    {
-        maybe_schedule_autosave(config, workspace_dir, executor, runtime_state);
+    if executor.document.dirty_page_count() > 0 {
+        // Pages can be dirty without an edit: recovered ones, a new journal page
+        // whose first save failed, or one which waits for its next attempt.
+        let change_time = *runtime_state
+            .last_change_time
+            .get_or_insert_with(Instant::now);
+        if change_time.elapsed() >= Duration::from_secs(config.editor.auto_save_idle_seconds) {
+            maybe_schedule_autosave(config, workspace_dir, executor, runtime_state);
+        }
     }
 
     maybe_start_pending_autosave_git_sync(config, workspace_dir, runtime_state, git_worker);

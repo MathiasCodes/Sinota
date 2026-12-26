@@ -1197,7 +1197,9 @@ History-pruning isolation rule:
 - On clean shutdown, the recovery artifact MUST be removed/cleared.
 - On startup after abnormal exit, recovery MUST be applied after the post-Git
   base snapshot is loaded and before normal editing resumes.
-- Recovered pages MUST be marked dirty so users can persist them deterministically.
+- Recovered pages MUST be marked dirty. Autosave saves them without a further edit,
+  once the idle time (`editor.auto_save_idle_seconds`) has passed after the workspace
+  was opened.
 - The recovery artifact records each page's agreed base; a recovered page whose
   file changed since that base is resolved as a conflict
   (`96-file-reload.md` §4.3).
@@ -1354,7 +1356,9 @@ When:
 Then:
 - Recovery artifact is detected and loaded
 - Unsaved page content is restored
-- Restored pages are marked dirty for immediate save
+- Restored pages are marked dirty
+- Without any input, autosave writes them after the idle time and the recovery
+  artifact is removed
 
 ### MP8e – Workspace-Open Base Snapshot Follows Startup Git
 
