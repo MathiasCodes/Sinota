@@ -52,9 +52,10 @@ fixed, decided or moved to a task file; Git history is the archive.
   half of its page files exist by name (`most_exist` in `disconnected.rs`). An older copy
   in the folder left behind is taken for the drive. On Windows this also applies to any
   used folder in which a drive is mounted, because its identity is not known there.
-- **Temporary save files in a commit**: Git stages with `add_all` (`commands.rs`) and does
-  not exclude `.sinota-save-*.tmp`. A sync that runs while a page is written can commit
-  and push such a file.
+- **Temporary save files in an auto-stash**: `create_scoped_auto_stash` (`stash.rs`) also
+  takes `.sinota-save-*.tmp`. If a page is written just then, its save fails and is retried,
+  and the temporary file comes back with the stash and is never deleted. Leaving these
+  files out must not leave out tracked ones, which would block the rebase.
 - **Blocks moved out of the frontmatter on save**: `repair_frontmatter_children`
   (`save.rs`) makes them root blocks without entering them in
   `root_block_page_index`, so `find_page_of_block` does not find their page. A

@@ -105,6 +105,10 @@ For each participating Git root, Sinota operations are scoped to the
 - Commit staging includes only paths inside that content root subtree.
 - Auto-stash checks and stash creation for pull/rebase include only paths
   inside that content root subtree.
+- The temporary files in which Sinota writes a page before it replaces the file
+  (`.sinota-save-*.tmp`) are neither counted nor committed, and are no reason
+  for an auto-stash. If one is already tracked, its changes and its deletion are
+  committed like those of any other file.
 
 This rule prevents Sinota operations from touching unrelated files when a
 content root is a subdirectory of a larger repository.

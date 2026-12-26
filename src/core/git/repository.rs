@@ -31,6 +31,12 @@ impl GitRepository {
     }
 }
 
+/// Let this handle ignore the files in which a page is being written, unless
+/// they are tracked (`spec/85-git-integration.md` §2.5). Changes no file.
+pub(super) fn ignore_staged_saves(repo: &Repository) -> Result<(), git2::Error> {
+    repo.add_ignore_rule(crate::core::persistence::STAGED_FILES_IGNORE_RULE)
+}
+
 /// Detect if the given path is a Git repository
 ///
 /// Uses git2::Repository::discover() to find the repository root,

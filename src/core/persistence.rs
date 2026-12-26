@@ -442,6 +442,8 @@ pub(crate) fn is_staged_save_file(path: &std::path::Path) -> bool {
     atomic_write::is_staged_file(path)
 }
 
+pub(crate) use atomic_write::STAGED_FILES_IGNORE_RULE;
+
 pub fn load_document(
     workspace_dir: &std::path::Path,
     config: &crate::core::config::AppConfig,

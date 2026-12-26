@@ -146,6 +146,8 @@ fn create_staged_file(destination: &Path) -> io::Result<(File, PathBuf)> {
 const MAX_STAGED_STEM_CHARS: usize = 64;
 const STAGED_PREFIX: &str = ".sinota-save-";
 const STAGED_SUFFIX: &str = ".tmp";
+/// All names of [`staged_path_in_parent`], as a rule for `.gitignore`.
+pub(crate) const STAGED_FILES_IGNORE_RULE: &str = ".sinota-save-*.tmp";
 
 pub(super) fn is_staged_file(path: &Path) -> bool {
     path.file_name()

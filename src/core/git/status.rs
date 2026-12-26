@@ -406,6 +406,7 @@ fn has_conflicts(repo: &Repository) -> Result<bool, GitError> {
 /// not cause the status bar to show "uncommitted changes" to the user.
 /// The user can still commit `.sinota/` files manually if desired.
 fn count_uncommitted(repo: &Repository, content_root_path: &Path) -> Result<usize, GitError> {
+    super::repository::ignore_staged_saves(repo)?;
     let mut opts = StatusOptions::new();
     opts.include_untracked(true);
     opts.include_ignored(false);

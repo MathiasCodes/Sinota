@@ -17,7 +17,7 @@ use std::sync::mpsc::Sender;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::repository::GitRoot;
+use super::repository::{GitRoot, ignore_staged_saves};
 use super::stash::{create_scoped_auto_stash, restore_auto_stash};
 use super::status::{
     GitBatchAggregate, GitBatchResult, GitRootOperationResult, GitRootOperationResultKind,
@@ -542,6 +542,7 @@ fn commit_all_changes(
 ) -> Result<bool, GitError> {
     // Open repository
     let repo = Repository::open(repo_path)?;
+    ignore_staged_saves(&repo)?;
 
     // Get index
     let mut index = repo.index()?;
@@ -1252,6 +1253,7 @@ fn has_stashable_changes(
     repo_path: &Path,
     content_root_path: &Path,
 ) -> Result<bool, GitError> {
+    ignore_staged_saves(repo)?;
     let mut opts = StatusOptions::new();
     opts.include_untracked(true);
     opts.include_ignored(false);
@@ -2234,6 +2236,64 @@ mod tests {
             tree.get_name("new2.txt").is_some(),
             "new2.txt should be in commit"
         );
+    }
+
+    /// Writes a file with a name as saving `pages/Page.md` uses it.
+    fn write_staged_save(root: &Path) -> PathBuf {
+        let page = root.join("pages/Page.md");
+        fs::create_dir_all(page.parent().unwrap()).unwrap();
+        let staged = crate::core::persistence::atomic_staging_candidate_path(&page);
+        fs::write(&staged, "half a page").unwrap();
+        staged
+    }
+
+    #[test]
+    fn files_of_a_running_save_are_not_committed() {
+        let (_temp_dir, repo) = create_test_repo();
+        create_initial_commit(&repo);
+        let root = repo.workdir().unwrap();
+        let staged = write_staged_save(root);
+
+        assert!(!has_stashable_changes(&repo, repo.path(), root).unwrap());
+        let status = super::super::compute_status_for_content_root(&repo, root).unwrap();
+        assert!(status.is_clean(), "{status:?}");
+        assert!(!commit_all_changes(repo.path(), root, "Nothing").unwrap());
+
+        // Also with the folder as the scope, and next to a real change.
+        fs::write(root.join("pages/Page.md"), "- text\n").unwrap();
+        assert!(commit_all_changes(repo.path(), &root.join("pages"), "Page").unwrap());
+
+        let tree = repo.head().unwrap().peel_to_tree().unwrap();
+        assert!(tree.get_path(Path::new("pages/Page.md")).is_ok());
+        assert_eq!(
+            tree.get_path(staged.strip_prefix(root).unwrap())
+                .map(|_| ())
+                .unwrap_err()
+                .code(),
+            ErrorCode::NotFound
+        );
+        assert!(staged.exists());
+    }
+
+    /// An earlier version can have committed such a file.
+    #[test]
+    fn the_deletion_of_a_committed_save_file_is_committed() {
+        let (_temp_dir, repo) = create_test_repo();
+        let root = repo.workdir().unwrap();
+        let staged = write_staged_save(root);
+        let relative = staged.strip_prefix(root).unwrap();
+        let mut index = repo.index().unwrap();
+        index.add_path(relative).unwrap();
+        index.write().unwrap();
+        create_initial_commit(&repo);
+        let head_tree = || repo.head().unwrap().peel_to_tree().unwrap();
+        assert!(head_tree().get_path(relative).is_ok());
+
+        fs::remove_file(&staged).unwrap();
+
+        assert!(has_stashable_changes(&repo, repo.path(), root).unwrap());
+        assert!(commit_all_changes(repo.path(), root, "Remove").unwrap());
+        assert!(head_tree().get_path(relative).is_err());
     }
 
     #[test]
