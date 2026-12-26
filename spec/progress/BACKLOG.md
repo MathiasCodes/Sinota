@@ -19,11 +19,6 @@ fixed, decided or moved to a task file; Git history is the archive.
 
 ## Can change content or structure
 
-- **Files with equal size and time swapped**: `is_externally_modified` (`save.rs`) and
-  `detect_disk_conflict` (`conflict.rs`) take a file with the known size and modification
-  time as unchanged. If two such files swap names outside Sinota, for example after
-  unpacking an archive, neither page is reloaded, and the next save overwrites the text
-  of the other page.
 - **Block IDs lost after a copy or a recovery**: if a copied file is loaded before its
   original is deleted, its block IDs become temporary, and the next save drops the
   `id::` lines. The same probably happens if files swapped names while Sinota was not
@@ -35,6 +30,8 @@ fixed, decided or moved to a task file; Git history is the archive.
   write per file for good (`written_signatures` in `save_pipeline.rs`). If another
   program restores exactly that content later, an autosave before the watcher event
   takes it for Sinota's own write and overwrites it.
+- **Changed `mounts.toml` with equal size and time**: the cache in `mounts.rs` takes it as
+  unchanged. If a mount path changed, saves still go to the old folder until a restart.
 - **Late deletion event for a recreated page**: `handle_deleted_page_event`
   (`background_tick.rs`) writes a conflict copy only for a page with a known file. If a
   deleted page is created again and edited before the event arrives and before its
@@ -81,6 +78,10 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Workspace root is not watched**: pages in the workspace root are loaded, but the file
   watcher reports only the pages, journals and mount directories. External changes there
   are noticed only when the page is saved.
+- **Event lost while a file is locked**: if the file of a clean page cannot be read when
+  its event is handled, for example during a virus scan on Windows, the event is dropped
+  as "no change" (`is_externally_modified`). The page shows the old text until the next
+  event; a save makes a conflict copy.
 - **Files outside the scanned places are imported**: a new file in a subfolder of the
   pages directory, or one without a date name in the journals, is loaded when the
   watcher reports it, but is missing after a restart, because the loader skips it.
@@ -115,6 +116,12 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Second conflict copy after a rename**: `conflict_copy_records` keeps the old page
   key. If a copy was written but the external version could not be loaded, renaming the
   page writes another copy, against `spec/96` §4.3 step 6.
+- **Conflict copy for an own save**: if the autosave replaces a file while an earlier event
+  for it is being handled, the checks in `handle_modified_page_event` can read different
+  contents and take the own save for an external change. The Undo history is lost too.
+- **Conflict copies after an update**: the recovery artifact holds a hash from
+  `DefaultHasher` (`pathing.rs`), which may differ between Rust versions. After a crash
+  followed by an update, every recovered page can then get a conflict copy.
 - **Several conflict copies for a rejected file**: copies are written before a reload is
   rejected because of an alias. Typing on then gives another copy at every retry, and
   pages reloaded together with the rejected one are affected too (`page_takeover.rs`).

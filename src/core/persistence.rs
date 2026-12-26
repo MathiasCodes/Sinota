@@ -426,4 +426,7 @@ mod file_location_tests;
 mod line_ending_tests;
 
 #[cfg(test)]
+mod change_detection_tests;
+
+#[cfg(test)]
 mod validation_log_tests;

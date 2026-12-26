@@ -1119,7 +1119,8 @@ Users can edit `.md` files in external editors (VS Code, Obsidian, etc.).
 
 When loading a file that was modified externally:
 - Compare external-change signature with the last local-save signature.
-  - Signature MUST be stronger than mtime-only checks (for example mtime + file size/content hash).
+  - The comparison MUST include the content hash; an equal modification time and size
+    are not enough (`96-file-reload.md` §4.3).
 - If the detected change matches the last local save signature, treat it as own-save and skip reload.
 - If confirmed external, clear undo/redo history only for the affected page
   (`clear_history_for_page(page_key)` page isolation).

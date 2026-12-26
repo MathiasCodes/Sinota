@@ -214,34 +214,21 @@ pub(super) fn save_dirty_pages(
 }
 
 pub(super) fn is_externally_modified(page: &Page, file_path: &Path) -> bool {
-    let Some((modified, size_bytes)) = pathing::file_metadata_from_path(file_path) else {
-        return false;
-    };
-
-    if page.last_local_save_signature.is_some_and(|signature| {
-        signature.modified == modified && signature.size_bytes == size_bytes
-    }) {
+    // The content is always read: swapped, copied or unpacked files can share
+    // modification time and size.
+    let current = pathing::file_signature_from_path(file_path);
+    if current.is_some() && current == page.last_local_save_signature {
         return false;
     }
 
     if let Some(stored_signature) = page.file_signature {
-        if stored_signature.modified == modified && stored_signature.size_bytes == size_bytes {
-            return false;
-        }
-
-        let Some(current_signature) = pathing::file_signature_from_path(file_path) else {
-            return false;
-        };
-
-        if page.last_local_save_signature == Some(current_signature) {
-            return false;
-        }
-
-        return current_signature != stored_signature;
+        // A missing or unreadable file is not reported here; the save boundary
+        // handles both and fails closed.
+        return current.is_some_and(|current| current != stored_signature);
     }
 
-    match page.mtime {
-        Some(page_mtime) => modified > page_mtime,
-        None => false,
-    }
+    page.mtime.is_some_and(|page_mtime| {
+        pathing::file_metadata_from_path(file_path)
+            .is_some_and(|(modified, _)| modified > page_mtime)
+    })
 }

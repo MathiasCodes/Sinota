@@ -131,7 +131,9 @@ keeps the block IDs and aliases in the file. Links to the old name are not rewri
 A **conflict** exists when a page is dirty and its file content has changed on
 disk since the agreed base: the last on-disk signature Sinota loaded or wrote
 for that page (`file_signature`). Content means size and content hash; a
-changed modification time alone is not a change. A disk state matching the
+changed modification time alone is not a change. An equal size and modification
+time do not prove equal content, because swapped, copied or unpacked files can
+share both, so the content is always compared. A disk state matching the
 last local-save signature is an own save, not a change. An external deletion
 of the file of a dirty page is also a conflict. If the file exists but its
 state cannot be read, Sinota does not write the page: it stays dirty and the

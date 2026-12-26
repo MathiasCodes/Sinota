@@ -41,23 +41,6 @@ pub fn detect_disk_conflict(
     own_signatures: &[FileSignature],
 ) -> Option<SaveConflictKind> {
     let base = base?;
-    let metadata = match std::fs::metadata(path) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Some(SaveConflictKind::Deleted);
-        }
-        Err(_) => return Some(SaveConflictKind::Unreadable),
-    };
-    if let Ok(modified) = metadata.modified() {
-        let size_bytes = metadata.len();
-        let quick_match = |signature: &FileSignature| {
-            signature.modified == modified && signature.size_bytes == size_bytes
-        };
-        if quick_match(&base) || own_signatures.iter().any(quick_match) {
-            return None;
-        }
-    }
-
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {

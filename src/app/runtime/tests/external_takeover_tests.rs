@@ -15,7 +15,7 @@ use super::*;
 #[derive(Clone, Copy)]
 pub(super) struct Doc {
     pub(super) id: &'static str,
-    alias: &'static str,
+    pub(super) alias: &'static str,
     pub(super) text: &'static str,
 }
 
@@ -46,11 +46,11 @@ impl Doc {
 
 /// Loaded files, the renames made outside Sinota and the files afterwards.
 pub(super) struct Case {
-    name: &'static str,
-    folder: &'static str,
-    before: &'static [(&'static str, Doc)],
-    renames: &'static [(&'static str, &'static str)],
-    after: &'static [(&'static str, Doc)],
+    pub(super) name: &'static str,
+    pub(super) folder: &'static str,
+    pub(super) before: &'static [(&'static str, Doc)],
+    pub(super) renames: &'static [(&'static str, &'static str)],
+    pub(super) after: &'static [(&'static str, Doc)],
 }
 
 pub(super) const SWAP: Case = Case {
@@ -133,7 +133,7 @@ impl Case {
         queue(session, kind, &[&path]);
     }
 
-    fn assert_result(&self, session: &mut Session, case: &str) {
+    pub(super) fn assert_result(&self, session: &mut Session, case: &str) {
         let case = format!("{} {case}", self.name);
         let keys = named_pages(session);
         for (name, doc) in self.after {
