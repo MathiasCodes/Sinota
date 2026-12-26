@@ -6,8 +6,18 @@ No work in progress.
 
 ## Next
 
-Choose the next defect from `spec/progress/BACKLOG.md`; the first ones have the worst
-effect.
+Proposed, not yet decided by the user: first the full check, the tests by hand below and
+the push, because many changes to saving are untested by hand. Then only the backlog
+defects which can lose text or put wrong files into Git, in this order:
+
+1. New page overwrites a file which appears before its first save (the spec sets this
+   aside until after the Alpha, so the user has to agree)
+2. Autosave overwrites a restored older version
+3. Late deletion event for a recreated page
+4. Changed `mounts.toml` with equal size and time
+5. Temporary save files in a commit
+
+The other defects wait until they disturb in daily use.
 
 ## Waiting for the user
 
@@ -43,7 +53,8 @@ effect.
 - Test by hand: create a page, type a text and end Sinota with `kill -9` within the first
   seconds. Create a file of that name with another text in `pages/`, then start Sinota.
   The file must stay as it is and a conflict copy must hold your text.
-- Test the cargo-deny install of `check-docker.sh`; agents have no access to Docker.
+- Run `./check-docker.sh` once; agents have no access to Docker. It has to install
+  cargo-deny, and tests which rely on file permissions have to pass or skip as root.
 - Decisions: see the first section of the backlog.
 
 ## Blockers

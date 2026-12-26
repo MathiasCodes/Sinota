@@ -23,6 +23,10 @@ fixed, decided or moved to a task file; Git history is the archive.
   original is deleted, its block IDs become temporary, and the next save drops the
   `id::` lines. The same probably happens if files swapped names while Sinota was not
   running after a crash: `resolve_conflict_headless` reloads the recovered pages singly.
+- **New page overwrites a file which appears before its first save**: the known limit in
+  `spec/96` §4.3 and the README. It remains only while the workspace is open; after a
+  crash, `unmatched_base` (`conflict.rs`) already leads to a conflict. The save boundary
+  (`detect_disk_conflict`) could treat an existing file the same way.
 - **Autosave overwrites a restored older version**: the save worker remembers its last
   write per file for good (`written_signatures` in `save_pipeline.rs`). If another
   program restores exactly that content later, an autosave before the watcher event
@@ -124,6 +128,15 @@ fixed, decided or moved to a task file; Git history is the archive.
   page is dirty afterwards and the recovery artifact stays on disk
   (`persistence_tick.rs`, `workspace_switch.rs`). After a switch away or another crash,
   the next opening recovers the pages again and writes another copy of each.
+- **Conflict copy after a crash right after a save**: if the crash comes after the page file
+  was written, but before the recovery artifact is updated, the next start takes the own
+  save for an external change. A page's first save is not affected.
+- **Conflict notice lost behind another alert**: an alert set directly, for example a Git
+  error (`background_tick.rs`), replaces a conflict notice which no frame has drawn yet
+  (`save_alert.rs`). Failed saves are announced again, conflict notices are not.
+- **Alert returns every two seconds**: if the conflict copy exists but the external version
+  cannot be loaded, every retry shows the error again, also after it was dismissed
+  (`report_reload_failed_after_copy`).
 - **No alert for an unreadable file**: a dirty page whose file exists but cannot be read is
   not saved, and only the log says so (`SAVE_BLOCKED_UNREADABLE` in
   `conflict_resolution.rs`). The user learns of it at a workspace switch at the earliest.
