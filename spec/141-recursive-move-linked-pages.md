@@ -295,6 +295,9 @@ Validation and failure rules:
   targets abort the command without side effects
 - target asset-write failure or source-asset cleanup failure aborts the command
   without partial source/document mutation
+- a source asset is removed only after its copy has been flushed to the disk, and
+  only if both still have the same content. If another program has saved the asset
+  in between, the command is aborted and the newer version stays
 
 ---
 

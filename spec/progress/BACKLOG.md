@@ -39,6 +39,9 @@ fixed, decided or moved to a task file; Git history is the archive.
   running after a crash: `resolve_conflict_headless` reloads the recovered pages singly.
 - **Unreadable artifact in the state directory**: only the log names it (`read_fallbacks` in
   `recovery_fallback.rs`), because the workspace it belongs to is not known. It is kept.
+- **Foreign file removed by an aborted move**: `undo_move` (`lifecycle.rs`) removes every
+  planned target, also one which was not written yet. If a sync client creates a file there
+  after the check for existing targets and the move fails, that file is deleted.
 - **Folder left behind with pages of the same names**: a workspace counts as connected if
   half of its page files exist by name (`most_exist` in `disconnected.rs`). An older copy
   in the folder left behind is taken for the drive. On Windows this also applies to any

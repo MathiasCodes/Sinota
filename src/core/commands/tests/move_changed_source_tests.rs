@@ -291,6 +291,52 @@ fn a_failed_placeholder_restores_the_linked_pages() {
     assert!(!fixture.target().join("pages/Linked.md").exists());
 }
 
+/// Another program saves one image after both were copied.
+#[test]
+fn an_image_changed_during_the_move_stays() {
+    let mut fixture = Fixture::new();
+    let source = fixture.folder.path().join("source");
+    let (pages, _) = fixture.written_targets();
+    let transfers = ["first.png", "second.png"].map(|name| {
+        std::fs::write(source.join(name), "image").unwrap();
+        MoveWorkspaceAssetTransfer {
+            source_path: source.join(name),
+            target_path: fixture.target().join("assets").join(name),
+        }
+    });
+    let assets = MoveWorkspaceAssetPlan {
+        delete_source_paths: transfers.iter().map(|t| t.source_path.clone()).collect(),
+        transfers: transfers.to_vec(),
+    };
+    write_move_asset_targets(&assets).unwrap();
+    std::fs::write(source.join("second.png"), "newer").unwrap();
+
+    assert!(delete_move_asset_sources(&assets).is_err());
+    assert!(!source.join("first.png").exists());
+    fixture.undo_move(&pages, &assets, &[]);
+
+    let read = |name| std::fs::read_to_string(source.join(name)).unwrap();
+    assert_eq!(read("first.png"), "image");
+    assert_eq!(read("second.png"), "newer");
+    let left = std::fs::read_dir(fixture.target().join("assets")).unwrap();
+    assert_eq!(left.count(), 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_copied_image_keeps_its_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = tempfile::tempdir().unwrap();
+    let (source, target) = (folder.path().join("a.png"), folder.path().join("b.png"));
+    std::fs::write(&source, "image").unwrap();
+    std::fs::set_permissions(&source, PermissionsExt::from_mode(0o440)).unwrap();
+
+    super::copy_asset(&source, &target).unwrap();
+
+    let mode = std::fs::metadata(&target).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o440);
+}
+
 /// The target stays only if its source cannot be restored, because the drive was
 /// disconnected during the move. An unmounted drive can leave an empty folder.
 #[test]

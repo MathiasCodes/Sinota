@@ -1329,12 +1329,17 @@ fn write_move_targets(pages: &MoveToWorkspacePlan) -> std::io::Result<()> {
 
 fn write_move_asset_targets(assets: &MoveWorkspaceAssetPlan) -> std::io::Result<()> {
     for transfer in &assets.transfers {
-        if let Some(parent) = transfer.target_path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        std::fs::copy(&transfer.source_path, &transfer.target_path)?;
+        copy_asset(&transfer.source_path, &transfer.target_path)?;
     }
     Ok(())
+}
+
+/// Copy an image completely or not at all, and flush it to the disk, as the
+/// original is deleted afterwards.
+fn copy_asset(source: &Path, target: &Path) -> std::io::Result<()> {
+    let permissions = std::fs::metadata(source)?.permissions();
+    write_markdown_file_atomically(target, &std::fs::read(source)?)?;
+    std::fs::set_permissions(target, permissions)
 }
 
 /// Whether the file at `path` holds something a move must not remove: content
@@ -1384,11 +1389,22 @@ fn delete_move_sources(
     Ok(())
 }
 
+/// Delete the images used by no other page. Each is compared with its copy
+/// before: another program may have saved it since.
 fn delete_move_asset_sources(assets: &MoveWorkspaceAssetPlan) -> std::io::Result<()> {
     for source_path in &assets.delete_source_paths {
-        if source_path.exists() {
-            std::fs::remove_file(source_path)?;
+        let content = match std::fs::read(source_path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            content => content?,
+        };
+        for transfer in &assets.transfers {
+            if transfer.source_path == *source_path
+                && std::fs::read(&transfer.target_path)? != content
+            {
+                return Err(std::io::Error::other("image changed during the move"));
+            }
         }
+        std::fs::remove_file(source_path)?;
     }
     Ok(())
 }
@@ -1440,16 +1456,12 @@ impl CommandExecutor {
         let mut missing_assets = HashSet::new();
         for transfer in &assets.transfers {
             let source = &transfer.source_path;
-            let copy = || std::fs::copy(&transfer.target_path, source).map(|_| ());
+            let copy = || copy_asset(&transfer.target_path, source);
             if assets.delete_source_paths.contains(source)
                 && !missing_assets.contains(source)
                 && !restore(source, &copy)
             {
                 missing_assets.insert(source.clone());
-                if !disconnected {
-                    // Not a truncated file in place of the missing one.
-                    let _ = std::fs::remove_file(source);
-                }
             }
         }
         for transfer in &assets.transfers {
