@@ -295,6 +295,42 @@ fn a_renaming_in_case_is_followed_through_a_link() {
     }
 }
 
+/// The wait after a failed reload ends with such a renaming, but only once.
+#[cfg(unix)]
+#[test]
+fn a_renaming_in_case_during_a_retry_backoff_is_followed_through_a_link() {
+    for (from, to, old, new) in RENAMINGS_IN_CASE {
+        for valid in [true, false] {
+            let mut session = Session::new(old, "foo");
+            // Several failures, so that the backoff outlasts the test.
+            for _ in 0..5 {
+                let retry = &mut session.runtime_state.retry_manager;
+                retry.record_failure(&session.key, "unreadable".to_string());
+            }
+            std::fs::rename(session.root.join(from), session.root.join(to)).unwrap();
+            std::os::unix::fs::symlink(session.root.join(to), session.root.join(from)).unwrap();
+            if !valid {
+                std::fs::write(session.root.join(new), [0xffu8, 0xfe]).unwrap();
+            }
+
+            report_rename(&mut session, from, to);
+
+            let failures = |session: &Session| {
+                let retry = &session.runtime_state.retry_manager;
+                retry.retry_count(&session.key)
+            };
+            assert_eq!(mounted_path(&session), Path::new(new), "{from} {valid}");
+            assert_eq!(failures(&session), u32::from(!valid), "{from}");
+            for late in [new, old] {
+                queue(&mut session, CHANGED, &[late]);
+                drain(&mut session);
+            }
+            assert_eq!(mounted_path(&session), Path::new(new), "{from} {valid}");
+            assert_eq!(failures(&session), u32::from(!valid), "{from}");
+        }
+    }
+}
+
 #[test]
 fn a_folder_replaced_by_a_file_removes_its_pages() {
     let mut session = Session::with_files(

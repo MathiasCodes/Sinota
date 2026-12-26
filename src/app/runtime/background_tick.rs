@@ -876,6 +876,26 @@ fn handle_modified_page_event(
         return;
     }
 
+    // Renamed only in case where the file system ignores it: the old path still
+    // names the file, so no deletion ends the backoff as after another move. The
+    // page takes the new path below before it is loaded, so this happens once.
+    if let Some(page) = executor.document.get_page(&page_key)
+        && let Ok(own_path) =
+            page_file_path_for_page(page, workspace_dir, &config.persistence, false)
+        && differs_in_case_only(&own_path, event_file_path)
+        && takeover_location(
+            &places,
+            &executor.document,
+            workspace_dir,
+            event_file_path,
+            page,
+            &config.persistence,
+        )
+        .is_some()
+    {
+        runtime_state.retry_manager.clear(&page_key);
+    }
+
     if !runtime_state.retry_manager.should_retry(&page_key) {
         crate::log_event!(
             LogLevel::Debug,
