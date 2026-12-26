@@ -1222,6 +1222,11 @@ History-pruning isolation rule:
   This explicit recovery overlay is the only exception to post-Git base-snapshot
   equality and is not a startup Git divergence.
 - Recovery scope is page-content durability only; no block-level trash/safety-net semantics.
+- An artifact in the workspace which cannot be read is never overwritten or removed, and an
+  alert names it. If its content is damaged, it is renamed to `damaged-<id>.json` in the
+  same directory, for the user to inspect. If it cannot be read for another reason, or not
+  be renamed, it stays for the next opening, and this session keeps its unsaved text in
+  the local state directory (see below). Artifacts there are recovered in both cases.
 
 **While the workspace cannot be written.** The artifact lies in the workspace
 (`.sinota/recovery/`). If the drive of the workspace is disconnected

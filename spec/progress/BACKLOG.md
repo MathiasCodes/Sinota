@@ -21,6 +21,10 @@ fixed, decided or moved to a task file; Git history is the archive.
   the second is recovered at the next opening, as a conflict copy (`spec/95` §10.4).
 - **To confirm: loaded page excluded since**: if a changed `.gitignore` excludes the file of a
   loaded page, the page stays loaded until the next start (`spec/95` §2.1.1).
+- **Deleting a page whose file changed outside**: `execute_confirm_delete_page` deletes the
+  file without comparing it with the loaded version. With `system_trash_auto` the external
+  version is in the trash, with `hard_delete` it is gone. Whether deleting should be
+  refused then, as moving is (`spec/96` §4.3), or only with `hard_delete`.
 - **Quotes in table cells**: smart quotes in table editor cells.
 - **Quote folding**: in page-link and tag autocomplete and the property browser.
 - **Line breaks in table-cell links**: `spec/70` §3.1.
@@ -33,21 +37,8 @@ fixed, decided or moved to a task file; Git history is the archive.
   original is deleted, its block IDs become temporary, and the next save drops the
   `id::` lines. The same probably happens if files swapped names while Sinota was not
   running after a crash: `resolve_conflict_headless` reloads the recovered pages singly.
-- **Deleting a page whose file changed outside**: `execute_confirm_delete_page` deletes
-  the file without comparing it with the loaded version. With `system_trash_auto` the
-  external version is in the trash, with `hard_delete` it is gone.
-- **Moving a page with an image changed outside**: a move to another workspace copies the
-  linked images and then deletes the originals without comparing them
-  (`delete_move_asset_sources` in `lifecycle.rs`). If another program saves an image in
-  between, its newer version is lost.
-- **Moved images not flushed to disk**: a move to another workspace copies the linked images
-  with `std::fs::copy` (`lifecycle.rs`) and then deletes the originals. Pages are flushed
-  with `sync_all`, images are not. If the drive of the target is unplugged right after the
-  move, an image can be missing or cut off there, and the original is gone.
-- **Unreadable recovery artifact**: if `.sinota/recovery/` cannot be read when the
-  workspace is opened, only the log says so (`recover_document_state` in
-  `workspace_open/mod.rs`). The next snapshot replaces the artifact, and its text is lost.
-  Files in the state directory are then neither recovered nor named until the next opening.
+- **Unreadable artifact in the state directory**: only the log names it (`read_fallbacks` in
+  `recovery_fallback.rs`), because the workspace it belongs to is not known. It is kept.
 - **Folder left behind with pages of the same names**: a workspace counts as connected if
   half of its page files exist by name (`most_exist` in `disconnected.rs`). An older copy
   in the folder left behind is taken for the drive. On Windows this also applies to any
@@ -94,7 +85,8 @@ fixed, decided or moved to a task file; Git history is the archive.
   text, and marks the page as changed. No text is lost.
 - **Recovered page without a known file**: a recovery artifact of an older version has no
   `base` entry. A page recovered from it can be written into an empty mount from which no
-  other page is loaded, because nothing shows that the drive is disconnected.
+  other page is loaded, because nothing shows that the drive is disconnected. If such an
+  artifact cannot be read at first, it later replaces text saved meanwhile without a conflict.
 - **Unsaved text of a workspace opened under another path**: the text in the state directory
   is found by the path of the workspace (`read_fallbacks` in `recovery_fallback.rs`). If
   the drive gets another letter or mount point, it stays there without a notice.

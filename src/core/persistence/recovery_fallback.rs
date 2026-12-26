@@ -45,9 +45,22 @@ pub enum WithheldReason {
     OtherText,
 }
 
-/// The fallback artifacts of a workspace found when it is opened.
+/// The artifact in the workspace, if it could not be read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnreadableArtifact {
+    /// Where it is now.
+    pub path: PathBuf,
+    pub error: String,
+    /// It still has the name of the artifact in the workspace, so writing or
+    /// removing that one would destroy it.
+    pub in_place: bool,
+}
+
+/// The stored text found when a workspace is opened, apart from the recovered
+/// pages.
 #[derive(Debug, Default)]
 pub struct RecoveryFallbacks {
+    pub unreadable: Option<UnreadableArtifact>,
     /// Recovered. They may be removed once their pages are saved or written to
     /// another artifact.
     pub applied: Vec<PathBuf>,

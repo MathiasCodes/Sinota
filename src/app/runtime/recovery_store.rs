@@ -30,6 +30,9 @@ pub(crate) struct RecoveryState {
     /// Those of earlier sessions, or of one still running, whose text this
     /// session has recovered. They are never written.
     recovered_fallbacks: Vec<PathBuf>,
+    /// The artifact in the workspace is that of an earlier session and could
+    /// not be read. This session neither replaces nor removes it.
+    foreign_in_workspace: bool,
     /// The user knows that the text can be stored nowhere.
     failure_shown: bool,
 }
@@ -55,7 +58,9 @@ pub(super) fn store_recovery(
     // The folder a disconnected drive leaves behind would hide the artifact
     // as soon as the drive is back.
     let mut workspace_error = None;
-    if !is_workspace_disconnected(document, workspace_dir, &config.persistence) {
+    if !recovery.foreign_in_workspace
+        && !is_workspace_disconnected(document, workspace_dir, &config.persistence)
+    {
         match write_recovery_artifact_excluding(document, workspace_dir, excluded) {
             Ok(pages) => {
                 remove_own_fallback(recovery);
@@ -127,6 +132,10 @@ pub(super) fn clear_recovery(
     remove_own_fallback(recovery);
     remove_recovered_fallbacks(recovery);
     recovery.failure_shown = false;
+    if recovery.foreign_in_workspace {
+        recovery.last_snapshot = None;
+        return;
+    }
     if is_workspace_disconnected(document, workspace_dir, &config.persistence) {
         // An artifact on the drive is removed once it is back.
         return;
@@ -160,8 +169,9 @@ pub(super) fn report_recovery(
     }
 }
 
-/// Take over the artifacts outside the workspace found when it was opened. The
-/// recovered ones are removed as soon as their text is stored or saved.
+/// Take over the stored text found when the workspace was opened, and name what
+/// is not recovered. The recovered artifacts outside the workspace are removed
+/// as soon as their text is stored or saved.
 pub(crate) fn take_over_fallbacks(
     executor: &mut CommandExecutor,
     runtime_state: &mut AppRuntimeState,
@@ -169,8 +179,37 @@ pub(crate) fn take_over_fallbacks(
 ) {
     runtime_state.recovery = RecoveryState {
         recovered_fallbacks: found.applied,
+        foreign_in_workspace: found.unreadable.as_ref().is_some_and(|kept| kept.in_place),
         ..Default::default()
     };
+    if let Some(kept) = found.unreadable {
+        crate::log_event!(
+            LogLevel::Warn,
+            "RECOVERY_LOAD_FAILED",
+            "path" => kept.path.display(),
+            "error" => kept.error
+        );
+        let (error, path) = (&kept.error, kept.path.display());
+        let message = if kept.in_place {
+            rust_i18n::t!(
+                "persistence.alert.recovery_unreadable",
+                error = error,
+                path = path
+            )
+        } else {
+            rust_i18n::t!(
+                "persistence.alert.recovery_damaged",
+                error = error,
+                path = path
+            )
+        };
+        show_notice(
+            executor,
+            runtime_state,
+            StatusAlertLevel::Warning,
+            message.to_string(),
+        );
+    }
     for withheld in found.withheld {
         crate::log_event!(
             LogLevel::Warn,

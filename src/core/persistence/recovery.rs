@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;
 
@@ -12,7 +13,8 @@ use crate::core::logging::LogLevel;
 use crate::core::mounts::load_workspace_mounts;
 
 use super::recovery_fallback::{
-    FallbackWorkspace, RecoveryFallbacks, WithheldReason, WithheldRecovery, read_fallbacks,
+    FallbackWorkspace, RecoveryFallbacks, UnreadableArtifact, WithheldReason, WithheldRecovery,
+    read_fallbacks,
 };
 use super::{PageFile, PagePlaces, PersistenceError, display_name_from_filename};
 
@@ -275,11 +277,41 @@ pub(super) fn write_artifact(
 }
 
 pub(super) fn read_artifact(path: &Path) -> Result<Option<RecoveryArtifact>, PersistenceError> {
-    if !path.exists() {
-        return Ok(None);
+    match std::fs::read(path) {
+        Ok(payload) => Ok(Some(serde_json::from_slice(&payload)?)),
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            Ok(None)
+        }
+        Err(error) => Err(error.into()),
     }
-    let payload = std::fs::read(path)?;
-    Ok(Some(serde_json::from_slice(&payload)?))
+}
+
+/// Keep an artifact in the workspace which cannot be read from being replaced by
+/// the next one. A damaged one gets another name. One which only cannot be read
+/// now stays for the next opening, so this session must not write there.
+fn keep_unreadable(path: PathBuf, error: PersistenceError) -> UnreadableArtifact {
+    let mut kept = UnreadableArtifact {
+        path,
+        error: error.to_string(),
+        in_place: true,
+    };
+    if matches!(error, PersistenceError::Json(_)) {
+        let name = format!("damaged-{}.json", uuid::Uuid::new_v4());
+        let aside = kept.path.with_file_name(name);
+        match std::fs::rename(&kept.path, &aside) {
+            Ok(()) => {
+                kept.path = aside;
+                kept.in_place = false;
+            }
+            Err(error) => crate::log_event!(
+                LogLevel::Warn,
+                "RECOVERY_SET_ASIDE_FAILED",
+                "path" => kept.path.display(),
+                "error" => error.to_string()
+            ),
+        }
+    }
+    kept
 }
 
 /// Choose the pages to recover, first from the artifact in the workspace, as the
@@ -390,7 +422,7 @@ pub fn recover_dirty_pages(
     workspace_dir: &Path,
 ) -> Result<Vec<PageKey>, PersistenceError> {
     let config = PersistenceConfig::default();
-    recover_pages(document, workspace_dir, &config).map(|recovered| recovered.keys)
+    Ok(recover_pages(document, workspace_dir, &config).keys)
 }
 
 /// The pages taken from a recovery artifact.
@@ -427,31 +459,20 @@ pub fn recover_pages(
     document: &mut Document,
     workspace_dir: &Path,
     config: &PersistenceConfig,
-) -> Result<RecoveredPages, PersistenceError> {
+) -> RecoveredPages {
     let mut recovered = RecoveredPages::default();
     let outside = read_fallbacks(workspace_dir, &mut recovered.fallbacks);
-    let in_workspace = match read_artifact(&recovery_artifact_path(workspace_dir)) {
-        Ok(artifact) => artifact,
-        // A damaged one does not make the others useless. If it only cannot be
-        // read now, the others wait with it for the next opening.
-        Err(PersistenceError::Json(error))
-            if !outside.is_empty() || !recovered.fallbacks.withheld.is_empty() =>
-        {
-            crate::log_event!(
-                LogLevel::Warn,
-                "RECOVERY_LOAD_FAILED",
-                "error" => error.to_string()
-            );
-            None
-        }
-        Err(error) => return Err(error),
-    };
+    let path = recovery_artifact_path(workspace_dir);
+    let in_workspace = read_artifact(&path).unwrap_or_else(|error| {
+        recovered.fallbacks.unreadable = Some(keep_unreadable(path, error));
+        None
+    });
     let (snapshots, texts) = choose_snapshots(in_workspace, outside, &mut recovered.fallbacks);
     if let Some(workspace) = document.loaded_workspace.as_mut() {
         workspace.recovered = texts;
     }
     if snapshots.is_empty() {
-        return Ok(recovered);
+        return recovered;
     }
 
     let mounts = load_workspace_mounts(workspace_dir).unwrap_or_default();
@@ -561,5 +582,5 @@ pub fn recover_pages(
         recovered.keys.push(page_key);
     }
 
-    Ok(recovered)
+    recovered
 }

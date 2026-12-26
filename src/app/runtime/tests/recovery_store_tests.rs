@@ -353,6 +353,91 @@ fn a_fallback_whose_text_is_in_a_conflict_copy_is_removed() {
     assert_eq!(files.count(), 4);
 }
 
+/// The artifact of the first session cannot be read when the second one starts.
+/// A folder in its place stands in for a file which another program locks.
+#[test]
+fn an_artifact_which_cannot_be_read_waits_for_a_later_opening() {
+    let mut session = Session::new();
+    session.tick();
+    let artifact = recovery_artifact_path_for_tests(&session.workspace);
+    let content = fs::read(&artifact).unwrap();
+    fs::remove_file(&artifact).unwrap();
+    fs::create_dir(&artifact).unwrap();
+
+    let mut session = session.restart();
+    let alert = session.alert().unwrap();
+    assert!(alert.contains(artifact.to_str().unwrap()), "{alert}");
+    assert_eq!(session.text("A"), "text");
+
+    // Its own text goes elsewhere, and saving everything removes only that.
+    session.edit("B", "new ");
+    session.tick();
+    assert_eq!(fallbacks().len(), 1);
+    assert_eq!(session.shut_down(), None);
+    assert_eq!(fallbacks(), Vec::<PathBuf>::new());
+
+    fs::remove_dir(&artifact).unwrap();
+    fs::write(&artifact, content).unwrap();
+    let session = session.restart();
+    assert_eq!(session.text("A"), "my text");
+    assert_eq!(session.text("B"), "new text");
+}
+
+/// The page was changed and saved while the artifact could not be read.
+#[test]
+fn an_artifact_read_late_does_not_replace_newer_text() {
+    let mut session = Session::new();
+    session.tick();
+    let artifact = recovery_artifact_path_for_tests(&session.workspace);
+    let content = fs::read(&artifact).unwrap();
+    fs::remove_file(&artifact).unwrap();
+    fs::create_dir(&artifact).unwrap();
+    let mut session = session.restart();
+    session.edit("A", "newer ");
+    assert_eq!(session.shut_down(), None);
+    fs::remove_dir(&artifact).unwrap();
+    fs::write(&artifact, content).unwrap();
+
+    let session = session.restart();
+
+    assert_eq!(session.text("A"), "newer text");
+    let copies: Vec<_> = fs::read_dir(session.workspace.join("pages"))
+        .unwrap()
+        .map(|file| file.unwrap().path())
+        .filter(|path| path.to_string_lossy().contains("(conflict "))
+        .collect();
+    assert_eq!(copies.len(), 1);
+    assert!(
+        fs::read_to_string(&copies[0])
+            .unwrap()
+            .contains("- my text")
+    );
+}
+
+#[test]
+fn a_damaged_artifact_is_named_and_survives_the_next_one() {
+    let mut session = Session::new();
+    session.tick();
+    let artifact = recovery_artifact_path_for_tests(&session.workspace);
+    fs::write(&artifact, "{ \"damaged").unwrap();
+
+    let mut session = session.restart();
+    let alert = session.alert().unwrap();
+    session.edit("B", "new ");
+    session.tick();
+    assert!(session.artifact_in_workspace());
+    assert_eq!(session.shut_down(), None);
+
+    let kept: Vec<_> = fs::read_dir(artifact.parent().unwrap())
+        .unwrap()
+        .map(|file| file.unwrap().path())
+        .collect();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(fs::read_to_string(&kept[0]).unwrap(), "{ \"damaged");
+    assert!(alert.contains(kept[0].to_str().unwrap()), "{alert}");
+    assert_eq!(session.restart().alert(), None);
+}
+
 #[test]
 fn a_workspace_which_cannot_be_written_uses_the_state_folder() {
     let mut session = Session::new();

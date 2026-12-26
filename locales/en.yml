@@ -72,6 +72,8 @@ persistence:
     recovery_failed: "Unsaved text cannot be kept for recovery (%{error}). It is lost if Sinota ends now."
     recovery_withheld: "Unsaved text of this workspace is not recovered, because most of its files are missing. Connect its drive and open the workspace again. Pages: %{count}, stored in %{path}"
     recovery_postponed: "Two sessions left different unsaved text of the same page. One is recovered now, the other when you open the workspace the next time. Pages: %{count}, stored in %{path}"
+    recovery_unreadable: "Unsaved text of an earlier session cannot be read (%{error}). It stays where it is. Check the file and open the workspace again: %{path}"
+    recovery_damaged: "Unsaved text of an earlier session cannot be recovered, because its file is damaged (%{error}). The file is kept as %{path}"
   exit:
     kept_outside_workspace: "Sinota could not save everything in the workspace. Your text is recovered when you open the workspace again with its drive connected. Pages: %{count}, stored in %{path}"
     lost: "Sinota could neither save your last changes nor keep them for recovery (%{error}). They may be lost."

@@ -72,8 +72,7 @@ impl Fixture {
 
     fn recover(&self) -> (Document, RecoveredPages) {
         let mut document = self.load();
-        let found =
-            recover_pages(&mut document, &self.workspace, &self.config.persistence).unwrap();
+        let found = recover_pages(&mut document, &self.workspace, &self.config.persistence);
         (document, found)
     }
 }
@@ -312,34 +311,39 @@ fn a_workspace_reached_through_a_link_is_the_same() {
 }
 
 #[test]
-fn an_unreadable_artifact_in_the_workspace_does_not_hide_a_fallback() {
+fn a_damaged_artifact_in_the_workspace_is_set_aside() {
     let fixture = Fixture::new();
     fixture.store("A", "unsaved");
     let path = crate::core::persistence::recovery_artifact_path_for_tests(&fixture.workspace);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, "{").unwrap();
+    fs::write(&path, "{ \"damaged").unwrap();
 
-    assert_eq!(text(&fixture.recover().0, "A"), "unsaved");
+    let (document, found) = fixture.recover();
+
+    let kept = found.fallbacks.unreadable.unwrap();
+    assert!(!kept.in_place);
+    assert_eq!(fs::read_to_string(&kept.path).unwrap(), "{ \"damaged");
+    assert_eq!(kept.path.parent(), path.parent());
+    assert!(!path.exists());
+    assert_eq!(text(&document, "A"), "unsaved");
+    assert_eq!(fixture.recover().1.fallbacks.unreadable, None);
 }
 
-/// It may be readable at the next opening, and with it the fallback.
+/// A folder cannot be read as a file on any platform.
 #[test]
-fn nothing_is_recovered_while_the_artifact_in_the_workspace_cannot_be_read() {
+fn an_artifact_in_the_workspace_which_cannot_be_read_stays() {
     let fixture = Fixture::new();
-    let fallback = fixture.store("A", "unsaved");
+    fixture.store("A", "unsaved");
     let path = crate::core::persistence::recovery_artifact_path_for_tests(&fixture.workspace);
     fs::create_dir_all(&path).unwrap();
-    let mut document = fixture.load();
 
-    let result = recover_pages(
-        &mut document,
-        &fixture.workspace,
-        &fixture.config.persistence,
-    );
+    let (document, found) = fixture.recover();
 
-    assert!(result.is_err());
-    assert_eq!(text(&document, "A"), "A");
-    assert!(fallback.exists());
+    let kept = found.fallbacks.unreadable.unwrap();
+    assert!(kept.in_place);
+    assert_eq!(kept.path, path);
+    assert!(path.exists());
+    assert_eq!(text(&document, "A"), "unsaved");
 }
 
 #[test]

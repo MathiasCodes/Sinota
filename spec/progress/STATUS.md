@@ -8,11 +8,10 @@ Nothing in progress. The fixes for the last code review wait for the tests by ha
 
 After the tests by hand, the user decides on the next packages of backlog defects:
 
-5. Recovery artifacts which cannot be read, and temporary save files in Git
 6. Block IDs and open code fences
 7. Needless conflict copies and lost or repeated alerts
 8. Clicks on query blocks; changing only the case of a page name on Windows
-9. Images of pages moved to another workspace; what is left on disconnected drives
+9. What is left on disconnected drives
 
 ## Waiting for the user
 

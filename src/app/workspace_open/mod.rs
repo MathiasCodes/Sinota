@@ -275,37 +275,27 @@ fn recover_document_state(
     Vec<crate::core::reload::ResolvedConflict>,
     RecoveryFallbacks,
 ) {
-    match recover_pages(document, workspace_dir, &config.persistence) {
-        Ok(found) if !found.keys.is_empty() => {
-            let recovered = found
-                .keys
-                .iter()
-                .map(|key| key.as_str().to_string())
-                .collect::<Vec<_>>()
-                .join(", ");
-            crate::log_event!(
-                LogLevel::Warn,
-                "RECOVERY_LOADED",
-                "pages" => recovered,
-                "count" => found.keys.len()
-            );
-            for page_key in &found.never_saved {
-                settle_never_saved_page(document, page_key, workspace_dir, &config.persistence);
-            }
-            let conflicts =
-                resolve_recovered_conflicts(document, workspace_dir, config, &found.keys);
-            (conflicts, found.fallbacks)
-        }
-        Ok(found) => (Vec::new(), found.fallbacks),
-        Err(error) => {
-            crate::log_event!(
-                LogLevel::Warn,
-                "RECOVERY_LOAD_FAILED",
-                "error" => error.to_string()
-            );
-            Default::default()
-        }
+    let found = recover_pages(document, workspace_dir, &config.persistence);
+    if found.keys.is_empty() {
+        return (Vec::new(), found.fallbacks);
     }
+    let recovered = found
+        .keys
+        .iter()
+        .map(|key| key.as_str().to_string())
+        .collect::<Vec<_>>()
+        .join(", ");
+    crate::log_event!(
+        LogLevel::Warn,
+        "RECOVERY_LOADED",
+        "pages" => recovered,
+        "count" => found.keys.len()
+    );
+    for page_key in &found.never_saved {
+        settle_never_saved_page(document, page_key, workspace_dir, &config.persistence);
+    }
+    let conflicts = resolve_recovered_conflicts(document, workspace_dir, config, &found.keys);
+    (conflicts, found.fallbacks)
 }
 
 /// A recovered page whose file no longer matches its recorded base keeps both

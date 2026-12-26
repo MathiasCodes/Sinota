@@ -209,7 +209,7 @@ fn crash_with_edits_of_written_files(workspace: &Path, config: &AppConfig) {
 
 fn recover(workspace: &Path, config: &AppConfig) -> Document {
     let mut document = load_document(workspace, config).unwrap();
-    recover_pages(&mut document, workspace, &config.persistence).unwrap();
+    recover_pages(&mut document, workspace, &config.persistence);
     document
 }
 
