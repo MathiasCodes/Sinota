@@ -189,7 +189,11 @@ fn a_page_settled_before_its_alert_was_drawn_is_not_reported_again() {
         fixture.executor.document.mark_page_clean(&key(BAD));
     });
     let conflicted = alert_after_a_failure(|fixture| {
-        register_save_conflict(&mut fixture.runtime_state, &key(BAD));
+        register_save_conflict(
+            &mut fixture.runtime_state,
+            &key(BAD),
+            crate::core::persistence::SaveConflictKind::Modified,
+        );
     });
 
     assert_eq!(saved, "notice");

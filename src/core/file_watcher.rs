@@ -3,15 +3,17 @@
 // Replaces polling-based modification detection with event-driven file watching
 // using the `notify` crate. Runs in a background thread to never block the UI.
 
+use notify::event::{ModifyKind, RemoveKind};
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::thread::{self, JoinHandle};
 
+use crate::core::config::PersistenceConfig;
 use crate::core::document::PageKey;
 use crate::core::mounts::WorkspaceMount;
-use crate::core::persistence::{WorkspaceGitignore, display_name_from_filename};
+use crate::core::persistence::{PagePlaces, display_name_from_filename, is_staged_save_file};
 use std::time::{Duration, Instant};
 
 /// File system event for a page
@@ -21,6 +23,9 @@ pub enum FileEvent {
     Modified(String, PathBuf), // (canonical_page_key, absolute_file_path)
     /// Page file was deleted
     Deleted(String), // page key
+    /// A folder was created, removed or renamed. The path may also be that of
+    /// a file which is gone: the platform does not always tell them apart.
+    FolderChanged(PathBuf),
     /// Global config file changed
     ConfigChanged,
     /// Theme file changed
@@ -34,6 +39,7 @@ impl PartialEq for FileEvent {
         match (self, other) {
             (FileEvent::Modified(k1, p1), FileEvent::Modified(k2, p2)) => k1 == k2 && p1 == p2,
             (FileEvent::Deleted(k1), FileEvent::Deleted(k2)) => k1 == k2,
+            (FileEvent::FolderChanged(p1), FileEvent::FolderChanged(p2)) => p1 == p2,
             (FileEvent::ConfigChanged, FileEvent::ConfigChanged) => true,
             (FileEvent::ThemeChanged(p1), FileEvent::ThemeChanged(p2)) => p1 == p2,
             _ => false,
@@ -54,16 +60,17 @@ impl std::hash::Hash for FileEvent {
             }
             FileEvent::Deleted(key) => key.hash(state),
             FileEvent::ConfigChanged => {}
-            FileEvent::ThemeChanged(path) => path.hash(state),
+            FileEvent::FolderChanged(path) | FileEvent::ThemeChanged(path) => path.hash(state),
         }
     }
 }
 
 /// File watcher for workspace directory
 ///
-/// Watches the workspace directory recursively but only emits events for
-/// `.md` files under the configured pages or journals directories. Runs in a
-/// background thread to never block the main event loop.
+/// Watches the workspace directory and the mounts recursively but only emits
+/// events for the files which loading would read, and for folders which may
+/// hold such files. Runs in a background thread to never block the main event
+/// loop.
 pub struct FileWatcher {
     /// Receiver for file events from background thread
     receiver: Receiver<FileEvent>,
@@ -75,27 +82,11 @@ pub struct FileWatcher {
     workspace_dir: PathBuf,
 }
 
-#[derive(Clone)]
-struct MountWatchRoot {
-    path: PathBuf,
-    gitignore: WorkspaceGitignore,
-}
-
-#[derive(Clone)]
-struct WatchRoots {
-    workspace_dir: PathBuf,
-    pages_dir: PathBuf,
-    journals_dir: PathBuf,
-    workspace_gitignore: WorkspaceGitignore,
-    mounts: Vec<MountWatchRoot>,
-}
-
 impl FileWatcher {
     /// Create a new file watcher for the given workspace directory
     ///
     /// Spawns a background thread that watches for file changes and sends events
     /// via a channel. The main thread can check for events using `try_recv()`.
-    /// Only `.md` files under `pages_dir` or `journals_dir` produce events.
     ///
     /// `debounce_ms`: Debounce time in milliseconds. Multiple events within this
     /// window are batched together and deduplicated.
@@ -110,13 +101,10 @@ impl FileWatcher {
         let workspace_dir_owned = config.workspace_dir.to_path_buf();
         #[cfg(test)]
         let workspace_dir_for_tests = workspace_dir_owned.clone();
-        let pages_dir_owned = config.pages_dir.to_path_buf();
-        let journals_dir_owned = config.journals_dir.to_path_buf();
+        let places = PagePlaces::new(config.workspace_dir, config.mounts, config.persistence);
         let mounts_owned = config.mounts.to_vec();
         let config_path_owned = config.config_path.map(Path::to_path_buf);
         let debounce_ms = config.debounce_ms;
-        let workspace_gitignore = config.workspace_gitignore;
-        let respect_gitignore = config.respect_gitignore;
 
         let (shutdown_sender, shutdown_receiver) = channel::<()>();
 
@@ -124,19 +112,8 @@ impl FileWatcher {
         let thread_handle = thread::spawn(move || {
             // Create the watcher in the background thread
             let watch_config = WatcherDebounceConfig {
-                watch_roots: WatchRoots {
-                    workspace_dir: workspace_dir_owned.clone(),
-                    pages_dir: pages_dir_owned.clone(),
-                    journals_dir: journals_dir_owned.clone(),
-                    workspace_gitignore,
-                    mounts: mounts_owned
-                        .iter()
-                        .map(|mount| MountWatchRoot {
-                            path: mount.path.clone(),
-                            gitignore: WorkspaceGitignore::load(&mount.path, respect_gitignore),
-                        })
-                        .collect(),
-                },
+                places,
+                workspace_dir: workspace_dir_owned.clone(),
                 mounts: mounts_owned,
                 config_path: config_path_owned,
                 sender,
@@ -210,18 +187,16 @@ impl FileWatcher {
 
 pub struct FileWatcherConfig<'a> {
     pub workspace_dir: &'a Path,
-    pub pages_dir: &'a Path,
-    pub journals_dir: &'a Path,
     pub mounts: &'a [WorkspaceMount],
+    pub persistence: &'a PersistenceConfig,
     pub config_path: Option<&'a Path>,
     pub debounce_ms: u64,
-    pub workspace_gitignore: WorkspaceGitignore,
-    pub respect_gitignore: bool,
 }
 
 /// Create and configure the notify watcher with debouncing
 struct WatcherDebounceConfig {
-    watch_roots: WatchRoots,
+    places: PagePlaces,
+    workspace_dir: PathBuf,
     mounts: Vec<WorkspaceMount>,
     config_path: Option<PathBuf>,
     sender: Sender<FileEvent>,
@@ -235,25 +210,20 @@ fn create_watcher_with_debouncing(
     let (raw_sender, raw_receiver) = channel::<FileEvent>();
 
     let WatcherDebounceConfig {
-        watch_roots,
+        places,
+        workspace_dir,
         mounts,
         config_path,
         sender,
         debounce_ms,
     } = config;
-    let workspace_dir = watch_roots.workspace_dir.clone();
     let event_config_path = config_path.clone();
 
     // Create watcher with event handler that sends to internal channel
     let mut watcher = RecommendedWatcher::new(
         move |res: Result<Event, notify::Error>| {
             if let Ok(event) = res {
-                handle_event(
-                    &watch_roots,
-                    event_config_path.as_deref(),
-                    event,
-                    &raw_sender,
-                );
+                handle_event(&places, event_config_path.as_deref(), event, &raw_sender);
             }
         },
         notify::Config::default(),
@@ -340,7 +310,7 @@ fn debounce_events(raw_receiver: Receiver<FileEvent>, sender: Sender<FileEvent>,
 
 /// Handle a file system event
 fn handle_event(
-    watch_roots: &WatchRoots,
+    places: &PagePlaces,
     config_path: Option<&Path>,
     event: Event,
     sender: &Sender<FileEvent>,
@@ -361,55 +331,56 @@ fn handle_event(
 
     match event.kind {
         EventKind::Modify(_) | EventKind::Create(_) => {
+            // Only creation and renaming change what a folder holds. Windows
+            // also reports a folder for every file written in it.
+            let renamed = matches!(event.kind, EventKind::Modify(ModifyKind::Name(_)));
+            let changes_folders = renamed || matches!(event.kind, EventKind::Create(_));
             for path in event.paths {
-                if !should_process_markdown_event_path(watch_roots, &path) {
+                if is_unreported(places, &path) {
                     continue;
                 }
-                if let Some(page_key) = path_to_page_key(watch_roots, &path) {
+                let is_folder = path.is_dir();
+                // What is gone after a renaming may have been a folder.
+                if changes_folders
+                    && ((is_folder && !places.lies_in_ignored_folder(&path))
+                        || (renamed && !path.exists()))
+                    && places.concerns_folder(&path)
+                {
+                    let _ = sender.send(FileEvent::FolderChanged(path.clone()));
+                }
+                if !is_folder
+                    && places.page_origin(&path).is_some()
+                    && let Some(page_key) = page_key_of_file(&path)
+                {
                     let _ = sender.send(FileEvent::Modified(page_key, path));
                 }
             }
         }
-        EventKind::Remove(_) => {
-            // File was deleted
+        EventKind::Remove(kind) => {
             for path in event.paths {
-                if !is_supported_markdown_root_path(watch_roots, &path) {
+                if is_unreported(places, &path) {
                     continue;
                 }
-                if let Some(page_key) = path_to_page_key(watch_roots, &path) {
+                if kind != RemoveKind::File && places.concerns_folder(&path) {
+                    let _ = sender.send(FileEvent::FolderChanged(path.clone()));
+                }
+                if places.origin_by_place(&path).is_some()
+                    && let Some(page_key) = page_key_of_file(&path)
+                {
                     let _ = sender.send(FileEvent::Deleted(page_key));
                 }
             }
         }
         _ => {
-            // Ignore other events (create, access, etc.)
+            // Ignore other events (access etc.)
         }
     }
 }
 
-fn should_process_markdown_event_path(watch_roots: &WatchRoots, path: &Path) -> bool {
-    if path.starts_with(&watch_roots.pages_dir) || path.starts_with(&watch_roots.journals_dir) {
-        return !watch_roots.workspace_gitignore.is_ignored(path, false);
-    }
-
-    if let Some(mount) = watch_roots
-        .mounts
-        .iter()
-        .find(|mount| path.starts_with(&mount.path))
-    {
-        return !mount.gitignore.is_ignored(path, false);
-    }
-
-    false
-}
-
-fn is_supported_markdown_root_path(watch_roots: &WatchRoots, path: &Path) -> bool {
-    path.starts_with(&watch_roots.pages_dir)
-        || path.starts_with(&watch_roots.journals_dir)
-        || watch_roots
-            .mounts
-            .iter()
-            .any(|mount| path.starts_with(&mount.path))
+/// Paths which change no page: what Git keeps inside a mount, and the staged
+/// file of an atomic save.
+fn is_unreported(places: &PagePlaces, path: &Path) -> bool {
+    places.lies_in_mount_git_folder(path) || is_staged_save_file(path)
 }
 
 fn is_config_path(config_path: &Path, event_path: &Path) -> bool {
@@ -529,14 +500,10 @@ fn config_watch_root(config_path: &Path) -> Option<PathBuf> {
     }
 }
 
-/// Convert a file path to a page key
+/// The page key of a page file.
 ///
 /// Returns `None` if the path is not a `.md` file or cannot be converted.
-fn path_to_page_key(watch_roots: &WatchRoots, path: &Path) -> Option<String> {
-    if !is_supported_markdown_root_path(watch_roots, path) {
-        return None;
-    }
-
+pub(crate) fn page_key_of_file(path: &Path) -> Option<String> {
     // Only process .md files
     if path.extension()? != "md" {
         return None;
@@ -557,21 +524,13 @@ pub(crate) fn events_for_tests(
     mounts: &[WorkspaceMount],
     event: Event,
 ) -> Vec<FileEvent> {
-    let watch_roots = WatchRoots {
-        workspace_dir: workspace_dir.to_path_buf(),
-        pages_dir: workspace_dir.join("pages"),
-        journals_dir: workspace_dir.join("journals"),
-        workspace_gitignore: WorkspaceGitignore::load(workspace_dir, false),
-        mounts: mounts
-            .iter()
-            .map(|mount| MountWatchRoot {
-                path: mount.path.clone(),
-                gitignore: WorkspaceGitignore::load(&mount.path, false),
-            })
-            .collect(),
+    let persistence = PersistenceConfig {
+        respect_gitignore: false,
+        ..Default::default()
     };
+    let places = PagePlaces::new(workspace_dir, mounts, &persistence);
     let (sender, receiver) = channel();
-    handle_event(&watch_roots, None, event, &sender);
+    handle_event(&places, None, event, &sender);
     receiver.try_iter().collect()
 }
 
@@ -580,67 +539,220 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
-    #[test]
-    fn test_path_to_page_key_valid_md_file() {
-        let workspace = PathBuf::from("/home/user/sinota/data");
-        let watch_roots = WatchRoots {
-            workspace_dir: workspace.clone(),
-            pages_dir: workspace.join("pages"),
-            journals_dir: workspace.join("journals"),
-            workspace_gitignore: WorkspaceGitignore::load(&workspace, false),
-            mounts: Vec::new(),
+    fn workspace() -> PathBuf {
+        PathBuf::from("/home/user/sinota/data")
+    }
+
+    fn pages_dir() -> PathBuf {
+        workspace().join("pages")
+    }
+
+    fn journals_dir() -> PathBuf {
+        workspace().join("journals")
+    }
+
+    fn mount_dir() -> PathBuf {
+        PathBuf::from("/home/user/knowledge")
+    }
+
+    /// The places of a workspace with a mount.
+    fn places_with_mount() -> PagePlaces {
+        let mount = WorkspaceMount {
+            alias: "kb".to_string(),
+            path: mount_dir(),
         };
-        let path = watch_roots.pages_dir.join("test.md");
-        let result = path_to_page_key(&watch_roots, &path);
+        PagePlaces::new(&workspace(), &[mount], &PersistenceConfig::default())
+    }
+
+    fn reported(places: &PagePlaces, kind: EventKind, paths: &[PathBuf]) -> Vec<FileEvent> {
+        let event = Event {
+            kind,
+            paths: paths.to_vec(),
+            attrs: Default::default(),
+        };
+        let (sender, receiver) = channel();
+        handle_event(places, None, event, &sender);
+        receiver.try_iter().collect()
+    }
+
+    #[test]
+    fn test_page_key_of_file_valid_md_file() {
+        let result = page_key_of_file(&pages_dir().join("test.md"));
         // Returns canonicalized filename (lowercase)
         assert_eq!(result, Some("test".to_string()));
     }
 
     #[test]
-    fn test_path_to_page_key_journal_file() {
-        let workspace = PathBuf::from("/home/user/sinota/data");
-        let watch_roots = WatchRoots {
-            workspace_dir: workspace.clone(),
-            pages_dir: workspace.join("pages"),
-            journals_dir: workspace.join("journals"),
-            workspace_gitignore: WorkspaceGitignore::load(&workspace, false),
-            mounts: Vec::new(),
-        };
-        let path = watch_roots.journals_dir.join("2026-01-26.md");
-        let result = path_to_page_key(&watch_roots, &path);
+    fn test_page_key_of_file_journal_file() {
+        let result = page_key_of_file(&journals_dir().join("2026-01-26.md"));
         // Returns canonicalized filename (already lowercase)
         assert_eq!(result, Some("2026-01-26".to_string()));
     }
 
     #[test]
-    fn test_path_to_page_key_non_md_file() {
-        let workspace = PathBuf::from("/home/user/sinota/data");
-        let watch_roots = WatchRoots {
-            workspace_dir: workspace.clone(),
-            pages_dir: workspace.join("pages"),
-            journals_dir: workspace.join("journals"),
-            workspace_gitignore: WorkspaceGitignore::load(&workspace, false),
-            mounts: Vec::new(),
-        };
-        let path = watch_roots.pages_dir.join("test.txt");
-        let result = path_to_page_key(&watch_roots, &path);
-        assert_eq!(result, None);
+    fn test_page_key_of_file_non_md_file() {
+        assert_eq!(page_key_of_file(&pages_dir().join("test.txt")), None);
     }
 
     #[test]
-    fn test_path_to_page_key_canonicalization() {
-        let workspace = PathBuf::from("/home/user/sinota/data");
-        let watch_roots = WatchRoots {
-            workspace_dir: workspace.clone(),
-            pages_dir: workspace.join("pages"),
-            journals_dir: workspace.join("journals"),
-            workspace_gitignore: WorkspaceGitignore::load(&workspace, false),
-            mounts: Vec::new(),
-        };
-        let path = watch_roots.pages_dir.join("Test File.md");
-        let result = path_to_page_key(&watch_roots, &path);
+    fn test_page_key_of_file_canonicalization() {
+        let result = page_key_of_file(&pages_dir().join("Test File.md"));
         // PageKey::from_name() canonicalizes: lowercase + collapse whitespace
         assert_eq!(result, Some("test file".to_string()));
+    }
+
+    #[test]
+    fn events_are_reported_only_for_files_which_loading_reads() {
+        let places = places_with_mount();
+        let loaded = [
+            workspace().join("README.md"),
+            pages_dir().join("Page.md"),
+            journals_dir().join("2026_01_26.md"),
+            journals_dir().join("2026/2026_01_26.md"),
+            mount_dir().join("sub/Note.md"),
+        ];
+        let skipped = [
+            workspace().join("tmp/orphan.md"),
+            pages_dir().join("sub/nested.md"),
+            journals_dir().join("notes.md"),
+            journals_dir().join("2026-01-26.md"),
+            mount_dir().join("assets/Note.md"),
+            pages_dir().join("noext"),
+        ];
+        for (paths, expected) in [(&loaded[..], 1), (&skipped[..], 0)] {
+            for path in paths {
+                for kind in [
+                    EventKind::Create(notify::event::CreateKind::File),
+                    EventKind::Modify(ModifyKind::Any),
+                    EventKind::Remove(RemoveKind::File),
+                ] {
+                    let events = reported(&places, kind, std::slice::from_ref(path));
+                    assert_eq!(events.len(), expected, "{kind:?} {}", path.display());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn folder_events_are_reported_for_creation_removal_and_renaming() {
+        use notify::event::{CreateKind, RenameMode};
+
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        for folder in [
+            "journals/2026",
+            "pages/sub",
+            "kb/sub",
+            "kb/assets",
+            ".git",
+            ".sinota",
+        ] {
+            std::fs::create_dir_all(root.join(folder)).unwrap();
+        }
+        let mount = WorkspaceMount {
+            alias: "kb".to_string(),
+            path: root.join("kb"),
+        };
+        let places = PagePlaces::new(root, &[mount], &PersistenceConfig::default());
+        let changing = [
+            EventKind::Create(CreateKind::Folder),
+            EventKind::Create(CreateKind::Any),
+            EventKind::Modify(ModifyKind::Name(RenameMode::To)),
+        ];
+        for folder in ["journals", "journals/2026", "pages", "kb", "kb/sub"] {
+            let path = root.join(folder);
+            for kind in changing {
+                assert_eq!(
+                    reported(&places, kind, std::slice::from_ref(&path)),
+                    vec![FileEvent::FolderChanged(path.clone())],
+                    "{kind:?} {folder}"
+                );
+            }
+            // Windows reports this for every file written in the folder.
+            let written = EventKind::Modify(ModifyKind::Any);
+            assert_eq!(reported(&places, written, &[path]), [], "{folder}");
+        }
+        for folder in ["pages/sub", "kb/assets", ".git", ".sinota"] {
+            for kind in changing {
+                assert_eq!(
+                    reported(&places, kind, &[root.join(folder)]),
+                    [],
+                    "{kind:?} {folder}"
+                );
+            }
+        }
+        // Gone, so the kind of the event or a renaming is all that is known.
+        let gone = root.join("kb/gone");
+        for kind in [
+            EventKind::Modify(ModifyKind::Name(RenameMode::From)),
+            EventKind::Remove(RemoveKind::Folder),
+            EventKind::Remove(RemoveKind::Any),
+        ] {
+            assert_eq!(
+                reported(&places, kind, std::slice::from_ref(&gone)),
+                vec![FileEvent::FolderChanged(gone.clone())],
+                "{kind:?}"
+            );
+        }
+        let removed_file = EventKind::Remove(RemoveKind::File);
+        assert_eq!(reported(&places, removed_file, &[gone]), []);
+    }
+
+    #[test]
+    fn ignored_folders_git_folders_and_staged_files_are_not_reported() {
+        use notify::event::{CreateKind, RenameMode};
+
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        std::fs::write(root.join(".gitignore"), "ignored/\n").unwrap();
+        for folder in ["journals/ignored", "kb/.git/refs"] {
+            std::fs::create_dir_all(root.join(folder)).unwrap();
+        }
+        std::fs::write(root.join("kb/.git/refs/InGit.md"), "- git\n").unwrap();
+        let mount = WorkspaceMount {
+            alias: "kb".to_string(),
+            path: root.join("kb"),
+        };
+        let places = PagePlaces::new(root, &[mount], &PersistenceConfig::default());
+        let created = EventKind::Create(CreateKind::Folder);
+        let renamed_from = EventKind::Modify(ModifyKind::Name(RenameMode::From));
+        let removed = EventKind::Remove(RemoveKind::Folder);
+
+        let ignored = root.join("journals/ignored");
+        assert_eq!(
+            reported(&places, created, std::slice::from_ref(&ignored)),
+            []
+        );
+        // What it held before it was ignored is still removed with it.
+        for kind in [renamed_from, removed] {
+            let gone = root.join("journals/gone/ignored");
+            assert_eq!(
+                reported(&places, kind, std::slice::from_ref(&gone)),
+                vec![FileEvent::FolderChanged(gone.clone())],
+                "{kind:?}"
+            );
+        }
+
+        for path in ["kb/.git", "kb/.git/refs", "kb/.git/refs/InGit.md"] {
+            for kind in [created, renamed_from, removed] {
+                assert_eq!(
+                    reported(&places, kind, &[root.join(path)]),
+                    [],
+                    "{kind:?} {path}"
+                );
+            }
+        }
+        // The staged file of an atomic save is renamed onto the page.
+        for folder in ["kb", "journals"] {
+            let staged = root.join(folder).join(".sinota-save-Page-0123.tmp");
+            for kind in [renamed_from, removed] {
+                assert_eq!(
+                    reported(&places, kind, std::slice::from_ref(&staged)),
+                    [],
+                    "{kind:?} {folder}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -650,21 +762,15 @@ mod tests {
         let temp_dir = _tmp_guard.path().to_path_buf();
         std::fs::create_dir_all(&temp_dir).unwrap();
 
-        let pages_dir = temp_dir.join("pages");
-        let journals_dir = temp_dir.join("journals");
-        std::fs::create_dir_all(&pages_dir).unwrap();
-        std::fs::create_dir_all(&journals_dir).unwrap();
+        std::fs::create_dir_all(temp_dir.join("pages")).unwrap();
+        std::fs::create_dir_all(temp_dir.join("journals")).unwrap();
 
-        let gitignore = WorkspaceGitignore::load(&temp_dir, false);
         let watcher = FileWatcher::new(FileWatcherConfig {
             workspace_dir: &temp_dir,
-            pages_dir: &pages_dir,
-            journals_dir: &journals_dir,
             mounts: &[],
+            persistence: &PersistenceConfig::default(),
             config_path: None,
             debounce_ms: 100,
-            workspace_gitignore: gitignore,
-            respect_gitignore: false,
         })
         .unwrap();
         // No events should be available
@@ -689,17 +795,12 @@ mod tests {
     }
 
     fn spawn_test_watcher(workspace: &Path) -> FileWatcher {
-        let pages_dir = workspace.join("pages");
-        let journals_dir = workspace.join("journals");
         FileWatcher::new(FileWatcherConfig {
             workspace_dir: workspace,
-            pages_dir: &pages_dir,
-            journals_dir: &journals_dir,
             mounts: &[],
+            persistence: &PersistenceConfig::default(),
             config_path: None,
             debounce_ms: 10,
-            workspace_gitignore: WorkspaceGitignore::load(workspace, false),
-            respect_gitignore: false,
         })
         .unwrap()
     }
@@ -742,18 +843,12 @@ mod tests {
         // With background threading, FileWatcher::new() always succeeds
         // The error is logged in the background thread
         let workspace = PathBuf::from("/this/path/does/not/exist/at/all");
-        let pages_dir = workspace.join("pages");
-        let journals_dir = workspace.join("journals");
-        let gitignore = WorkspaceGitignore::load(&workspace, false);
         let result = FileWatcher::new(FileWatcherConfig {
             workspace_dir: &workspace,
-            pages_dir: &pages_dir,
-            journals_dir: &journals_dir,
             mounts: &[],
+            persistence: &PersistenceConfig::default(),
             config_path: None,
             debounce_ms: 100,
-            workspace_gitignore: gitignore,
-            respect_gitignore: false,
         });
         assert!(
             result.is_ok(),
@@ -772,65 +867,9 @@ mod tests {
     }
 
     #[test]
-    fn test_path_to_page_key_ignores_other_directories() {
-        let workspace = PathBuf::from("/home/user/sinota/data");
-        let watch_roots = WatchRoots {
-            workspace_dir: workspace.clone(),
-            pages_dir: workspace.join("pages"),
-            journals_dir: workspace.join("journals"),
-            workspace_gitignore: WorkspaceGitignore::load(&workspace, false),
-            mounts: Vec::new(),
-        };
-        let path = workspace.join("tmp").join("orphan.md");
-        let result = path_to_page_key(&watch_roots, &path);
-        assert_eq!(result, None);
-    }
-
-    #[test]
-    fn test_path_to_page_key_nested_pages() {
-        let workspace = PathBuf::from("/home/user/sinota/data");
-        let watch_roots = WatchRoots {
-            workspace_dir: workspace.clone(),
-            pages_dir: workspace.join("pages"),
-            journals_dir: workspace.join("journals"),
-            workspace_gitignore: WorkspaceGitignore::load(&workspace, false),
-            mounts: Vec::new(),
-        };
-        let path = watch_roots.pages_dir.join("subdir").join("nested.md");
-        let result = path_to_page_key(&watch_roots, &path);
-        // Should work for nested files
-        assert_eq!(result, Some("nested".to_string()));
-    }
-
-    #[test]
-    fn test_path_to_page_key_no_extension() {
-        let workspace = PathBuf::from("/home/user/sinota/data");
-        let watch_roots = WatchRoots {
-            workspace_dir: workspace.clone(),
-            pages_dir: workspace.join("pages"),
-            journals_dir: workspace.join("journals"),
-            workspace_gitignore: WorkspaceGitignore::load(&workspace, false),
-            mounts: Vec::new(),
-        };
-        let path = watch_roots.pages_dir.join("noext");
-        let result = path_to_page_key(&watch_roots, &path);
-        assert_eq!(result, None);
-    }
-
-    #[test]
-    fn test_path_to_page_key_empty_filename() {
-        let workspace = PathBuf::from("/home/user/sinota/data");
-        let watch_roots = WatchRoots {
-            workspace_dir: workspace.clone(),
-            pages_dir: workspace.join("pages"),
-            journals_dir: workspace.join("journals"),
-            workspace_gitignore: WorkspaceGitignore::load(&workspace, false),
-            mounts: Vec::new(),
-        };
-        let path = watch_roots.pages_dir.join(".md");
-        let result = path_to_page_key(&watch_roots, &path);
+    fn test_page_key_of_file_empty_filename() {
         // Empty filename should return None
-        assert_eq!(result, None);
+        assert_eq!(page_key_of_file(&pages_dir().join(".md")), None);
     }
 
     #[test]
@@ -943,88 +982,34 @@ mod tests {
 
     #[test]
     fn test_handle_event_treats_create_as_modified_page_change() {
-        let workspace = PathBuf::from("/home/user/sinota/data");
-        let watch_roots = WatchRoots {
-            workspace_dir: workspace.clone(),
-            pages_dir: workspace.join("pages"),
-            journals_dir: workspace.join("journals"),
-            workspace_gitignore: WorkspaceGitignore::load(&workspace, false),
-            mounts: Vec::new(),
-        };
-        let created_path = watch_roots.pages_dir.join("Created Page.md");
-        let (sender, receiver) = channel();
-
-        handle_event(
-            &watch_roots,
-            None,
-            Event {
-                kind: EventKind::Create(notify::event::CreateKind::File),
-                paths: vec![created_path.clone()],
-                attrs: Default::default(),
-            },
-            &sender,
-        );
+        let created_path = pages_dir().join("Created Page.md");
 
         assert_eq!(
-            receiver.try_recv().ok(),
-            Some(FileEvent::Modified(
+            reported(
+                &places_with_mount(),
+                EventKind::Create(notify::event::CreateKind::File),
+                std::slice::from_ref(&created_path),
+            ),
+            vec![FileEvent::Modified(
                 "created page".to_string(),
                 created_path
-            ))
+            )]
         );
     }
 
     #[test]
-    fn test_path_to_page_key_mounted_markdown_file() {
-        let workspace = PathBuf::from("/home/user/sinota/data");
-        let mount_path = PathBuf::from("/home/user/knowledge");
-        let watch_roots = WatchRoots {
-            workspace_dir: workspace.clone(),
-            pages_dir: workspace.join("pages"),
-            journals_dir: workspace.join("journals"),
-            workspace_gitignore: WorkspaceGitignore::load(&workspace, false),
-            mounts: vec![MountWatchRoot {
-                path: mount_path.clone(),
-                gitignore: WorkspaceGitignore::load(&mount_path, false),
-            }],
-        };
-        let path = mount_path.join("nested/Mounted Note.md");
-        let result = path_to_page_key(&watch_roots, &path);
-        assert_eq!(result, Some("mounted note".to_string()));
-    }
-
-    fn roots_with_mount() -> WatchRoots {
-        let workspace = PathBuf::from("/home/user/sinota/data");
-        let mount_path = PathBuf::from("/home/user/knowledge");
-        WatchRoots {
-            workspace_dir: workspace.clone(),
-            pages_dir: workspace.join("pages"),
-            journals_dir: workspace.join("journals"),
-            workspace_gitignore: WorkspaceGitignore::load(&workspace, false),
-            mounts: vec![MountWatchRoot {
-                path: mount_path.clone(),
-                gitignore: WorkspaceGitignore::load(&mount_path, false),
-            }],
-        }
-    }
-
-    #[test]
-    fn test_path_to_page_key_decodes_the_file_name_like_loading() {
-        let roots = roots_with_mount();
+    fn test_page_key_of_file_decodes_the_file_name_like_loading() {
         for (path, key) in [
-            (roots.pages_dir.join("Work%2FAlpha.md"), "work/alpha"),
-            (roots.pages_dir.join("Work%2fAlpha.md"), "work/alpha"),
-            (roots.pages_dir.join("100%25 Done.md"), "100% done"),
-            (roots.pages_dir.join("Work%252FAlpha.md"), "work%2falpha"),
-            (roots.pages_dir.join("Notes.md.md"), "notes.md"),
-            (roots.journals_dir.join("2026_01_26.md"), "2026_01_26"),
-            (
-                roots.mounts[0].path.join("sub/Work%2FAlpha.md"),
-                "work/alpha",
-            ),
+            (pages_dir().join("Work%2FAlpha.md"), "work/alpha"),
+            (pages_dir().join("Work%2fAlpha.md"), "work/alpha"),
+            (pages_dir().join("100%25 Done.md"), "100% done"),
+            (pages_dir().join("Work%252FAlpha.md"), "work%2falpha"),
+            (pages_dir().join("Notes.md.md"), "notes.md"),
+            (journals_dir().join("2026_01_26.md"), "2026_01_26"),
+            (mount_dir().join("sub/Work%2FAlpha.md"), "work/alpha"),
         ] {
             assert_eq!(
-                path_to_page_key(&roots, &path).as_deref(),
+                page_key_of_file(&path).as_deref(),
                 Some(key),
                 "{}",
                 path.display()
@@ -1034,11 +1019,11 @@ mod tests {
 
     #[test]
     fn test_handle_event_reports_decoded_keys_for_every_event_kind() {
-        use notify::event::{CreateKind, ModifyKind, RemoveKind, RenameMode};
+        use notify::event::{CreateKind, RenameMode};
 
-        let roots = roots_with_mount();
-        let alpha = roots.pages_dir.join("Work%2FAlpha.md");
-        let beta = roots.mounts[0].path.join("Work%2FBeta.md");
+        let places = places_with_mount();
+        let alpha = pages_dir().join("Work%2FAlpha.md");
+        let beta = mount_dir().join("Work%2FBeta.md");
         let modified_alpha = FileEvent::Modified("work/alpha".to_string(), alpha.clone());
         let modified_beta = FileEvent::Modified("work/beta".to_string(), beta.clone());
         for (kind, paths, expected) in [
@@ -1055,7 +1040,12 @@ mod tests {
             (
                 EventKind::Modify(ModifyKind::Name(RenameMode::Both)),
                 vec![alpha.clone(), beta.clone()],
-                vec![modified_alpha, modified_beta],
+                // `beta` is gone, so it may have been a folder.
+                vec![
+                    modified_alpha,
+                    FileEvent::FolderChanged(beta.clone()),
+                    modified_beta,
+                ],
             ),
             (
                 EventKind::Remove(RemoveKind::File),
@@ -1063,19 +1053,7 @@ mod tests {
                 vec![FileEvent::Deleted("work/alpha".to_string())],
             ),
         ] {
-            let (sender, receiver) = channel();
-            let event = Event {
-                kind,
-                paths,
-                attrs: Default::default(),
-            };
-            handle_event(&roots, None, event, &sender);
-
-            assert_eq!(
-                receiver.try_iter().collect::<Vec<_>>(),
-                expected,
-                "{kind:?}"
-            );
+            assert_eq!(reported(&places, kind, &paths), expected, "{kind:?}");
         }
     }
 

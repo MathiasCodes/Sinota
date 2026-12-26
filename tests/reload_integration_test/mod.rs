@@ -16,7 +16,7 @@ use sinota::core::cursor::Cursor;
 use sinota::core::document::{Document, PageKey};
 use sinota::core::file_watcher::{FileEvent, FileWatcher, FileWatcherConfig};
 use sinota::core::index::LinkIndex;
-use sinota::core::persistence::{WorkspaceGitignore, page_file_path, save_page};
+use sinota::core::persistence::{page_file_path, save_page};
 use sinota::core::reload::{handle_deleted_page, reload_page};
 
 fn page_path(temp_dir: &Path, page_key: &PageKey, display_name: &str) -> PathBuf {
@@ -32,13 +32,6 @@ fn page_path(temp_dir: &Path, page_key: &PageKey, display_name: &str) -> PathBuf
     .unwrap()
 }
 
-fn workspace_dirs(workspace_dir: &Path, config: &AppConfig) -> (PathBuf, PathBuf) {
-    (
-        workspace_dir.join(&config.persistence.pages_directory),
-        workspace_dir.join(&config.persistence.journal_directory),
-    )
-}
-
 fn test_temp_dir(suffix: &str) -> PathBuf {
     let path = std::env::temp_dir().join(format!("sinota_test_reload_integration_{suffix}"));
     fs::create_dir_all(&path).unwrap();
@@ -46,16 +39,12 @@ fn test_temp_dir(suffix: &str) -> PathBuf {
 }
 
 fn create_watcher(temp_dir: &Path, config: &AppConfig) -> FileWatcher {
-    let (pages_dir, journals_dir) = workspace_dirs(temp_dir, config);
     let watcher = FileWatcher::new(FileWatcherConfig {
         workspace_dir: temp_dir,
-        pages_dir: &pages_dir,
-        journals_dir: &journals_dir,
         mounts: &[],
+        persistence: &config.persistence,
         config_path: None,
         debounce_ms: 100,
-        workspace_gitignore: WorkspaceGitignore::load(temp_dir, false),
-        respect_gitignore: false,
     })
     .unwrap();
     thread::sleep(Duration::from_millis(100));

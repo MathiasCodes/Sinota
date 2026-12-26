@@ -8,7 +8,7 @@ use chrono::NaiveDateTime;
 use crate::core::config::AppConfig;
 use crate::core::document::{Document, PageKey, PageOrigin};
 use crate::core::persistence::{
-    PageFile, PersistenceError, SaveConflictKind, disconnected_folder, page_file_path_for_page,
+    PageFile, PersistenceError, SaveConflictKind, content_root_dir_for_page, disconnected_folder,
     page_filename,
 };
 
@@ -65,7 +65,6 @@ pub fn write_conflict_copy(
     let page = document
         .get_page(page_key)
         .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "page not found"))?;
-    let original_path = page_file_path_for_page(page, workspace_dir, &config.persistence, false)?;
     // Last guard: a copy in the folder left behind would be hidden by the drive.
     if let Some(folder) = disconnected_folder(document, page, workspace_dir, &config.persistence) {
         return Err(std::io::Error::new(
@@ -84,23 +83,22 @@ pub fn write_conflict_copy(
             mount_alias,
             relative_path,
         } => {
-            let dir = original_path
+            // The folder of the page may be gone: the copy then goes into the
+            // root of the mount.
+            let root = content_root_dir_for_page(page, workspace_dir)?;
+            let parent = relative_path
                 .parent()
+                .filter(|parent| root.join(parent).is_dir())
                 .map(Path::to_path_buf)
-                .filter(|dir| dir.is_dir())
-                .ok_or_else(|| {
-                    std::io::Error::new(
-                        std::io::ErrorKind::NotFound,
-                        "mount directory is not available",
-                    )
-                })?;
-            (
-                dir,
-                Some((
-                    mount_alias.clone(),
-                    relative_path.parent().map(Path::to_path_buf),
-                )),
-            )
+                .unwrap_or_default();
+            let dir = root.join(&parent);
+            if !dir.is_dir() {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "mount directory is not available",
+                ));
+            }
+            (dir, Some((mount_alias.clone(), parent)))
         }
     };
 
@@ -126,7 +124,7 @@ pub fn write_conflict_copy(
 
     let origin = copy_origin.map(|(mount_alias, parent)| PageOrigin::Mounted {
         mount_alias,
-        relative_path: parent.unwrap_or_default().join(&filename),
+        relative_path: parent.join(&filename),
     });
     let imported = match import_new_page(document, &key, &path, workspace_dir, config, origin) {
         Ok(_) => true,

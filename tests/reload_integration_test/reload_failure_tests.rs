@@ -95,7 +95,7 @@ fn test_reload_integration_file_deleted() {
         FileEvent::ConfigChanged => {
             panic!("Expected Deleted event, got ConfigChanged");
         }
-        FileEvent::ThemeChanged(_) => {
+        FileEvent::FolderChanged(_) | FileEvent::ThemeChanged(_) => {
             panic!("Expected Deleted event, got ThemeChanged");
         }
     }
@@ -192,7 +192,7 @@ fn test_reload_integration_parse_error() {
         FileEvent::ConfigChanged => {
             panic!("Expected Modified event, got ConfigChanged");
         }
-        FileEvent::ThemeChanged(_) => {
+        FileEvent::FolderChanged(_) | FileEvent::ThemeChanged(_) => {
             panic!("Expected Modified event, got ThemeChanged");
         }
     }

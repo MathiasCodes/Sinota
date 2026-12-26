@@ -99,7 +99,7 @@ pub(crate) fn process_pending_workspace_switch(
                 // still be aborted: the background tick then resolves the
                 // registered conflicts completely and reuses the copies.
                 for conflict in &report.conflicts {
-                    register_save_conflict(runtime_state, &conflict.page_key);
+                    register_save_conflict(runtime_state, &conflict.page_key, conflict.kind);
                 }
                 if let Some(message) = report_save_failures(
                     executor,
@@ -284,22 +284,13 @@ pub(crate) fn process_pending_workspace_switch(
     runtime_state.flash_message = None;
     runtime_state.flash_pending_clear = false;
     let new_file_watcher = if config.reload.enabled {
-        let pages_dir = new_workspace_dir.join(&config.persistence.pages_directory);
-        let journals_dir = new_workspace_dir.join(&config.persistence.journal_directory);
         let mounts = load_workspace_mounts(&new_workspace_dir).unwrap_or_default();
-        let gitignore = crate::core::persistence::WorkspaceGitignore::load(
-            &new_workspace_dir,
-            config.persistence.respect_gitignore,
-        );
         match FileWatcher::new(FileWatcherConfig {
             workspace_dir: &new_workspace_dir,
-            pages_dir: &pages_dir,
-            journals_dir: &journals_dir,
             mounts: &mounts,
+            persistence: &config.persistence,
             config_path: Some(&crate::core::config::get_global_config_path()),
             debounce_ms: config.reload.debounce_ms,
-            workspace_gitignore: gitignore,
-            respect_gitignore: config.persistence.respect_gitignore,
         }) {
             Ok(watcher) => Some(watcher),
             Err(err) => {

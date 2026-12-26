@@ -7,7 +7,7 @@ use super::super::*;
 use super::SwitchContext;
 use crate::core::document::{Document, PageKey};
 use crate::core::file_watcher::{FileEvent, FileWatcher, FileWatcherConfig};
-use crate::core::persistence::{WorkspaceGitignore, write_recovery_artifact};
+use crate::core::persistence::write_recovery_artifact;
 
 fn init_repo(path: &Path) -> Repository {
     let repo = Repository::init(path).unwrap();
@@ -324,13 +324,10 @@ fn workspace_switch_replaces_source_watcher_after_target_preparation() {
     context.runtime_state.file_watcher = Some(
         FileWatcher::new(FileWatcherConfig {
             workspace_dir: source.path(),
-            pages_dir: &source.path().join("pages"),
-            journals_dir: &source.path().join("journals"),
             mounts: &[],
+            persistence: &context.config.persistence,
             config_path: None,
             debounce_ms: context.config.reload.debounce_ms,
-            workspace_gitignore: WorkspaceGitignore::load(source.path(), false),
-            respect_gitignore: false,
         })
         .unwrap(),
     );

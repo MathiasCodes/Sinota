@@ -144,9 +144,14 @@ pub struct PersistenceConfig {
 - Crash recovery keeps the location and, for a mounted page, the mount.
 
 **File discovery:**
-- All `.md` files in `journals/` directory are scanned recursively on startup
+- All `.md` files in `journals/` directory are scanned recursively on startup; only
+  files named after a date (`YYYY_MM_DD.md`) are loaded
 - All `.md` files in `pages/` directory are scanned (non-recursive) on startup
-- Files in the workspace root are also scanned for backward compatibility
+- Files in the workspace root are also scanned (non-recursive) for backward
+  compatibility
+- The same places and rules apply while Sinota runs: a file which would not be loaded on
+  startup is not loaded when it appears either, and a page whose file is moved to such a
+  place is removed (`96-file-reload.md` §4.2)
 - Files and directories matching the workspace-root `.gitignore` are excluded
   when `respect_gitignore` is enabled (see §2.1.1)
 - Workspace-local Markdown directory mounts extend this discovery model with

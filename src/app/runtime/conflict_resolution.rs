@@ -14,12 +14,13 @@ use crate::core::file_watcher::FileEvent;
 use crate::core::index::LinkIndex;
 use crate::core::logging::LogLevel;
 use crate::core::persistence::{
-    SaveConflictKind, detect_page_conflict, disconnected_folder, disk_fingerprint,
+    SaveConflictKind, SaveFailure, detect_page_conflict, disconnected_folder, disk_fingerprint,
     page_file_path_for_page, page_local_fingerprint,
 };
 use crate::core::reload::{ConflictCopy, ResolvedConflict, write_conflict_copy};
 
 use super::save_alert::show_notice;
+use super::save_failure::{SaveBoundary, report_save_failures};
 use super::state::AppRuntimeState;
 
 /// Delay before an unresolved conflict is retried.
@@ -44,6 +45,34 @@ pub(crate) fn block_for_retry(runtime_state: &mut AppRuntimeState, page_key: &Pa
     runtime_state
         .conflict_blocked_pages
         .insert(page_key.clone(), Instant::now() + CONFLICT_RETRY_INTERVAL);
+}
+
+/// Keep a dirty page whose file cannot be read blocked, and tell the user as
+/// for a failed save: once until it has been saved.
+pub(crate) fn block_unreadable(
+    executor: &mut CommandExecutor,
+    runtime_state: &mut AppRuntimeState,
+    page_key: &PageKey,
+    path: &Path,
+) {
+    // Unlike `block_for_retry` this keeps the record of the announced failure.
+    runtime_state
+        .conflict_blocked_pages
+        .insert(page_key.clone(), Instant::now() + CONFLICT_RETRY_INTERVAL);
+    crate::log_event!(
+        LogLevel::Warn,
+        "SAVE_BLOCKED_UNREADABLE",
+        "page" => page_key.as_str()
+    );
+    let error = std::fs::read(path).err().map_or_else(
+        || std::io::ErrorKind::PermissionDenied.to_string(),
+        |error| error.to_string(),
+    );
+    let failure = SaveFailure {
+        page_key: page_key.clone(),
+        error,
+    };
+    report_save_failures(executor, runtime_state, &[failure], SaveBoundary::Autosave);
 }
 
 /// Whether a change on disk of the page is not dealt with yet, however it was
@@ -84,8 +113,16 @@ fn queue_due_parked_events(runtime_state: &mut AppRuntimeState, now: Instant) {
 
 /// Mark a page as conflicted so autosave skips it until it is resolved, and
 /// schedule its resolution on the next background tick.
-pub(crate) fn register_save_conflict(runtime_state: &mut AppRuntimeState, page_key: &PageKey) {
-    runtime_state.save_failures.remove(page_key);
+pub(crate) fn register_save_conflict(
+    runtime_state: &mut AppRuntimeState,
+    page_key: &PageKey,
+    kind: SaveConflictKind,
+) {
+    // An unreadable file is the failure which may have been announced, and is
+    // not announced again until the page has been saved.
+    if kind != SaveConflictKind::Unreadable {
+        runtime_state.save_failures.remove(page_key);
+    }
     runtime_state
         .conflict_blocked_pages
         .entry(page_key.clone())
@@ -108,7 +145,7 @@ pub(crate) fn queue_deletion_check(runtime_state: &mut AppRuntimeState, page_key
 pub(crate) fn queue_due_conflict_resolutions(
     config: &AppConfig,
     workspace_dir: &Path,
-    executor: &CommandExecutor,
+    executor: &mut CommandExecutor,
     runtime_state: &mut AppRuntimeState,
 ) {
     let now = Instant::now();
@@ -153,11 +190,7 @@ pub(crate) fn queue_due_conflict_resolutions(
                     .insert(page_key.clone(), now + CONFLICT_RETRY_INTERVAL);
                 let event = match kind {
                     SaveConflictKind::Unreadable => {
-                        crate::log_event!(
-                            LogLevel::Warn,
-                            "SAVE_BLOCKED_UNREADABLE",
-                            "page" => page_key.as_str()
-                        );
+                        block_unreadable(executor, runtime_state, &page_key, &path);
                         continue;
                     }
                     SaveConflictKind::Modified => {

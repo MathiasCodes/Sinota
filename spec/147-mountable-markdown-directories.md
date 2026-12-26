@@ -286,7 +286,8 @@ Sinota MUST watch the active workspace root and every configured mount root.
 File events from a mount root are resolved against that mount's content root
 before entering the reload/import pipeline. Externally created `.md` files in a
 mount are imported as mounted normal pages and must pass global uniqueness
-validation before becoming visible in the document.
+validation before becoming visible in the document. Files in the mount's asset
+directory (§6.5) are never pages, neither on startup nor when they appear later.
 
 If the drive of a mount is disconnected while Sinota runs, its pages stay loaded and
 nothing is written into the folder left behind (`96-file-reload.md` §4.2).

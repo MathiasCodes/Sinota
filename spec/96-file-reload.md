@@ -117,6 +117,10 @@ If reloaded file has parse errors:
 - Do not clear undo/redo history
 - Retry on next poll cycle
 
+If a changed file exists but cannot be read, for example because another program has
+locked it, the change is not forgotten: Sinota tries again until the file can be read or
+is gone.
+
 ### 4.2 File Deletion
 If file is deleted externally:
 - Remove page from document
@@ -148,6 +152,8 @@ old name, unless the page continues with another file (`95-persistence.md` §2.1
 renamed file is loaded as a new page. The old page is removed first, so the new page
 keeps the block IDs and aliases in the file. Links to the old name are not rewritten.
 
+Renaming, moving or deleting a folder counts as the same change of every page file in it.
+
 ### 4.3 File Conflicts
 A **conflict** exists when a page is dirty and its file content has changed on
 disk since the agreed base: the last on-disk signature Sinota loaded or wrote
@@ -159,7 +165,7 @@ last local-save signature is an own save, not a change. An external deletion
 of the file of a dirty page is also a conflict, but not a disconnected drive
 (§4.2), also at recovery. If the file exists but its
 state cannot be read, Sinota does not write the page: it stays dirty and the
-check is retried later.
+check is retried later. An alert names the page, once until it has been saved.
 
 A page which was never saved has no agreed base. If a file of its name exists,
 for example one which is not loaded because of `.gitignore` or which appeared
@@ -184,9 +190,10 @@ Resolution (conflict copy):
 2. Sinota first writes the local version as a new page named
    `<display name> (conflict YYYY-MM-DD HHMM)`, using local time; if that name
    is taken, it appends ` 2`, ` 3`, … The copy is a normal page next to the
-   original file (same pages directory or mount directory); a copy of a
-   journal page or of a page in the workspace root is created as a normal
-   local page in the pages directory. The copy keeps page
+   original file (same pages directory or mount directory; if that directory of a
+   mount no longer exists, the mount's root); a copy of a journal page or of a
+   page in the workspace root is created as a normal local page in the pages
+   directory. The copy keeps page
    properties and block content but writes no `id::` lines and no `alias::`
    page property; its blocks get temporary IDs, so no permanent ID or alias is
    duplicated.

@@ -144,6 +144,14 @@ fn create_staged_file(destination: &Path) -> io::Result<(File, PathBuf)> {
 }
 
 const MAX_STAGED_STEM_CHARS: usize = 64;
+const STAGED_PREFIX: &str = ".sinota-save-";
+const STAGED_SUFFIX: &str = ".tmp";
+
+pub(super) fn is_staged_file(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with(STAGED_PREFIX) && name.ends_with(STAGED_SUFFIX))
+}
 
 fn staged_path_in_parent(destination: &Path) -> PathBuf {
     let parent = destination.parent().unwrap_or_else(|| Path::new("."));
@@ -167,7 +175,7 @@ fn staged_path_in_parent(destination: &Path) -> PathBuf {
         .collect::<String>();
 
     parent.join(format!(
-        ".sinota-save-{}-{}.tmp",
+        "{STAGED_PREFIX}{}-{}{STAGED_SUFFIX}",
         safe_stem,
         uuid::Uuid::new_v4().simple()
     ))

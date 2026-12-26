@@ -111,7 +111,11 @@ fn no_save_overwrites_a_replaced_file_with_equal_size_and_time() {
                 let document = &mut session.executor.document;
                 let report = save_dirty_pages(document, &session.root, &config).unwrap();
                 for conflict in &report.conflicts {
-                    register_save_conflict(&mut session.runtime_state, &conflict.page_key);
+                    register_save_conflict(
+                        &mut session.runtime_state,
+                        &conflict.page_key,
+                        conflict.kind,
+                    );
                 }
             }
             Save::Shutdown => process_shutdown(

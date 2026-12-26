@@ -283,6 +283,8 @@ pub(crate) struct AppRuntimeState {
     /// Other file seen for a loaded page, rejected as a duplicate. It takes
     /// over if the page's own file is deleted.
     pub(crate) duplicate_paths: HashMap<crate::core::document::PageKey, std::path::PathBuf>,
+    /// The places scanned for pages, read once for each background tick.
+    pub(crate) tick_places: Option<Rc<crate::core::persistence::PagePlaces>>,
     /// Pages with an unresolved save conflict (spec/96-file-reload.md section
     /// 4.3), mapped to the next time resolution is retried. Autosave skips them.
     pub(crate) conflict_copy_records:
@@ -388,22 +390,13 @@ impl AppRuntimeState {
         let mut flash_message = None;
         let active_theme_path = crate::core::config::get_theme_config_path(config);
         let file_watcher = if watch_workspace && config.reload.enabled {
-            let pages_dir = workspace_dir.join(&config.persistence.pages_directory);
-            let journals_dir = workspace_dir.join(&config.persistence.journal_directory);
             let mounts = load_workspace_mounts(workspace_dir).unwrap_or_default();
-            let gitignore = crate::core::persistence::WorkspaceGitignore::load(
-                workspace_dir,
-                config.persistence.respect_gitignore,
-            );
             match FileWatcher::new(FileWatcherConfig {
                 workspace_dir,
-                pages_dir: &pages_dir,
-                journals_dir: &journals_dir,
                 mounts: &mounts,
+                persistence: &config.persistence,
                 config_path: Some(&crate::core::config::get_global_config_path()),
                 debounce_ms: config.reload.debounce_ms,
-                workspace_gitignore: gitignore,
-                respect_gitignore: config.persistence.respect_gitignore,
             }) {
                 Ok(watcher) => Some(watcher),
                 Err(err) => {
@@ -454,6 +447,7 @@ impl AppRuntimeState {
             pending_local_saves: HashMap::new(),
             pending_delete_checks: HashMap::new(),
             duplicate_paths: HashMap::new(),
+            tick_places: None,
             conflict_blocked_pages: HashMap::new(),
             save_failures: HashMap::new(),
             unseen_alert: Default::default(),

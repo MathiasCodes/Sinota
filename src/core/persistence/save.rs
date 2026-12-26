@@ -85,7 +85,10 @@ pub(super) fn prepare_page_save(
     let page = document
         .get_page(page_key)
         .ok_or_else(|| PersistenceError::PageNotFound(page_key.as_str().to_string()))?;
-    let path = page_file_path_for_page(page, workspace_dir, &config.persistence, true)?;
+    // Only a new page gets its folder. The folder of a known file is not created
+    // again: if it was deleted or moved, the save finds the conflict.
+    let creates_folder = page.file_signature.is_none();
+    let path = page_file_path_for_page(page, workspace_dir, &config.persistence, creates_folder)?;
     let page_file = PageFile::from_page_in_document(page, document);
     let mut warnings = Vec::new();
     if moved_root_count > 0 {
@@ -116,9 +119,11 @@ pub(super) fn prepare_page_save(
 pub(super) fn write_prepared_page_save_checked(
     prepared: &PreparedPageSave,
 ) -> Result<PageWriteOutcome, PersistenceError> {
-    // Preparing has created the folder. If it is gone, its drive may be, so it
-    // is not created again.
-    if let Some(folder) = prepared.path.parent()
+    // Preparing has created the folder of a new page. If it is gone, its drive
+    // may be, so it is not created again. With a base the missing file is a
+    // conflict below.
+    if prepared.base_signature.is_none()
+        && let Some(folder) = prepared.path.parent()
         && !folder.is_dir()
     {
         return Err(PersistenceError::Io(std::io::Error::new(
@@ -254,12 +259,21 @@ pub(super) fn save_dirty_pages(
 }
 
 pub(super) fn is_externally_modified(page: &Page, file_path: &Path) -> bool {
+    // A missing or unreadable file is not reported here; the save boundary
+    // handles both and fails closed.
+    read_external_modification(page, file_path).unwrap_or(false)
+}
+
+pub(super) fn read_external_modification(page: &Page, file_path: &Path) -> std::io::Result<bool> {
     // The content is always read: swapped, copied or unpacked files can share
     // modification time and size.
-    let current = pathing::file_signature_from_path(file_path);
-    // A missing or unreadable file is not reported here; the save boundary
-    // handles both and fails closed. Without a base any other file is a change.
-    current.is_some_and(|current| {
-        Some(current) != page.last_local_save_signature && Some(current) != page.file_signature
-    })
+    let metadata = std::fs::metadata(file_path)?;
+    let bytes = std::fs::read(file_path)?;
+    let current = FileSignature {
+        modified: metadata.modified()?,
+        size_bytes: metadata.len(),
+        content_hash: pathing::content_hash(&bytes),
+    };
+    // Without a base any other file is a change.
+    Ok(Some(current) != page.last_local_save_signature && Some(current) != page.file_signature)
 }

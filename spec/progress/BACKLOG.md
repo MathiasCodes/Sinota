@@ -56,19 +56,6 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Changing only the case of a page name on Windows**: the rename fails, because
   the page's own file counts as an existing target (`new_path.exists()` in
   `execute_confirm_rename_page`).
-- **Workspace root is not watched**: pages in the workspace root are loaded, but the file
-  watcher reports only the pages, journals and mount directories. External changes there
-  are noticed only when the page is saved.
-- **Event lost while a file is locked**: if the file of a clean page cannot be read when
-  its event is handled, for example during a virus scan on Windows, the event is dropped
-  as "no change" (`is_externally_modified`). The page shows the old text until the next
-  event; a save makes a conflict copy.
-- **Files outside the scanned places are imported**: a new file in a subfolder of the
-  pages directory, or one without a date name in the journals, is loaded when the
-  watcher reports it, but is missing after a restart, because the loader skips it.
-- **Folders renamed outside Sinota**: `path_to_page_key` ignores folder events, so pages
-  in a renamed or moved folder of a mount or the journals probably stay loaded with
-  their old paths.
 - **Disconnected drive as a target**: moving a page into a subfolder of a disconnected
   mount, or switching to the mount's folder as a workspace, still creates folders in the
   empty folder left behind; reconnecting the drive hides them. `lifecycle.rs` compares
@@ -84,8 +71,24 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Reconnected drive is not watched**: the file watcher ends its watch when a drive is
   unmounted and `file_watcher.rs` never sets it up again. After reconnecting, changes made
   there outside Sinota are noticed only when the page is saved, until a restart.
-- **Page moved into the assets folder of a mount**: it stays loaded and is saved there,
-  but is missing after a restart, because the loader skips that folder.
+- **Rename only in case on a FAT drive under Linux**: `differs_in_case_only`
+  (`page_relocation.rs`) relies on the canonical path, which keeps the given spelling
+  there. After a folder or file is renamed only in case outside Sinota, a false duplicate
+  warning appears and the page keeps the old spelling. No text is lost. Comparing device
+  and inode would recognise the file.
+- **Save below a folder replaced by a file**: on Linux such a path fails with
+  `NotADirectory`, which `detect_disk_conflict` (`conflict.rs`) takes for an unreadable
+  file instead of a deleted one. If a save notices it before the folder event, the user
+  first sees that the file cannot be read; if that event is lost, the page stays blocked
+  with its text until a restart. Returning `Deleted` there would fix it.
+- **Changes lost in a flood of events**: if the system reports more changes than the
+  watcher can take, for example during a large Git checkout, `notify` reports nothing on
+  Windows, and on Linux `file_watcher.rs` ignores its `Rescan` event. The changes are then
+  noticed only at the next event or save of a page. Handling `Rescan` as a
+  `FolderChanged` of every watched root would fix it on Linux.
+- **Index rebuilt for every removed page**: each page removed because its file is gone
+  rebuilds the whole link index (`handle_deleted_page_event`). A large folder moved away
+  can therefore block the interface for a while.
 - **Block excerpt of a deleted page**: deleting a page removes only its `SinglePage`
   targets from the other pane and the navigation history (`remove_single_page_target`).
   Going back to an excerpt of it then probably opens the deleted page as an empty one.
@@ -122,9 +125,6 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Alert returns every two seconds**: if the conflict copy exists but the external version
   cannot be loaded, every retry shows the error again, also after it was dismissed
   (`report_reload_failed_after_copy`).
-- **No alert for an unreadable file**: a dirty page whose file exists but cannot be read is
-  not saved, and only the log says so (`SAVE_BLOCKED_UNREADABLE` in
-  `conflict_resolution.rs`). The user learns of it at a workspace switch at the earliest.
 - **Conflict copy for an own save**: if the autosave replaces a file while an earlier event
   for it is being handled, the checks in `handle_modified_page_event` can read different
   contents and take the own save for an external change. The Undo history is lost too.

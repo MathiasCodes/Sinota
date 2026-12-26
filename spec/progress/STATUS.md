@@ -2,17 +2,13 @@
 
 ## Current
 
-The backlog defects are fixed in packages, one after the other, one commit each:
-
-4. File watching by the rules of loading (in progress): "Workspace root is not watched",
-   "Event lost while a file is locked", "Files outside the scanned places are imported",
-   "Folders renamed outside Sinota", "Page moved into the assets folder of a mount", "No
-   alert for an unreadable file"
+Nothing in progress. The backlog defects on saving, disconnected drives, block excerpts
+and file watching are fixed (packages 1 to 4) and wait for the full check and the tests
+by hand below.
 
 ## Next
 
-After package 4: the full check, the tests by hand below and the push. Then the user
-decides on the next packages:
+After the tests and the push, the user decides on the next packages of backlog defects:
 
 5. Recovery after a crash and temporary save files in Git
 6. Block IDs and open code fences
@@ -20,9 +16,6 @@ decides on the next packages:
 8. Clicks on query blocks; changing only the case of a page name on Windows
 
 ## Waiting for the user
-
-The tests by hand and the full check make sense only after package 4, because the packages
-change saving and reloading again.
 
 - Set `jobs = 4` under `[build]` in `~/.cargo/config.toml`, so that builds cannot
   exhaust the memory even if an agent forgets the limit in `AGENTS.md`.
@@ -39,6 +32,13 @@ change saving and reloading again.
   press Shift+Down with its first block selected. Nothing more may be selected. Press
   Delete, then Undo and Redo: the text must come back and go again, and the siblings must
   still be on the page.
+- Test by hand, with a mount which has a folder with pages: edit one of them and rename
+  the folder outside Sinota at once. The pages must stay with your text and Undo, no
+  warning may appear, and the edit must be saved in the renamed folder. Then move the
+  folder out of the mount: its pages must disappear. If possible, repeat it on Windows and
+  there also rename a folder only in case.
+- Test by hand: create a file in a subfolder of `pages/` and one in the workspace root
+  while Sinota runs. Only the second may appear in Quick Open.
 - Test by hand: edit a page, change its file outside Sinota at once, and switch to a
   workspace with a broken `.sinota/mounts.toml`. The external version must be loaded,
   a conflict copy announced, and Undo must not bring back the local text.

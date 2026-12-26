@@ -8,13 +8,12 @@ use std::path::PathBuf;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use sinota::core::config::PersistenceConfig;
 use sinota::core::file_watcher::{FileEvent, FileWatcher, FileWatcherConfig};
-use sinota::core::persistence::WorkspaceGitignore;
 
 struct WorkspacePaths {
     root: PathBuf,
     pages: PathBuf,
-    journals: PathBuf,
 }
 
 /// Helper to create a temporary test directory
@@ -24,13 +23,11 @@ fn create_workspace(test_name: &str) -> WorkspacePaths {
     let _ = fs::remove_dir_all(&temp_dir);
     fs::create_dir_all(&temp_dir).unwrap();
     let pages = temp_dir.join("pages");
-    let journals = temp_dir.join("journals");
     fs::create_dir_all(&pages).unwrap();
-    fs::create_dir_all(&journals).unwrap();
+    fs::create_dir_all(temp_dir.join("journals")).unwrap();
     WorkspacePaths {
         root: temp_dir,
         pages,
-        journals,
     }
 }
 
@@ -75,13 +72,10 @@ fn test_file_modification_detection() {
     // Create file watcher (spawns background thread)
     let watcher = FileWatcher::new(FileWatcherConfig {
         workspace_dir: &workspace.root,
-        pages_dir: &workspace.pages,
-        journals_dir: &workspace.journals,
         mounts: &[],
+        persistence: &PersistenceConfig::default(),
         config_path: None,
         debounce_ms: 100,
-        workspace_gitignore: WorkspaceGitignore::load(&workspace.root, false),
-        respect_gitignore: false,
     })
     .unwrap();
 
@@ -109,7 +103,7 @@ fn test_file_modification_detection() {
         FileEvent::ConfigChanged => {
             panic!("Expected Modified event, got ConfigChanged");
         }
-        FileEvent::ThemeChanged(_) => {
+        FileEvent::FolderChanged(_) | FileEvent::ThemeChanged(_) => {
             panic!("Expected Modified event, got ThemeChanged");
         }
     }
@@ -132,13 +126,10 @@ fn test_file_deletion_detection() {
     // Create file watcher (spawns background thread)
     let watcher = FileWatcher::new(FileWatcherConfig {
         workspace_dir: &workspace.root,
-        pages_dir: &workspace.pages,
-        journals_dir: &workspace.journals,
         mounts: &[],
+        persistence: &PersistenceConfig::default(),
         config_path: None,
         debounce_ms: 100,
-        workspace_gitignore: WorkspaceGitignore::load(&workspace.root, false),
-        respect_gitignore: false,
     })
     .unwrap();
 
@@ -166,7 +157,7 @@ fn test_file_deletion_detection() {
         FileEvent::ConfigChanged => {
             panic!("Expected Deleted event, got ConfigChanged");
         }
-        FileEvent::ThemeChanged(_) => {
+        FileEvent::FolderChanged(_) | FileEvent::ThemeChanged(_) => {
             panic!("Expected Deleted event, got ThemeChanged");
         }
     }
@@ -182,13 +173,10 @@ fn test_multiple_rapid_changes() {
     // Create file watcher first (spawns background thread)
     let watcher = FileWatcher::new(FileWatcherConfig {
         workspace_dir: &workspace.root,
-        pages_dir: &workspace.pages,
-        journals_dir: &workspace.journals,
         mounts: &[],
+        persistence: &PersistenceConfig::default(),
         config_path: None,
         debounce_ms: 100,
-        workspace_gitignore: WorkspaceGitignore::load(&workspace.root, false),
-        respect_gitignore: false,
     })
     .unwrap();
 
@@ -238,7 +226,7 @@ fn test_multiple_rapid_changes() {
             FileEvent::ConfigChanged => {
                 panic!("Expected only Modified events, got ConfigChanged");
             }
-            FileEvent::ThemeChanged(_) => {
+            FileEvent::FolderChanged(_) | FileEvent::ThemeChanged(_) => {
                 panic!("Expected only Modified events, got ThemeChanged");
             }
         }
@@ -255,13 +243,10 @@ fn test_non_markdown_files_ignored() {
     // Create file watcher (spawns background thread)
     let watcher = FileWatcher::new(FileWatcherConfig {
         workspace_dir: &workspace.root,
-        pages_dir: &workspace.pages,
-        journals_dir: &workspace.journals,
         mounts: &[],
+        persistence: &PersistenceConfig::default(),
         config_path: None,
         debounce_ms: 100,
-        workspace_gitignore: WorkspaceGitignore::load(&workspace.root, false),
-        respect_gitignore: false,
     })
     .unwrap();
 
@@ -288,13 +273,10 @@ fn test_atomic_replace_style_rename_ignores_temp_file_and_reports_final_markdown
 
     let watcher = FileWatcher::new(FileWatcherConfig {
         workspace_dir: &workspace.root,
-        pages_dir: &workspace.pages,
-        journals_dir: &workspace.journals,
         mounts: &[],
+        persistence: &PersistenceConfig::default(),
         config_path: None,
         debounce_ms: 100,
-        workspace_gitignore: WorkspaceGitignore::load(&workspace.root, false),
-        respect_gitignore: false,
     })
     .unwrap();
 
@@ -349,13 +331,10 @@ fn test_graceful_shutdown() {
     // Create file watcher (spawns background thread)
     let watcher = FileWatcher::new(FileWatcherConfig {
         workspace_dir: &workspace.root,
-        pages_dir: &workspace.pages,
-        journals_dir: &workspace.journals,
         mounts: &[],
+        persistence: &PersistenceConfig::default(),
         config_path: None,
         debounce_ms: 100,
-        workspace_gitignore: WorkspaceGitignore::load(&workspace.root, false),
-        respect_gitignore: false,
     })
     .unwrap();
 
@@ -389,13 +368,10 @@ fn test_background_thread_does_not_block() {
     // Create file watcher (spawns background thread)
     let watcher = FileWatcher::new(FileWatcherConfig {
         workspace_dir: &workspace.root,
-        pages_dir: &workspace.pages,
-        journals_dir: &workspace.journals,
         mounts: &[],
+        persistence: &PersistenceConfig::default(),
         config_path: None,
         debounce_ms: 100,
-        workspace_gitignore: WorkspaceGitignore::load(&workspace.root, false),
-        respect_gitignore: false,
     })
     .unwrap();
 
@@ -437,13 +413,10 @@ fn test_multiple_events_from_background_thread() {
     // Create file watcher (spawns background thread)
     let watcher = FileWatcher::new(FileWatcherConfig {
         workspace_dir: &workspace.root,
-        pages_dir: &workspace.pages,
-        journals_dir: &workspace.journals,
         mounts: &[],
+        persistence: &PersistenceConfig::default(),
         config_path: None,
         debounce_ms: 100,
-        workspace_gitignore: WorkspaceGitignore::load(&workspace.root, false),
-        respect_gitignore: false,
     })
     .unwrap();
 
@@ -493,13 +466,10 @@ fn test_rapid_writes_to_one_file_report_only_modified_events() {
     // Create file watcher with 100ms debounce
     let watcher = FileWatcher::new(FileWatcherConfig {
         workspace_dir: &workspace.root,
-        pages_dir: &workspace.pages,
-        journals_dir: &workspace.journals,
         mounts: &[],
+        persistence: &PersistenceConfig::default(),
         config_path: None,
         debounce_ms: 100,
-        workspace_gitignore: WorkspaceGitignore::load(&workspace.root, false),
-        respect_gitignore: false,
     })
     .unwrap();
 
@@ -569,13 +539,10 @@ fn test_theme_file_change_detection() {
 
     let watcher = FileWatcher::new(FileWatcherConfig {
         workspace_dir: &workspace.root,
-        pages_dir: &workspace.pages,
-        journals_dir: &workspace.journals,
         mounts: &[],
+        persistence: &PersistenceConfig::default(),
         config_path: Some(&workspace.root.join("config.toml")),
         debounce_ms: 100,
-        workspace_gitignore: WorkspaceGitignore::load(&workspace.root, false),
-        respect_gitignore: false,
     })
     .unwrap();
 
@@ -607,13 +574,10 @@ fn test_config_file_change_detection() {
 
     let watcher = FileWatcher::new(FileWatcherConfig {
         workspace_dir: &workspace.root,
-        pages_dir: &workspace.pages,
-        journals_dir: &workspace.journals,
         mounts: &[],
+        persistence: &PersistenceConfig::default(),
         config_path: Some(&config_path),
         debounce_ms: 100,
-        workspace_gitignore: WorkspaceGitignore::load(&workspace.root, false),
-        respect_gitignore: false,
     })
     .unwrap();
 

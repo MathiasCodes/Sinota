@@ -10,7 +10,6 @@ use notify::{Event, EventKind};
 use crate::app::runtime::save_pipeline::{maybe_schedule_autosave, process_autosave_pipeline};
 use crate::core::file_watcher::{FileWatcher, FileWatcherConfig, events_for_tests};
 use crate::core::mounts::load_workspace_mounts;
-use crate::core::persistence::WorkspaceGitignore;
 
 use super::*;
 
@@ -22,6 +21,13 @@ mod external_takeover_tests;
 
 #[path = "external_takeover_wait_tests.rs"]
 mod external_takeover_wait_tests;
+
+#[path = "file_place_tests.rs"]
+mod file_place_tests;
+
+#[cfg(unix)]
+#[path = "unreadable_file_tests.rs"]
+mod unreadable_file_tests;
 
 #[path = "equal_size_time_tests.rs"]
 mod equal_size_time_tests;
@@ -208,13 +214,10 @@ fn watch(session: &mut Session) {
     let root = session.root.clone();
     let watcher = FileWatcher::new(FileWatcherConfig {
         workspace_dir: &root,
-        pages_dir: &root.join("pages"),
-        journals_dir: &root.join("journals"),
         mounts: &load_workspace_mounts(&root).unwrap(),
+        persistence: &session.config.persistence,
         config_path: None,
         debounce_ms: 20,
-        workspace_gitignore: WorkspaceGitignore::load(&root, false),
-        respect_gitignore: false,
     })
     .unwrap();
     // The watcher starts in the background.

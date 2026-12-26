@@ -1,5 +1,6 @@
 use std::cell::RefCell;
-use std::path::Path;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -8,28 +9,29 @@ use crate::core::config::{
     AppConfig, ThemeConfig, ThemeFileSettingStatus, ThemeLoadStatus, get_global_config_path,
     load_theme_file_setting_from_config_path, resolve_theme_config_path,
 };
-use crate::core::document::PageKey;
-use crate::core::file_watcher::same_watch_path_identity;
+use crate::core::document::{PageKey, PageOrigin};
+use crate::core::file_watcher::{FileEvent, page_key_of_file, same_watch_path_identity};
 use crate::core::git::{GitOperation, GitStatus, GitWorker};
 use crate::core::index::LinkIndex;
 use crate::core::logging::LogLevel;
 use crate::core::persistence::{
-    SaveConflictKind, adopt_written_file, detect_page_conflict, disconnected_folder,
+    PagePlaces, SaveConflictKind, adopt_written_file, detect_page_conflict, disconnected_folder,
     file_signature_from_path, is_externally_modified, is_new_page_without_text,
-    page_file_path_for_page,
+    page_file_path_for_page, read_external_modification,
 };
 use crate::core::reload::{ConflictCopy, ReloadError, handle_deleted_page, import_new_page};
 use crate::core::syntax::SyntaxHighlighter;
 use crate::ui::status_bar::GitStatusDisplay;
 
 use super::conflict_resolution::{
-    announce_conflict_resolved, block_for_retry, park_event, queue_deletion_check,
-    queue_due_conflict_resolutions, report_reload_failed_after_copy, write_copy_or_block,
+    announce_conflict_resolved, block_for_retry, block_unreadable, park_event,
+    queue_deletion_check, queue_due_conflict_resolutions, report_reload_failed_after_copy,
+    write_copy_or_block,
 };
 use super::page_excerpt::settle_excerpts;
 use super::page_reload::{PageReloadContext, reload_loaded_pages};
 use super::page_relocation::{
-    PageLocation, location_at, other_file_of_page, resolve_import_origin_for_event_path,
+    PageLocation, differs_in_case_only, location_at, other_file_of_page, page_places,
     takeover_location,
 };
 use super::page_takeover::{MemberCopy, TakeoverContext, prepare_takeover};
@@ -76,10 +78,28 @@ pub(crate) fn process_background_tick(
         }
     }
 
+    runtime_state.tick_places = None;
+    // The folder events come first and all together, so that the new place of
+    // a moved file is known before a deletion of the old one is counted.
+    let mut folders = Vec::new();
+    runtime_state
+        .pending_file_events
+        .retain(|event| match event {
+            crate::core::file_watcher::FileEvent::FolderChanged(folder) => {
+                folders.push(folder.clone());
+                false
+            }
+            _ => true,
+        });
+    // Counted before the folders add theirs, which wait for the next tick.
     let events_to_process = runtime_state
         .pending_file_events
         .len()
         .min(MAX_FILE_EVENTS_PER_TICK);
+    if !folders.is_empty() {
+        result.file_events_processed = true;
+        handle_folder_events(folders, config, workspace_dir, executor, runtime_state);
+    }
 
     for _ in 0..events_to_process {
         let Some(event) = runtime_state.pending_file_events.pop_front() else {
@@ -113,6 +133,8 @@ pub(crate) fn process_background_tick(
                     },
                 );
             }
+            // Taken out of the queue above.
+            FileEvent::FolderChanged(_) => {}
             FileEvent::ConfigChanged => {
                 handle_config_change_event(
                     config,
@@ -355,6 +377,105 @@ fn set_runtime_theme_warning(
     executor.set_status_warning(message);
 }
 
+/// The places scanned for pages, resolved once for each background tick.
+fn tick_places(
+    runtime_state: &mut AppRuntimeState,
+    workspace_dir: &Path,
+    config: &AppConfig,
+) -> Rc<PagePlaces> {
+    let places = runtime_state
+        .tick_places
+        .get_or_insert_with(|| Rc::new(page_places(workspace_dir, &config.persistence)));
+    Rc::clone(places)
+}
+
+/// The file of `page`, without a look at the file system.
+fn page_file_of(
+    page: &crate::core::document::Page,
+    places: &PagePlaces,
+    workspace_dir: &Path,
+    config: &AppConfig,
+) -> Option<PathBuf> {
+    match &page.origin {
+        PageOrigin::Mounted {
+            mount_alias,
+            relative_path,
+        } => Some(places.mount_path(mount_alias)?.join(relative_path)),
+        _ => page_file_path_for_page(page, workspace_dir, &config.persistence, false).ok(),
+    }
+}
+
+fn lowercased(path: &Path) -> PathBuf {
+    PathBuf::from(path.to_string_lossy().to_lowercase())
+}
+
+/// Created, removed or renamed folders change every page file below them
+/// (`spec/96-file-reload.md` §4.2). The platform may report a folder alone.
+fn handle_folder_events(
+    mut folders: Vec<PathBuf>,
+    config: &AppConfig,
+    workspace_dir: &Path,
+    executor: &CommandExecutor,
+    runtime_state: &mut AppRuntimeState,
+) {
+    let mut reported = HashSet::new();
+    folders.retain(|folder| reported.insert(folder.clone()));
+    let places = tick_places(runtime_state, workspace_dir, config);
+
+    // Also found under the spelling a folder had before a renaming in case.
+    let spellings: HashSet<PathBuf> = folders.iter().map(|folder| lowercased(folder)).collect();
+    let mut gone: Vec<PageKey> = executor
+        .document
+        .pages()
+        .filter(|page| page.file_signature.is_some())
+        .filter(|page| {
+            page_file_of(page, &places, workspace_dir, config).is_some_and(|path| {
+                lowercased(&path)
+                    .ancestors()
+                    .skip(1)
+                    .any(|folder| spellings.contains(folder))
+                    && std::fs::metadata(&path).is_err_and(|error| is_no_file(&error))
+            })
+        })
+        .map(|page| page.key.clone())
+        .collect();
+    gone.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+    // The deletions come first: a renamed file is loaded as a page again.
+    for page_key in gone {
+        queue_deletion_check(runtime_state, &page_key);
+    }
+
+    let mut waiting: HashSet<FileEvent> = runtime_state
+        .pending_file_events
+        .iter()
+        .filter(|event| matches!(event, FileEvent::Modified(..)))
+        .cloned()
+        .collect();
+    // A folder below another one is scanned with it.
+    let outermost = folders.iter().filter(|folder| {
+        !folder
+            .ancestors()
+            .skip(1)
+            .any(|above| reported.contains(above))
+    });
+    for folder in outermost.filter(|folder| folder.is_dir()) {
+        for path in places.page_files_below(folder) {
+            let Some(page_key) = page_key_of_file(&path) else {
+                continue;
+            };
+            // A check counted before the file was found here does not count:
+            // the file is looked at first.
+            runtime_state
+                .pending_delete_checks
+                .remove(&PageKey::from_canonical(page_key.clone()));
+            let event = FileEvent::Modified(page_key, path);
+            if waiting.insert(event.clone()) {
+                runtime_state.pending_file_events.push_back(event);
+            }
+        }
+    }
+}
+
 fn handle_deleted_page_event(
     page_key_str: &str,
     config: &AppConfig,
@@ -473,8 +594,10 @@ fn handle_deleted_page_event(
 
     // The file may live on elsewhere, for example when another program copied
     // it and deleted the original later. The page then continues there.
+    let places = tick_places(runtime_state, workspace_dir, config);
     if let Some(page) = executor.document.get_page(&page_key)
         && let Some(path) = other_file_of_page(
+            &places,
             &executor.document,
             workspace_dir,
             page,
@@ -670,8 +793,10 @@ fn handle_modified_page_event(
     }
 
     let mut takeover = None;
+    let places = tick_places(runtime_state, workspace_dir, config);
     if let Some(page) = executor.document.get_page(&page_key) {
         let Some(route) = resolve_existing_page_event_route(
+            &places,
             &executor.document,
             workspace_dir,
             event_file_path,
@@ -714,8 +839,7 @@ fn handle_modified_page_event(
                 );
                 // Remember a duplicate which can take over later.
                 if event_file_path.is_file()
-                    && location_at(workspace_dir, event_file_path, page, &config.persistence)
-                        .is_some()
+                    && location_at(&places, workspace_dir, event_file_path, page).is_some()
                 {
                     runtime_state
                         .duplicate_paths
@@ -807,12 +931,7 @@ fn handle_modified_page_event(
                     Some(SaveConflictKind::Unreadable) => {
                         // Fail closed: the page is not written; the check is
                         // retried by the conflict retry schedule.
-                        block_for_retry(runtime_state, &page_key);
-                        crate::log_event!(
-                            LogLevel::Warn,
-                            "SAVE_BLOCKED_UNREADABLE",
-                            "page" => page_key.as_str()
-                        );
+                        block_unreadable(executor, runtime_state, &page_key, &disk_path);
                         return;
                     }
                     // Nothing to keep: the file is loaded without a copy.
@@ -834,20 +953,27 @@ fn handle_modified_page_event(
                     }
                 }
             }
-            if executor
-                .document
-                .get_page(&page_key)
-                .is_some_and(|p| !is_externally_modified(p, &disk_path))
-            {
-                runtime_state.rejected_takeovers.remove(&page_key);
-                crate::log_event!(
-                    LogLevel::Debug,
-                    "EXTERNAL_EVENT_SUPPRESSED",
-                    "event" => "modify",
-                    "page" => page_key.as_str(),
-                    "reason" => "no_external_signature_change"
-                );
-                return;
+            if let Some(page) = executor.document.get_page(&page_key) {
+                match read_external_modification(page, &disk_path) {
+                    Ok(true) => {}
+                    // An unreadable file is not an unchanged one: the event is
+                    // kept until the file can be read or is gone.
+                    Err(error) if !page.dirty && is_unreadable(&disk_path, &error) => {
+                        park_event(runtime_state, &page_key, event_file_path);
+                        return;
+                    }
+                    Ok(false) | Err(_) => {
+                        runtime_state.rejected_takeovers.remove(&page_key);
+                        crate::log_event!(
+                            LogLevel::Debug,
+                            "EXTERNAL_EVENT_SUPPRESSED",
+                            "event" => "modify",
+                            "page" => page_key.as_str(),
+                            "reason" => "no_external_signature_change"
+                        );
+                        return;
+                    }
+                }
             }
         }
     }
@@ -926,12 +1052,16 @@ fn handle_modified_page_event(
         );
     }
     // A file which failed to load after pages had given it their IDs, or with
-    // them, is tried again.
+    // them, is tried again, and so is an unreadable one.
     match import_failure {
-        Some(error) if (has_members || reported.is_some()) && event_file_path.exists() => {
+        // Not a rejection which was reported: a later one is its own.
+        Some(failure) if failure.unreadable => {
+            park_event(runtime_state, &page_key, event_file_path);
+        }
+        Some(failure) if (has_members || reported.is_some()) && event_file_path.exists() => {
             runtime_state
                 .rejected_takeovers
-                .insert(page_key.clone(), error);
+                .insert(page_key.clone(), failure.message);
             park_event(runtime_state, &page_key, event_file_path);
         }
         _ => {
@@ -1020,6 +1150,22 @@ fn handle_reload_failure(
         );
         return;
     }
+    // Locked since it was looked at: set aside like an event which finds the
+    // file locked.
+    if let ReloadError::Io(io_error) = e
+        && is_unreadable(event_file_path, io_error)
+    {
+        park_event(runtime_state, page_key, event_file_path);
+        crate::log_event!(
+            LogLevel::Debug,
+            "EXTERNAL_EVENT_DEFERRED",
+            "event" => "modify",
+            "page" => page_key.as_str(),
+            "reason" => "unreadable_at_reload",
+            "error" => error_msg
+        );
+        return;
+    }
     runtime_state
         .retry_manager
         .record_failure(page_key, error_msg.clone());
@@ -1074,6 +1220,7 @@ enum ExistingPageEventRoute {
 }
 
 fn resolve_existing_page_event_route(
+    places: &PagePlaces,
     document: &crate::core::document::Document,
     workspace_dir: &Path,
     event_file_path: &Path,
@@ -1087,11 +1234,43 @@ fn resolve_existing_page_event_route(
 
     // A file moved outside Sinota. While the page's file exists, the other one
     // is a duplicate, which the import rejects.
-    let location = takeover_location(document, workspace_dir, event_file_path, page, persistence);
-    Some(location.map_or(
-        ExistingPageEventRoute::RouteViaImportPath,
-        ExistingPageEventRoute::UpdatePathAndReload,
-    ))
+    let location = takeover_location(
+        places,
+        document,
+        workspace_dir,
+        event_file_path,
+        page,
+        persistence,
+    );
+    Some(match location {
+        Some(location) => ExistingPageEventRoute::UpdatePathAndReload(location),
+        // The spelling from before a renaming in case: still the own file.
+        None if differs_in_case_only(&expected_path, event_file_path) => {
+            ExistingPageEventRoute::ReloadCurrentPath
+        }
+        None => ExistingPageEventRoute::RouteViaImportPath,
+    })
+}
+
+/// Why a file could not be imported.
+struct ImportFailure {
+    message: String,
+    /// The file is there but cannot be read for now.
+    unreadable: bool,
+}
+
+/// Whether the error says that there is no file at the path: also below a folder
+/// which was replaced by a file.
+fn is_no_file(error: &std::io::Error) -> bool {
+    use std::io::ErrorKind::{NotADirectory, NotFound};
+
+    matches!(error.kind(), NotFound | NotADirectory)
+}
+
+/// Whether reading a file failed in a way which can pass, for example while
+/// another program has locked it.
+fn is_unreadable(path: &Path, error: &std::io::Error) -> bool {
+    !is_no_file(error) && error.kind() != std::io::ErrorKind::InvalidData && !path.is_dir()
 }
 
 struct ImportPathRouteContext<'a> {
@@ -1108,7 +1287,7 @@ fn route_event_to_import_path(
     context: ImportPathRouteContext<'_>,
     suppress_flash_for_duplicate: bool,
     reported: Option<&str>,
-) -> Option<String> {
+) -> Option<ImportFailure> {
     let ImportPathRouteContext {
         config,
         workspace_dir,
@@ -1116,7 +1295,9 @@ fn route_event_to_import_path(
         runtime_state,
         link_index,
     } = context;
-    let import_origin = resolve_import_origin_for_event_path(workspace_dir, event_file_path);
+    // Without `.gitignore`, which has been applied to the event.
+    let import_origin =
+        tick_places(runtime_state, workspace_dir, config).origin_by_place(event_file_path);
     match import_new_page(
         &mut executor.document,
         page_key,
@@ -1174,7 +1355,10 @@ fn route_event_to_import_path(
                     "error" => conflict
                 );
             }
-            Some(conflict)
+            Some(ImportFailure {
+                message: conflict,
+                unreadable: false,
+            })
         }
         Err(import_err) => {
             let error = import_err.to_string();
@@ -1184,7 +1368,13 @@ fn route_event_to_import_path(
                 "page" => page_key.as_str(),
                 "error" => error
             );
-            Some(error)
+            Some(ImportFailure {
+                message: error,
+                unreadable: matches!(
+                    &import_err,
+                    ReloadError::Io(io_error) if is_unreadable(event_file_path, io_error)
+                ),
+            })
         }
     }
 }

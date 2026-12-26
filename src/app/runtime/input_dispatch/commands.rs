@@ -860,6 +860,7 @@ fn dispatch_command_action(
                             crate::app::runtime::conflict_resolution::register_save_conflict(
                                 runtime_state,
                                 &conflict.page_key,
+                                conflict.kind,
                             );
                         }
                         if report.warnings.iter().any(|warning| {

@@ -313,7 +313,7 @@ fn apply_autosave_completion(
             "kind" => format!("{:?}", conflict.kind),
             "boundary" => "autosave"
         );
-        register_save_conflict(runtime_state, &conflict.page_key);
+        register_save_conflict(runtime_state, &conflict.page_key, conflict.kind);
     }
 
     let mut repaired_frontmatter = false;

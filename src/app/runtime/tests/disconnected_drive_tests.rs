@@ -211,7 +211,11 @@ fn disconnected_mount_keeps_its_pages_until_it_is_back() {
 
             fixture.autosave();
             // A conflict found before is released, too.
-            register_save_conflict(&mut fixture.runtime_state, &key("Dirty"));
+            register_save_conflict(
+                &mut fixture.runtime_state,
+                &key("Dirty"),
+                crate::core::persistence::SaveConflictKind::Deleted,
+            );
             fixture.deleted("Dirty");
             fixture.deleted("Clean");
             fixture.ticks();

@@ -18,6 +18,7 @@ mod frontmatter;
 mod gitignore;
 mod load;
 mod markdown_io;
+mod page_places;
 mod pathing;
 mod recovery;
 mod save;
@@ -294,14 +295,6 @@ pub fn page_file_path_for_page(
     pathing::page_file_path_for_page(page, workspace_dir, config, ensure_dirs)
 }
 
-pub(crate) fn is_local_page_path(
-    path: &std::path::Path,
-    workspace_dir: &std::path::Path,
-    config: &crate::core::config::PersistenceConfig,
-) -> bool {
-    pathing::is_local_page_path(path, workspace_dir, config)
-}
-
 pub fn content_root_dir_for_page(
     page: &crate::core::document::Page,
     workspace_dir: &std::path::Path,
@@ -426,6 +419,19 @@ pub fn is_externally_modified(page: &Page, file_path: &std::path::Path) -> bool 
     save::is_externally_modified(page, file_path)
 }
 
+/// [`is_externally_modified`] with the error of a file which cannot be read.
+pub(crate) fn read_external_modification(
+    page: &crate::core::document::Page,
+    file_path: &std::path::Path,
+) -> std::io::Result<bool> {
+    save::read_external_modification(page, file_path)
+}
+
+/// Whether `path` is the staged file of an atomic save.
+pub(crate) fn is_staged_save_file(path: &std::path::Path) -> bool {
+    atomic_write::is_staged_file(path)
+}
+
 pub fn load_document(
     workspace_dir: &std::path::Path,
     config: &crate::core::config::AppConfig,
@@ -438,6 +444,7 @@ pub use conflict::{adopt_written_file, is_new_page_without_text};
 pub use disconnected::disconnected_folder;
 pub(crate) use duplicate_ids::{log_within_file_duplicates, make_cross_page_duplicates_temporary};
 pub use gitignore::WorkspaceGitignore;
+pub use page_places::PagePlaces;
 pub(crate) use validation_log::log_validation_report;
 
 #[cfg(test)]
@@ -445,6 +452,9 @@ mod tests;
 
 #[cfg(test)]
 mod file_location_tests;
+
+#[cfg(test)]
+mod page_places_tests;
 
 #[cfg(test)]
 mod save_failure_tests;

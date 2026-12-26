@@ -449,7 +449,11 @@ fn failures_of_removed_and_conflicted_pages_are_forgotten() {
     let mut fixture = Fixture::new();
     fixture.autosave();
 
-    register_save_conflict(&mut fixture.runtime_state, &key(BAD));
+    register_save_conflict(
+        &mut fixture.runtime_state,
+        &key(BAD),
+        crate::core::persistence::SaveConflictKind::Modified,
+    );
     fixture.executor.document.mark_page_clean(&key(WORSE));
     process_autosave_pipeline(
         &fixture.config,

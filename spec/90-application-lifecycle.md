@@ -328,9 +328,10 @@ The application uses OS-native file watching (via the `notify` crate) to detect 
    - `FileWatcher` spawns a background thread that creates and holds the OS-native file watcher
    - Uses `notify` crate (v6.1) for cross-platform file system events (inotify/FSEvents/ReadDirectoryChangesW)
    - Thread parks itself after initialization, keeping watcher alive until shutdown
-   - Watches entire workspace directory recursively
-   - Only emits events for `.md` files under the configured `pages/` and
-     `journals/` directories
+   - Watches the entire workspace directory and every mount recursively
+   - Only emits events for files that would be loaded on startup
+     (`95-persistence.md` §2.1), and for created, removed and renamed folders
+     which may hold such files
    - Must ignore temporary non-`.md` staging files used by atomic page saves
    - Separately observes the resolved config directory for `config.toml` and
      theme-file changes
