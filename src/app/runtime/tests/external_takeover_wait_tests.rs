@@ -369,6 +369,45 @@ fn excerpt_follows_its_root_into_a_new_file() {
     assert_excerpt(&session, "c", block_id(CHILD), "new file");
 }
 
+/// The source file is replaced before the root's new page is loaded, so the
+/// selection is lost in between.
+#[test]
+fn excerpt_selects_its_root_if_the_source_file_is_reported_first() {
+    for destination in ["pages/B.md", "pages/C.md"] {
+        for edit in [true, false] {
+            let case = format!("{destination}, edit: {edit}");
+            let mut session = excerpt_session("- other\n");
+            if !edit {
+                assert!(
+                    session
+                        .executor
+                        .execute(Command::EnterSelectionMode)
+                        .success
+                );
+            }
+            write(&session, "pages/A.md", "- child number one\n");
+            write(&session, destination, &tree());
+
+            queue(&mut session, CHANGED, &["pages/A.md"]);
+            queue(&mut session, CHANGED, &[destination]);
+            drain(&mut session);
+
+            let page = if destination == "pages/B.md" {
+                "b"
+            } else {
+                "c"
+            };
+            let expected = ViewMode::BlockExcerpt {
+                source_page: PageKey::from_name(page),
+                root_block_id: block_id(ROOT),
+            };
+            assert_eq!(session.executor.view_mode, expected, "{case}");
+            let selected = session.executor.editor_mode().selected_block();
+            assert_eq!(selected, Some(block_id(ROOT)), "{case}");
+        }
+    }
+}
+
 #[test]
 fn excerpt_in_the_inactive_pane_follows_its_root() {
     for new_file in [false, true] {

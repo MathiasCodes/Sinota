@@ -144,7 +144,6 @@ impl CommandExecutor {
         let statically_mutates_document = command.mutates_shared_document();
 
         let executed_command = command.clone();
-        let undo_len_before = self.undo_stack.len();
         let mut result = match command {
             // Navigation commands - these don't mutate the document
             Command::MoveLeft => self.execute_move_left(),
@@ -477,11 +476,7 @@ impl CommandExecutor {
         }
 
         if result.success && mutates_document {
-            self.sync_link_index_after_mutation(
-                &executed_command,
-                &result.invalidations,
-                undo_len_before,
-            );
+            self.sync_link_index_after_mutation(&executed_command, &result.invalidations);
         }
 
         if result.success {
@@ -527,11 +522,40 @@ impl CommandExecutor {
         CommandResult::success(invalidations)
     }
 
+    /// Children of `changed` blocks whose index membership differs from what
+    /// the template status of their ancestors requires
+    /// (`spec/179-block-templates.md`).
+    fn children_with_stale_membership(&self, changed: &HashSet<BlockId>) -> Vec<BlockId> {
+        use crate::core::templates::{is_in_template_subtree, template_name};
+
+        let index = self.link_index.borrow();
+        let mut stale = Vec::new();
+        for &block_id in changed {
+            let Some(block) = self.document.get_block(&block_id) else {
+                continue;
+            };
+            if block.children.is_empty() {
+                continue;
+            }
+            let parent_excluded = is_in_template_subtree(&self.document, block_id);
+            for &child in &block.children {
+                let excluded = parent_excluded
+                    || self
+                        .document
+                        .get_block(&child)
+                        .is_some_and(|child| template_name(&child.text_content()).is_some());
+                if index.is_indexed_source(&child) == excluded {
+                    stale.push(child);
+                }
+            }
+        }
+        stale
+    }
+
     fn sync_link_index_after_mutation(
         &mut self,
         command: &Command,
         invalidations: &InvalidationSet,
-        undo_len_before: usize,
     ) {
         if matches!(
             command,
@@ -561,7 +585,6 @@ impl CommandExecutor {
 
         let mut dirty_block_ids = HashSet::new();
         let mut removed_block_ids = HashSet::new();
-        let mut template_parent_text_changed = false;
 
         for invalidation in &invalidations.invalidations {
             if let Invalidation::Block(block_id) = invalidation {
@@ -599,29 +622,16 @@ impl CommandExecutor {
             && transaction.command == *command
         {
             match &transaction.delta {
-                TransactionDelta::TextEdit {
-                    block_id, old_text, ..
-                } => {
+                TransactionDelta::TextEdit { block_id, .. } => {
                     dirty_block_ids.insert(*block_id);
-                    // A command that pushed several transactions (a smart
-                    // quote replacement) compares against the text before
-                    // the command, held by the oldest transaction it pushed.
-                    let old_text = if self.undo_stack.len() > undo_len_before + 1
-                        && let Some(TransactionDelta::TextEdit {
-                            old_text: first_old_text,
-                            ..
-                        }) = self.undo_stack.get(undo_len_before).map(|t| &t.delta)
-                    {
-                        first_old_text
-                    } else {
-                        old_text
-                    };
-                    let old_is_template =
-                        crate::core::templates::template_name(&old_text.to_string()).is_some();
-                    let new_is_template = self.document.get_block(block_id).is_some_and(|block| {
-                        crate::core::templates::template_name(&block.text_content()).is_some()
-                    });
-                    template_parent_text_changed = old_is_template != new_is_template;
+                }
+                TransactionDelta::ExcerptRootClear {
+                    root_block_id,
+                    children,
+                    ..
+                } => {
+                    dirty_block_ids.insert(*root_block_id);
+                    dirty_block_ids.extend(children.iter().map(|entry| entry.block.id));
                 }
                 TransactionDelta::BlockStructure { operation } => match operation {
                     BlockStructureOp::UndoMerge {
@@ -657,7 +667,7 @@ impl CommandExecutor {
             }
         }
 
-        if structural_change || template_parent_text_changed {
+        if structural_change {
             let mut pending: Vec<_> = dirty_block_ids.iter().copied().collect();
             while let Some(block_id) = pending.pop() {
                 if let Some(block) = self.document.get_block(&block_id) {
@@ -667,6 +677,15 @@ impl CommandExecutor {
                         }
                     }
                 }
+            }
+        }
+
+        // A changed template status reaches the whole subtree.
+        let mut pending = self.children_with_stale_membership(&dirty_block_ids);
+        while let Some(block_id) = pending.pop() {
+            dirty_block_ids.insert(block_id);
+            if let Some(block) = self.document.get_block(&block_id) {
+                pending.extend(block.children.iter().copied());
             }
         }
 

@@ -128,16 +128,8 @@ impl NavigationHistory {
             return;
         }
 
-        for entry in &mut self.back_stack {
-            if entry.target == ViewTarget::SinglePage(old_key.clone()) {
-                entry.target = ViewTarget::SinglePage(new_key.clone());
-            }
-        }
-
-        for entry in &mut self.forward_stack {
-            if entry.target == ViewTarget::SinglePage(old_key.clone()) {
-                entry.target = ViewTarget::SinglePage(new_key.clone());
-            }
+        for entry in self.back_stack.iter_mut().chain(&mut self.forward_stack) {
+            entry.target.remap_page(old_key, new_key);
         }
     }
 

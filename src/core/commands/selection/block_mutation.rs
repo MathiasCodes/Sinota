@@ -357,8 +357,16 @@ impl CommandExecutor {
     }
 
     fn nearest_collapsed_ancestor(&self, block_id: BlockId) -> Option<BlockId> {
+        // Blocks above an excerpt root are not shown, so they hide nothing.
+        let top = match self.view_mode {
+            ViewMode::BlockExcerpt { root_block_id, .. } => Some(root_block_id),
+            _ => None,
+        };
         let mut current = block_id;
         loop {
+            if Some(current) == top {
+                return None;
+            }
             let block = self.document.get_block(&current)?;
             let parent_id = block.parent?;
             let parent = self.document.get_block(&parent_id)?;

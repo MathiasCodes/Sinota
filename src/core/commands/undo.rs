@@ -774,14 +774,14 @@ impl CommandExecutor {
                 let deleted_ids: HashSet<BlockId> =
                     children.iter().map(|entry| entry.block.id).collect();
 
-                // Direction heuristic: check if the first child exists.
-                // Children absent → restore mode (undo); present → clear mode (redo).
-                let first_child_exists = children
-                    .first()
-                    .map(|entry| self.document.get_block(&entry.block.id).is_some())
-                    .unwrap_or(false);
+                // Direction: a root with text or children has to be cleared
+                // (redo), an empty one has to be restored (undo).
+                let is_filled = self
+                    .document
+                    .get_block(root_block_id)
+                    .is_some_and(|block| block.text.len_bytes() > 0 || !block.children.is_empty());
 
-                if first_child_exists {
+                if is_filled {
                     // CLEAR mode (redo): delete all children and clear root text.
                     for entry in children {
                         if entry.parent.is_none()

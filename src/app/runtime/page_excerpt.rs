@@ -59,17 +59,37 @@ pub(crate) fn settle_excerpts(executor: &mut CommandExecutor, shown: Option<Exce
         ViewMode::BlockExcerpt { root_block_id, .. } => page_of(&executor.document, *root_block_id),
         _ => None,
     };
-    let (Some(page), ViewMode::BlockExcerpt { source_page, .. }) =
-        (root_page, &mut executor.view_mode)
+    let (
+        Some(page),
+        ViewMode::BlockExcerpt {
+            source_page,
+            root_block_id,
+        },
+    ) = (root_page, &mut executor.view_mode)
     else {
         return;
     };
+    let root = *root_block_id;
+    let moved = *source_page != page;
     *source_page = page;
 
-    let Some(shown) = shown else {
-        return;
-    };
-    let Some(previous) = shown.block else {
+    let Some((shown, previous)) =
+        shown.and_then(|shown| shown.block.map(|previous| (shown, previous)))
+    else {
+        // The cursor is lost if the source page was replaced before the root's
+        // new page was loaded.
+        let focused = match executor.editor_mode() {
+            EditorMode::Edit { cursor, .. } => Some(cursor.block_id),
+            EditorMode::Select { selected_block, .. } => selected_block,
+            EditorMode::Visual { anchor, .. } => Some(anchor.block_id),
+        };
+        if moved && !focused.is_some_and(|id| is_under(&executor.document, id, root)) {
+            executor.set_editor_mode(EditorMode::Select {
+                selected_block: Some(root),
+                multi_block_selection: None,
+                table_row_selection: None,
+            });
+        }
         return;
     };
     let under = |id: &BlockId| is_under(&executor.document, *id, shown.root);

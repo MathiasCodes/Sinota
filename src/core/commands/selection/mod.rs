@@ -4,6 +4,7 @@ mod char_selection;
 mod mode;
 mod multi_block;
 pub(in crate::core::commands) mod table_rows;
+mod view_visibility;
 
 use std::collections::HashSet;
 

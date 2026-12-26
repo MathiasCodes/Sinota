@@ -33,8 +33,6 @@ fixed, decided or moved to a task file; Git history is the archive.
   (`save.rs`) makes them root blocks without entering them in
   `root_block_page_index`, so `find_page_of_block` does not find their page. A
   change in such a block is probably not marked for saving until the next load.
-- **Redo of an excerpt root deletion**: for a block excerpt root without children
-  it probably restores the text (`ExcerptRootClear`).
 - **Undo above a new property line**: going to the page properties of a normal page
   can insert an empty property line without a step (`page_property.rs`). Between a
   deletion and its Undo, the restored blocks then land above that line.
@@ -55,19 +53,9 @@ fixed, decided or moved to a task file; Git history is the archive.
 
 ## Wrong index, navigation or interaction
 
-- **Template status and link index**: deleting a selection that adds or removes a
-  block's template status leaves its children wrongly indexed until the next
-  rebuild (`sync_link_index_after_mutation`).
-- **Cleared excerpt root in the link index** (reproduced): clearing a block excerpt
-  root leaves the links of its text and children in the link index until the next
-  rebuild. `sync_link_index_after_mutation` has no case for `ExcerptRootClear`.
 - **Changing only the case of a page name on Windows**: the rename fails, because
   the page's own file counts as an existing target (`new_path.exists()` in
   `execute_confirm_rename_page`).
-- **Excerpt targets after page rename**: block excerpt targets in view state and
-  navigation history keep the old page key.
-- **Leaving a block excerpt**: block selection can leave an excerpt with
-  Shift+Up/Down; a reload can move the cursor to a matching block outside it.
 - **Workspace root is not watched**: pages in the workspace root are loaded, but the file
   watcher reports only the pages, journals and mount directories. External changes there
   are noticed only when the page is saved.
@@ -96,11 +84,11 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Reconnected drive is not watched**: the file watcher ends its watch when a drive is
   unmounted and `file_watcher.rs` never sets it up again. After reconnecting, changes made
   there outside Sinota are noticed only when the page is saved, until a restart.
-- **Block excerpt without a cursor**: if the root block moves to another file outside
-  Sinota and the source file is reloaded first in the same tick, the excerpt stays open
-  with nothing selected (`page_excerpt.rs`).
 - **Page moved into the assets folder of a mount**: it stays loaded and is saved there,
   but is missing after a restart, because the loader skips that folder.
+- **Block excerpt of a deleted page**: deleting a page removes only its `SinglePage`
+  targets from the other pane and the navigation history (`remove_single_page_target`).
+  Going back to an excerpt of it then probably opens the deleted page as an empty one.
 - **Clicks on query blocks**: clicks on non-focused query blocks probably do
   nothing (freshness stamp missing in the click lookup).
 - **Numbering line between table rows**: with a hand-typed `list:: numbered`

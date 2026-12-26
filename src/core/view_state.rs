@@ -34,6 +34,21 @@ pub enum ViewTarget {
     },
 }
 
+impl ViewTarget {
+    /// Give a target which shows the page `old_key`, or a block excerpt of it,
+    /// the new key of the renamed page.
+    pub(crate) fn remap_page(&mut self, old_key: &PageKey, new_key: &PageKey) {
+        match self {
+            ViewTarget::SinglePage(page_key)
+            | ViewTarget::BlockExcerpt {
+                source_page: page_key,
+                ..
+            } if page_key == old_key => *page_key = new_key.clone(),
+            _ => {}
+        }
+    }
+}
+
 /// Stable runtime identity of one of Sinota's at-most-two pane slots.
 ///
 /// The identity names the slot, not its active/reference role. Focus switching
@@ -220,9 +235,7 @@ impl PaneState {
 }
 
 fn remap_pane_target(pane: &mut PaneViewState, old_key: &PageKey, new_key: &PageKey) {
-    if pane.target == ViewTarget::SinglePage(old_key.clone()) {
-        pane.target = ViewTarget::SinglePage(new_key.clone());
-    }
+    pane.target.remap_page(old_key, new_key);
     pane.navigation_history
         .remap_single_page_target(old_key, new_key);
 }
@@ -509,10 +522,19 @@ impl ViewStateStore {
             return;
         }
 
-        let old_target = ViewTarget::SinglePage(old_key.clone());
-        let new_target = ViewTarget::SinglePage(new_key.clone());
-        if let Some(state) = self.inner.remove(&old_target) {
-            self.inner.insert(new_target, state);
+        let moved: Vec<(ViewTarget, ViewTarget)> = self
+            .inner
+            .keys()
+            .filter_map(|old_target| {
+                let mut new_target = old_target.clone();
+                new_target.remap_page(old_key, new_key);
+                (new_target != *old_target).then(|| (old_target.clone(), new_target))
+            })
+            .collect();
+        for (old_target, new_target) in moved {
+            if let Some(state) = self.inner.remove(&old_target) {
+                self.inner.insert(new_target, state);
+            }
         }
     }
 

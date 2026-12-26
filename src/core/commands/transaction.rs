@@ -80,9 +80,9 @@ pub enum TransactionDelta {
     /// Excerpt root clear: clears the root block's text and deletes its children,
     /// but keeps the root block itself alive (spec §10.2).
     ///
-    /// Self-inverting via children existence heuristic:
-    /// - Children absent → restore mode (undo): restore children + root text
-    /// - Children present → clear mode (redo): delete children + clear root text
+    /// Self-inverting via the state of the root block:
+    /// - Empty without children → restore mode (undo): restore children + root text
+    /// - Text or children → clear mode (redo): delete children + clear root text
     ExcerptRootClear {
         root_block_id: BlockId,
         /// Root block text content before the clear operation.

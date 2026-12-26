@@ -603,6 +603,70 @@ fn enter_on_empty_child_refreshes_moved_sibling_grandchild() {
     assert_eq!(index.borrow().blocks_by_tag("meeting"), vec![grandchild]);
 }
 
+/// Backspace and Delete on a character selection record a `DeleteSelection`
+/// step, not one of their own command.
+#[test]
+fn deleting_a_selection_which_changes_the_template_status_updates_descendants() {
+    for command in [
+        Command::DeleteBackward,
+        Command::DeleteForward,
+        Command::DeleteWordBackward,
+        Command::DeleteWordForward,
+        Command::DeleteSelection,
+    ] {
+        // Removing the whole line removes the status, removing `x` adds it.
+        for (text, start, end) in [
+            ("template:: Weekly", 0, "template:: Weekly".len()),
+            ("templatex:: Weekly", 8, 9),
+        ] {
+            let case = format!("{command:?} on {text:?}");
+            let mut document = Document::new();
+            let page = PageKey::from_name("source");
+            let target = PageKey::from_name("target");
+            document.get_or_create_page("source".to_string());
+            document.get_or_create_page("target".to_string());
+            let parent = document.create_block_with_text(text);
+            let child = document.create_block();
+            let grandchild = document.create_block_with_text("[[target]] #Meeting");
+            document.add_root_block_to_page(&page, parent);
+            document.set_parent(&child, Some(parent));
+            document.set_parent(&grandchild, Some(child));
+            let index = Rc::new(RefCell::new(LinkIndex::new()));
+            index.borrow_mut().rebuild_from_document(&document);
+            let mut executor = CommandExecutor::with_document_and_cursor(
+                document,
+                Cursor::new(parent, 0),
+                Rc::clone(&index),
+                1000,
+            );
+            executor.view_mode = ViewMode::single_page(page);
+            executor.set_editor_mode(crate::core::commands::EditorMode::Edit {
+                cursor: Cursor::new(parent, end),
+                char_selection: Some(crate::core::commands::types::CharSelection {
+                    anchor_offset: start,
+                }),
+            });
+
+            for step in [command.clone(), Command::Undo, Command::Redo] {
+                assert!(executor.execute(step.clone()).success, "{case}");
+                let mut rebuilt = LinkIndex::new();
+                rebuilt.rebuild_from_document(&executor.document);
+                let index = index.borrow();
+                assert_eq!(
+                    index.get_page_backlinks(&target),
+                    rebuilt.get_page_backlinks(&target),
+                    "{step:?} after {case}"
+                );
+                assert_eq!(
+                    index.blocks_by_tag("meeting"),
+                    rebuilt.blocks_by_tag("meeting"),
+                    "{step:?} after {case}"
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn template_name_edit_does_not_reparse_descendant_links() {
     let mut document = Document::new();

@@ -294,7 +294,8 @@ excerpt's block set:
 - **Ctrl+Home/Ctrl+End (Edit mode):** jump to first/last block of the excerpt.
 
 Navigation does **not** escape the excerpt view. At the top/bottom boundary
-of the excerpt blocks, further Up/Down is a no-op.
+of the excerpt blocks, further Up/Down is a no-op. The same holds for extending the
+selection with Shift+Up/Down (`20-editor-interaction.md` §11.2).
 
 ### 8.2 Returning to Source
 
@@ -371,6 +372,8 @@ Specifically:
 - The root block's text is cleared to an empty string.
 - The root block remains in the excerpt view as an empty, editable block.
 - The user stays in the excerpt view (no automatic close or navigation).
+- Undo restores the text and the children, Redo removes them again, also if the root
+  block had no children.
 
 ---
 

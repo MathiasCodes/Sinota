@@ -622,6 +622,229 @@ fn redo_after_undo_of_excerpt_root_self_deletion_clears_again() {
 }
 
 // ---------------------------------------------------------------------------
+// Block selection stays inside the excerpt
+// ---------------------------------------------------------------------------
+
+fn selected_range(executor: &CommandExecutor) -> Vec<crate::core::document::BlockId> {
+    match executor.editor_mode() {
+        EditorMode::Select {
+            selected_block,
+            multi_block_selection,
+            ..
+        } => multi_block_selection
+            .map(|selection| selection.selected_block_ids)
+            .unwrap_or_else(|| selected_block.into_iter().collect()),
+        mode => panic!("select mode expected: {mode:?}"),
+    }
+}
+
+#[test]
+fn block_selection_does_not_leave_the_excerpt_from_its_root() {
+    for nested in [false, true] {
+        let (mut executor, _page_key, parent_block, child_a, child_b, _, sibling_block) =
+            build_excerpt_executor();
+        // The root has a sibling above and below, as a page root or as a child.
+        let (root, outside) = if nested {
+            let above = executor.document.create_block_with_text("above");
+            let below = executor.document.create_block_with_text("below");
+            for id in [above, child_a, below] {
+                executor.document.set_parent(&id, Some(sibling_block));
+            }
+            (child_a, vec![above, below])
+        } else {
+            (parent_block, vec![sibling_block])
+        };
+        executor.set_editor_mode(EditorMode::Select {
+            selected_block: Some(root),
+            multi_block_selection: None,
+            table_row_selection: None,
+        });
+        assert!(executor.execute(Command::OpenBlockExcerpt).success);
+
+        for command in [
+            Command::ExtendBlockSelectionUp,
+            Command::ExtendBlockSelectionDown,
+        ] {
+            assert!(executor.execute(command).success);
+            assert_eq!(selected_range(&executor), vec![root], "nested: {nested}");
+        }
+        executor.execute(Command::DeleteMultiBlockSelection);
+        executor.execute(Command::DeleteSelectionSubtree);
+        for id in outside {
+            assert!(executor.document.get_block(&id).is_some(), "{nested}");
+        }
+        let children = &executor.document.get_block(&root).unwrap().children;
+        assert!(!children.contains(&child_b));
+    }
+}
+
+#[test]
+fn block_selection_extends_among_the_children_of_the_excerpt_root() {
+    let (mut executor, _page_key, _, child_a, child_b, ..) = build_excerpt_executor();
+    executor.execute(Command::EnterSelectionMode);
+    executor.execute(Command::OpenBlockExcerpt);
+    executor.execute(Command::SelectNextBlock);
+
+    executor.execute(Command::ExtendBlockSelectionDown);
+    assert_eq!(selected_range(&executor), vec![child_a, child_b]);
+    executor.execute(Command::ExtendBlockSelectionDown);
+    assert_eq!(selected_range(&executor), vec![child_a, child_b]);
+    executor.execute(Command::ExtendBlockSelectionUp);
+    assert_eq!(selected_range(&executor), vec![child_a]);
+}
+
+// ---------------------------------------------------------------------------
+// Undo and Redo of the root deletion, and the link index after it
+// ---------------------------------------------------------------------------
+
+#[test]
+fn excerpt_root_deletion_can_be_redone_with_and_without_children() {
+    for with_children in [false, true] {
+        let mut document = Document::new();
+        let page = PageKey::from_name("source");
+        document.get_or_create_page("source".to_string());
+        let root = document.create_block_with_text("[[target]] #tag");
+        document.add_root_block_to_page(&page, root);
+        if with_children {
+            let child = document.create_block_with_text("[[child-target]]");
+            document.set_parent(&child, Some(root));
+        }
+        let index = Rc::new(RefCell::new(LinkIndex::new()));
+        index.borrow_mut().rebuild_from_document(&document);
+        let mut executor = CommandExecutor::with_document_and_cursor(
+            document,
+            Cursor::new(root, 0),
+            Rc::clone(&index),
+            1000,
+        );
+        executor.view_mode = ViewMode::single_page(page);
+        executor.execute(Command::EnterSelectionMode);
+        executor.execute(Command::OpenBlockExcerpt);
+
+        let state = |executor: &CommandExecutor, deleted: bool, step: &str| {
+            let block = executor.document.get_block(&root).unwrap();
+            let case = format!("{step}, children: {with_children}");
+            let text = if deleted { "" } else { "[[target]] #tag" };
+            assert_eq!(block.text_content(), text, "{case}");
+            let children = usize::from(!deleted && with_children);
+            assert_eq!(block.children.len(), children, "{case}");
+
+            let mut rebuilt = LinkIndex::new();
+            rebuilt.rebuild_from_document(&executor.document);
+            let index = index.borrow();
+            for target in ["target", "child-target"] {
+                let key = PageKey::from_name(target);
+                assert_eq!(
+                    index.get_page_backlinks(&key),
+                    rebuilt.get_page_backlinks(&key),
+                    "{target}: {case}"
+                );
+            }
+            assert_eq!(
+                index.blocks_by_tag("tag"),
+                rebuilt.blocks_by_tag("tag"),
+                "{case}"
+            );
+        };
+
+        assert!(executor.execute(Command::DeleteSelectionSubtree).success);
+        state(&executor, true, "delete");
+        assert!(executor.execute(Command::Undo).success);
+        state(&executor, false, "undo");
+        assert!(executor.execute(Command::Redo).success);
+        state(&executor, true, "redo");
+        assert!(executor.execute(Command::Undo).success);
+        state(&executor, false, "second undo");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Page rename
+// ---------------------------------------------------------------------------
+
+#[test]
+fn page_rename_keeps_excerpt_targets_in_history_and_other_pane() {
+    let mut document = Document::new();
+    let old = PageKey::from_name("Foo");
+    document.get_or_create_page("Foo".to_string());
+    let root = document.create_block_with_text("root [[Foo]]");
+    let child = document.create_block_with_text("child");
+    document.add_root_block_to_page(&old, root);
+    document.set_parent(&child, Some(root));
+    let index = Rc::new(RefCell::new(LinkIndex::new()));
+    index.borrow_mut().rebuild_from_document(&document);
+    let mut executor = CommandExecutor::with_document_and_cursor(
+        document,
+        Cursor::new(root, 0),
+        Rc::clone(&index),
+        1000,
+    );
+    executor.view_mode = ViewMode::single_page(old);
+
+    // The reference pane shows the excerpt, scrolled down.
+    assert!(
+        executor
+            .execute(Command::OpenCurrentTargetInReferencePane)
+            .success
+    );
+    assert!(executor.execute(Command::FocusOtherPane).success);
+    executor.set_editor_mode(EditorMode::Select {
+        selected_block: Some(root),
+        multi_block_selection: None,
+        table_row_selection: None,
+    });
+    assert!(executor.execute(Command::OpenBlockExcerpt).success);
+    assert!(executor.execute(Command::FocusOtherPane).success);
+    assert!(executor.execute(Command::ScrollReferencePaneDown).success);
+
+    // The history of the first pane holds the excerpt with a selected child.
+    executor.set_editor_mode(EditorMode::Select {
+        selected_block: Some(root),
+        multi_block_selection: None,
+        table_row_selection: None,
+    });
+    assert!(executor.execute(Command::OpenBlockExcerpt).success);
+    assert!(executor.execute(Command::SelectNextBlock).success);
+    let open = Command::OpenPageByName {
+        query: "Foo".into(),
+    };
+    assert!(executor.execute(open).success);
+
+    let rename = Command::ConfirmRenamePage {
+        new_name: "Bar".into(),
+    };
+    assert!(executor.execute(rename).success);
+    let mut rebuilt = LinkIndex::new();
+    rebuilt.rebuild_from_document(&executor.document);
+    for name in ["Foo", "Bar"] {
+        let key = PageKey::from_name(name);
+        assert_eq!(
+            index.borrow().get_page_backlinks(&key),
+            rebuilt.get_page_backlinks(&key),
+            "{name}"
+        );
+    }
+    let new = PageKey::from_name("Bar");
+    let excerpt = ViewTarget::BlockExcerpt {
+        source_page: new.clone(),
+        root_block_id: root,
+    };
+
+    assert!(executor.execute(Command::NavigateBack).success);
+    assert_eq!(executor.view_mode, ViewMode::single_page(new.clone()));
+    assert_eq!(executor.editor_mode().selected_block(), Some(child));
+
+    let reference = executor.pane_state.reference().unwrap();
+    assert_eq!(reference.target, excerpt);
+    assert_eq!(reference.state.scroll_top, 3);
+    // Focusing the pane shows the excerpt's source page.
+    assert!(executor.execute(Command::FocusOtherPane).success);
+    assert_eq!(executor.view_mode, ViewMode::single_page(new.clone()));
+    assert!(executor.execute(Command::NavigateBack).success);
+    assert_eq!(executor.view_mode, ViewMode::single_page(new));
+}
+
+// ---------------------------------------------------------------------------
 // Integration: Command gating (BEV-10)
 // ---------------------------------------------------------------------------
 

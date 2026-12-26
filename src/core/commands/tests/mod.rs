@@ -101,3 +101,5 @@ mod template_tests;
 mod undo_redo_target_tests;
 #[cfg(test)]
 mod undo_tests;
+#[cfg(test)]
+mod view_selection_boundary_tests;

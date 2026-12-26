@@ -223,6 +223,14 @@ impl CommandExecutor {
 
         let selected_range = siblings[min_idx..=max_idx].to_vec();
 
+        // The range never grows onto a block which the view does not show.
+        if selected_range
+            .iter()
+            .any(|id| !selected_roots.contains(id) && !self.view_shows_block(*id))
+        {
+            return CommandResult::success(InvalidationSet::new());
+        }
+
         if let EditorMode::Select {
             selected_block,
             multi_block_selection,

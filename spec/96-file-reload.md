@@ -102,7 +102,8 @@ owns an ID or alias which its file no longer holds:
   not written over the file. A warning is shown once, not for every attempt.
 - A file on a disconnected drive (§4.2) does not count as deleted.
 - A block excerpt follows its root block to the new page. The cursor stays on its block
-  if that is still under the root; otherwise it moves to the root.
+  if that is still under the root; otherwise, also if nothing is focused any more, it
+  moves to the root.
 - If both files hold the ID or alias, it is a duplicate (`95-persistence.md` §10.3).
 
 ---

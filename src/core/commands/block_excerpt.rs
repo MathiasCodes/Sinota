@@ -84,7 +84,7 @@ impl CommandExecutor {
     /// - No warning is displayed.
     ///
     /// Uses a dedicated `ExcerptRootClear` transaction delta that is self-inverting
-    /// via children existence heuristic (avoids the `DeleteBlocks` first-block-exists
+    /// via the state of the root block (avoids the `DeleteBlocks` first-block-exists
     /// bug where the still-alive root block would be incorrectly deleted on undo).
     pub(super) fn clear_excerpt_root_block(&mut self, root_block_id: BlockId) -> CommandResult {
         let before_mode = self.editor_mode.clone();

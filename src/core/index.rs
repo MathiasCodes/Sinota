@@ -498,6 +498,11 @@ impl LinkIndex {
         }
     }
 
+    /// Whether the block currently contributes to the reverse indices.
+    pub(crate) fn is_indexed_source(&self, block_id: &BlockId) -> bool {
+        self.indexed_sources.contains(block_id)
+    }
+
     /// Get forward links for a block
     pub fn get_block_links(&self, block_id: &BlockId) -> Option<&BlockLinks> {
         self.forward_links.get(block_id)

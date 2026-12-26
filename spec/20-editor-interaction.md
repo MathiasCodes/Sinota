@@ -1533,6 +1533,8 @@ CharSelection {
   - for root blocks, the container is the page/day root block list
   - for nested blocks, the container is the parent block’s `children` list
 - Only the selectable blocks in that container participate in the range.
+- The range never grows onto a block that the current view does not show, for example
+  the siblings of a block excerpt's root or of a block listed in the backlinks.
 - Children of selected blocks are **implicitly selected** (subtree rule).
 
 **Keyboard Behavior:**
