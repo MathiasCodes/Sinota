@@ -32,6 +32,9 @@ effect.
   must show it only once. Then change its file outside Sinota; the page must follow.
 - Test by hand: rename the file of a page with a referenced block outside Sinota. Quick
   Open must show only the new name, and the block reference must still work.
+- Test by hand: swap the file names of two pages with referenced blocks outside Sinota.
+  Each page must show the text of its file. Edit both, wait for the autosave: the block
+  references must still work and the `id::` lines must still be in the files.
 - Test the cargo-deny install of `check-docker.sh`; agents have no access to Docker.
 - Decisions: see the first section of the backlog.
 

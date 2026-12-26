@@ -44,6 +44,30 @@ pub(crate) fn block_for_retry(runtime_state: &mut AppRuntimeState, page_key: &Pa
         .insert(page_key.clone(), Instant::now() + CONFLICT_RETRY_INTERVAL);
 }
 
+/// Set the changed file of `page_key` aside until the next retry, because a
+/// page which it would replace cannot be replaced yet.
+pub(crate) fn park_event(runtime_state: &mut AppRuntimeState, page_key: &PageKey, path: &Path) {
+    runtime_state.parked_events.insert(
+        page_key.clone(),
+        (path.to_path_buf(), Instant::now() + CONFLICT_RETRY_INTERVAL),
+    );
+}
+
+fn queue_due_parked_events(runtime_state: &mut AppRuntimeState, now: Instant) {
+    let due: Vec<PageKey> = runtime_state
+        .parked_events
+        .iter()
+        .filter(|(_, (_, retry_at))| *retry_at <= now)
+        .map(|(key, _)| key.clone())
+        .collect();
+    for page_key in due {
+        if let Some((path, _)) = runtime_state.parked_events.remove(&page_key) {
+            let event = FileEvent::Modified(page_key.as_str().to_string(), path);
+            runtime_state.pending_file_events.push_back(event);
+        }
+    }
+}
+
 /// Mark a page as conflicted so autosave skips it until it is resolved, and
 /// schedule its resolution on the next background tick.
 pub(crate) fn register_save_conflict(runtime_state: &mut AppRuntimeState, page_key: &PageKey) {
@@ -73,6 +97,7 @@ pub(crate) fn queue_due_conflict_resolutions(
     runtime_state: &mut AppRuntimeState,
 ) {
     let now = Instant::now();
+    queue_due_parked_events(runtime_state, now);
     let due: Vec<PageKey> = runtime_state
         .conflict_blocked_pages
         .iter()
@@ -155,6 +180,7 @@ pub(crate) fn write_copy_or_block(
     let now = chrono::Local::now().naive_local();
     match write_conflict_copy(&mut executor.document, page_key, workspace_dir, config, now) {
         Ok(copy) => {
+            runtime_state.copy_retry_at.remove(page_key);
             runtime_state.conflict_copy_records.insert(
                 page_key.clone(),
                 ConflictCopyRecord {
@@ -180,6 +206,9 @@ pub(crate) fn write_copy_or_block(
         }
         Err(error) => {
             block_for_retry(runtime_state, page_key);
+            runtime_state
+                .copy_retry_at
+                .insert(page_key.clone(), Instant::now() + CONFLICT_RETRY_INTERVAL);
             let message = rust_i18n::t!(
                 "persistence.alert.save_conflict_copy_failed",
                 page = page_name.as_str(),

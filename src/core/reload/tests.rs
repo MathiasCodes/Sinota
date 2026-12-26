@@ -5,6 +5,8 @@ use std::fs;
 use std::thread;
 use std::time::Duration;
 
+mod group_tests;
+
 #[test]
 fn test_reload_page_simple() {
     use crate::core::document::Block;

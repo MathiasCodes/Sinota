@@ -288,6 +288,15 @@ pub(crate) struct AppRuntimeState {
     pub(crate) conflict_copy_records:
         HashMap<crate::core::document::PageKey, super::conflict_resolution::ConflictCopyRecord>,
     pub(crate) conflict_blocked_pages: HashMap<crate::core::document::PageKey, Instant>,
+    /// Pages whose last conflict copy failed, mapped to the next attempt.
+    pub(crate) copy_retry_at: HashMap<crate::core::document::PageKey, Instant>,
+    /// Changed files which wait for such an attempt on another page, with
+    /// their path and the time at which they are queued again.
+    pub(crate) parked_events:
+        HashMap<crate::core::document::PageKey, (std::path::PathBuf, Instant)>,
+    /// Changed files which would replace several pages and failed, with the
+    /// error which has been shown. They are retried until they succeed.
+    pub(crate) rejected_takeovers: HashMap<crate::core::document::PageKey, String>,
     pub(crate) pending_file_events: VecDeque<crate::core::file_watcher::FileEvent>,
     pub(crate) flash_message: Option<String>,
     pub(crate) flash_pending_clear: bool,
@@ -437,6 +446,9 @@ impl AppRuntimeState {
             pending_delete_checks: HashMap::new(),
             duplicate_paths: HashMap::new(),
             conflict_blocked_pages: HashMap::new(),
+            copy_retry_at: HashMap::new(),
+            parked_events: HashMap::new(),
+            rejected_takeovers: HashMap::new(),
             conflict_copy_records: HashMap::new(),
             pending_file_events: VecDeque::new(),
             flash_message,

@@ -11,16 +11,19 @@ use std::path::Path;
 
 use crate::core::document::{Block, BlockId, Document, PageKey, PageOrigin};
 use crate::core::logging::LogLevel;
-use crate::core::persistence::{PageFile, log_validation_report, page_file_path_for_page};
+use crate::core::persistence::{PageFile, log_validation_report};
 
 mod conflict;
+mod group;
 mod matching;
+mod owners;
 mod retry;
 pub use conflict::{
     ConflictCopy, ResolvedConflict, resolve_conflict_headless, resolve_conflict_noted,
     write_conflict_copy,
 };
-use matching::find_matching_block;
+pub use group::reload_pages;
+pub use owners::{StaleOwners, find_stale_owners};
 pub use retry::RetryManager;
 
 /// Report generated after reloading a page.
@@ -128,132 +131,10 @@ pub fn reload_page(
     cursor_block_id: Option<BlockId>,
     config: &crate::core::config::AppConfig,
 ) -> Result<ReloadReport, ReloadError> {
-    // Get the old page to access its display name
-    let old_page = document
-        .get_page(page_key)
-        .ok_or_else(|| ReloadError::PageNotFound(page_key.as_str().to_string()))?;
-    let old_origin = old_page.origin.clone();
-    let old_local_path = old_page.local_path.clone();
-
-    // Collect old block IDs before removing them
-    let old_block_ids: Vec<BlockId> = document
-        .blocks_for_page(page_key)
-        .iter()
-        .map(|b| b.id)
-        .collect();
-
-    // Load the new page from file
-    // ensure_dirs = false because this is a read operation (reload)
-    let file_path = page_file_path_for_page(
-        old_page,
-        data_dir,
-        &config.persistence,
-        false, // ensure_dirs: don't create directories for read operations
-    )?;
-    let page_file = PageFile::load_from_file(&file_path)?;
-    let (mut new_page, new_blocks, validation_report) = page_file.to_page_and_blocks();
-    log_validation_report(page_key, &validation_report);
-    new_page.origin = old_origin.clone();
-    new_page.local_path = old_local_path;
-
-    if matches!(old_origin, PageOrigin::LocalJournal)
-        && let Some(date) = crate::core::view_mode::parse_journal_date(page_key.as_str())
-    {
-        let display_name = crate::core::journal::format_journal_display_name(
-            date,
-            &config.persistence.journal_title_template,
-        );
-        new_page.display_name = display_name;
-    }
-    new_page.key = page_key.clone();
-
-    if let Err(message) = validate_identity_uniqueness_for_reload(
-        document,
-        page_key,
-        &new_page.root_blocks,
-        &new_blocks,
-    ) {
-        return Err(ReloadError::DuplicateConflict(message));
-    }
-
-    crate::core::persistence::log_within_file_duplicates(page_key, &page_file.duplicate_id_repairs);
-
-    // A block ID owned by another page stays there; the incoming copy becomes
-    // temporary. Blocks of the page being replaced do not count.
-    let mut new_blocks = new_blocks;
-    {
-        let replaced: std::collections::HashSet<BlockId> = old_block_ids.iter().copied().collect();
-        crate::core::persistence::make_cross_page_duplicates_temporary(
-            &mut new_page,
-            &mut new_blocks,
-            |id| other_page_owner(document, id, &replaced),
-        );
-    }
-
-    // Note: Validation warnings are logged during parsing but are non-fatal.
-    // The page is reloaded even if there are warnings.
-
-    // Calculate statistics for the report
-    let old_ids_set: std::collections::HashSet<_> = old_block_ids.iter().copied().collect();
-    let mut blocks_added = 0usize;
-    let mut blocks_modified = 0;
-    let mut blocks_unchanged_or_modified = 0usize;
-
-    for (block_id, new_block) in &new_blocks {
-        if old_ids_set.contains(block_id) {
-            blocks_unchanged_or_modified += 1;
-            if let Some(old_block) = document.get_block(block_id)
-                && !old_block.text.text_eq(&new_block.text)
-            {
-                blocks_modified += 1;
-            }
-        } else {
-            blocks_added += 1;
-        }
-    }
-    let blocks_removed = old_ids_set
-        .len()
-        .saturating_sub(blocks_unchanged_or_modified);
-
-    // Cursor preservation: try to find matching block if cursor was on this page
-    let cursor_mapping = if let Some(old_cursor_block) = cursor_block_id {
-        // Check if cursor block still exists (same ID)
-        if new_blocks.contains_key(&old_cursor_block) {
-            Some(old_cursor_block)
-        } else {
-            // Try to find matching block by content
-            if let Some(old_block) = document.get_block(&old_cursor_block) {
-                find_matching_block(old_block, &new_blocks)
-            } else {
-                None
-            }
-        }
-    } else {
-        None
-    };
-
-    // Remove old blocks from document
-    for block_id in &old_block_ids {
-        document.remove_block(block_id);
-    }
-
-    // Insert new page (replaces old page with same key)
-    document.insert_page(new_page.clone());
-
-    // Insert new blocks
-    for (_, block) in new_blocks {
-        document.insert_block(block);
-    }
-
-    // Generate report
-    Ok(ReloadReport {
-        page_key: page_key.clone(),
-        blocks_added,
-        blocks_removed,
-        blocks_modified,
-        cursor_mapping,
-        old_block_ids,
-    })
+    let keys = std::slice::from_ref(page_key);
+    reload_pages(document, keys, data_dir, cursor_block_id, config)?
+        .pop()
+        .ok_or_else(|| ReloadError::PageNotFound(page_key.as_str().to_string()))
 }
 
 /// Handle a page that has been deleted externally.
@@ -457,30 +338,11 @@ fn validate_identity_uniqueness_for_import(
         ));
     }
     let new_aliases = collect_aliases_from_blocks(root_blocks, blocks);
-    validate_alias_collisions(document, None, new_page_key, &new_aliases)
-}
-
-fn validate_identity_uniqueness_for_reload(
-    document: &Document,
-    reloaded_page_key: &PageKey,
-    root_blocks: &[BlockId],
-    blocks: &std::collections::HashMap<BlockId, Block>,
-) -> Result<(), String> {
-    if document.get_page(reloaded_page_key).is_none() {
-        return Err(format!("page '{}' not found", reloaded_page_key.as_str()));
-    }
-    let reloaded_aliases = collect_aliases_from_blocks(root_blocks, blocks);
-    validate_alias_collisions(
-        document,
-        Some(reloaded_page_key),
-        reloaded_page_key,
-        &reloaded_aliases,
-    )
+    validate_alias_collisions(document, new_page_key, &new_aliases)
 }
 
 fn validate_alias_collisions(
     document: &Document,
-    exclude_page: Option<&PageKey>,
     page_key: &PageKey,
     aliases: &[PageKey],
 ) -> Result<(), String> {
@@ -488,9 +350,7 @@ fn validate_alias_collisions(
         if alias == page_key {
             continue;
         }
-        if let Some(existing_page) = document.get_page(alias)
-            && exclude_page != Some(&existing_page.key)
-        {
+        if let Some(existing_page) = document.get_page(alias) {
             return Err(format!(
                 "alias '{}' collides with page '{}'",
                 alias.as_str(),
@@ -500,9 +360,6 @@ fn validate_alias_collisions(
     }
 
     for page in document.pages() {
-        if exclude_page == Some(&page.key) {
-            continue;
-        }
         for existing_alias in document.get_aliases_for_lookup(&page.key) {
             if aliases.iter().any(|alias| alias == &existing_alias) {
                 return Err(format!(

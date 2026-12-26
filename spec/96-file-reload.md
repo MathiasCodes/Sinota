@@ -88,6 +88,23 @@ If multiple files are modified:
 - Reload all modified pages in a single batch
 - Preserve cursor position as described above
 
+Block IDs and aliases can move between files outside Sinota, for example when two
+files swap their names or a block is moved to another file. A loaded page then still
+owns an ID or alias which its file no longer holds:
+- The files on disk decide, not the order in which changes are reported. An ID or
+  alias in a changed file is taken only if the file of the page that owns it still
+  holds it. An unreadable file counts as still holding it.
+- Pages whose files took IDs or aliases from each other are replaced together, so
+  each block keeps its permanent ID on its new page.
+- If the owning page cannot be replaced yet (its deletion is not confirmed, a save is
+  running, its conflict copy cannot be written, or its new file is rejected), the
+  changed file waits and is loaded later. Until then its page keeps its old text and is
+  not written over the file. A warning is shown once, not for every attempt.
+- A file in an unavailable mount does not count as deleted.
+- A block excerpt follows its root block to the new page. The cursor stays on its block
+  if that is still under the root; otherwise it moves to the root.
+- If both files hold the ID or alias, it is a duplicate (`95-persistence.md` §10.3).
+
 ---
 
 ## 4. Error Handling

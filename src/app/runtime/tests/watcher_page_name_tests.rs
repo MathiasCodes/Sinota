@@ -17,6 +17,12 @@ use super::*;
 #[path = "external_rename_tests.rs"]
 mod external_rename_tests;
 
+#[path = "external_takeover_tests.rs"]
+mod external_takeover_tests;
+
+#[path = "external_takeover_wait_tests.rs"]
+mod external_takeover_wait_tests;
+
 const CHANGED: EventKind = EventKind::Modify(ModifyKind::Any);
 const CREATED: EventKind = EventKind::Create(CreateKind::File);
 const REMOVED: EventKind = EventKind::Remove(RemoveKind::File);

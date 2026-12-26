@@ -19,13 +19,15 @@ fixed, decided or moved to a task file; Git history is the archive.
 
 ## Can change content or structure
 
-- **Block IDs lost when files take over loaded names** (reproduced): if files swap names
-  outside Sinota, or `B.md` becomes `C.md` and then `A.md` becomes `B.md`, a page is
-  loaded while another one still owns its block IDs. They become temporary
-  (`make_cross_page_duplicates_temporary`), and the next save drops the `id::` lines.
-  The same probably happens if a copy is reported before its original is deleted. With
-  an alias in the file the reload is rejected instead (`reload_page`, not reproduced),
-  also for `mv -f Foo.md Bar.md`, and the page keeps its old text.
+- **Files with equal size and time swapped**: `is_externally_modified` (`save.rs`) and
+  `detect_disk_conflict` (`conflict.rs`) take a file with the known size and modification
+  time as unchanged. If two such files swap names outside Sinota, for example after
+  unpacking an archive, neither page is reloaded, and the next save overwrites the text
+  of the other page.
+- **Block IDs lost after a copy or a recovery**: if a copied file is loaded before its
+  original is deleted, its block IDs become temporary, and the next save drops the
+  `id::` lines. The same probably happens if files swapped names while Sinota was not
+  running after a crash: `resolve_conflict_headless` reloads the recovered pages singly.
 - **One unwritable page stops other saves**: a write error ends the whole autosave,
   shutdown save or workspace switch (`save_pipeline.rs`, `save_dirty_pages`), for
   example a linking page in a read-only mount after a rename.
@@ -85,6 +87,12 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Folders renamed outside Sinota**: `path_to_page_key` ignores folder events, so pages
   in a renamed or moved folder of a mount or the journals probably stay loaded with
   their old paths.
+- **Empty mount point counts as available**: `owners.rs` checks only that the mount
+  directory exists. If a drive is unmounted and its empty directory stays, a local file
+  with an ID or the name of one of its pages removes that page until a restart.
+- **Block excerpt without a cursor**: if the root block moves to another file outside
+  Sinota and the source file is reloaded first in the same tick, the excerpt stays open
+  with nothing selected (`page_excerpt.rs`).
 - **Page moved into the assets folder of a mount**: it stays loaded and is saved there,
   but is missing after a restart, because the loader skips that folder.
 - **Clicks on query blocks**: clicks on non-focused query blocks probably do
@@ -107,6 +115,12 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Second conflict copy after a rename**: `conflict_copy_records` keeps the old page
   key. If a copy was written but the external version could not be loaded, renaming the
   page writes another copy, against `spec/96` §4.3 step 6.
+- **Several conflict copies for a rejected file**: copies are written before a reload is
+  rejected because of an alias. Typing on then gives another copy at every retry, and
+  pages reloaded together with the rejected one are affected too (`page_takeover.rs`).
+- **Missing warning for a recreated page**: `rejected_takeovers` keeps its entry when the
+  page is deleted outside Sinota. If the page is created again and rejected for the same
+  reason, no warning is shown.
 - **Quick Open word boundaries**: for block words, only ASCII punctuation counts.
 
 ## Upkeep

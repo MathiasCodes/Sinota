@@ -1173,7 +1173,8 @@ History-pruning isolation rule:
 - When a page is reloaded, imported or recovered, a block already present on
   another page of the document keeps the ID; the occurrence in the incoming
   page becomes the temporary copy. Blocks of the page being replaced do not
-  count.
+  count, nor do blocks which the changed file of the other page no longer holds
+  (`96-file-reload.md` §3.3).
 - Two `id::` values are duplicates when they denote the same UUID, whatever
   their spelling (case, hyphens, braces or `urn:uuid:` prefix).
 - `((id))` references keep pointing at the block that kept the ID.

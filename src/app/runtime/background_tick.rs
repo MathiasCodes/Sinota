@@ -8,7 +8,6 @@ use crate::core::config::{
     AppConfig, ThemeConfig, ThemeFileSettingStatus, ThemeLoadStatus, get_global_config_path,
     load_theme_file_setting_from_config_path, resolve_theme_config_path,
 };
-use crate::core::cursor::Cursor;
 use crate::core::document::PageKey;
 use crate::core::file_watcher::same_watch_path_identity;
 use crate::core::git::{GitOperation, GitStatus, GitWorker};
@@ -18,20 +17,21 @@ use crate::core::persistence::{
     SaveConflictKind, detect_page_conflict, file_signature_from_path, is_externally_modified,
     page_file_path_for_page,
 };
-use crate::core::reload::{
-    ConflictCopy, ReloadError, handle_deleted_page, import_new_page, reload_page,
-};
+use crate::core::reload::{ConflictCopy, ReloadError, handle_deleted_page, import_new_page};
 use crate::core::syntax::SyntaxHighlighter;
 use crate::ui::status_bar::GitStatusDisplay;
 
 use super::conflict_resolution::{
-    announce_conflict_resolved, block_for_retry, queue_deletion_check,
+    announce_conflict_resolved, block_for_retry, park_event, queue_deletion_check,
     queue_due_conflict_resolutions, report_reload_failed_after_copy, write_copy_or_block,
 };
+use super::page_excerpt::settle_excerpts;
+use super::page_reload::{PageReloadContext, reload_loaded_pages};
 use super::page_relocation::{
     PageLocation, location_at, other_file_of_page, resolve_import_origin_for_event_path,
     takeover_location,
 };
+use super::page_takeover::{MemberCopy, TakeoverContext, prepare_takeover};
 use super::state::AppRuntimeState;
 
 const MAX_FILE_EVENTS_PER_TICK: usize = 8;
@@ -494,6 +494,7 @@ fn handle_deleted_page_event(
     });
 
     if let Some(_blocks_removed) = handle_deleted_page(&mut executor.document, &page_key) {
+        runtime_state.rejected_takeovers.remove(&page_key);
         executor.clear_history_for_page(&page_key);
         link_index
             .borrow_mut()
@@ -629,6 +630,7 @@ fn handle_modified_page_event(
         return;
     }
 
+    let mut takeover = None;
     if let Some(page) = executor.document.get_page(&page_key) {
         let Some(route) = resolve_existing_page_event_route(
             workspace_dir,
@@ -690,6 +692,7 @@ fn handle_modified_page_event(
                         link_index,
                     },
                     true,
+                    None,
                 );
                 return;
             }
@@ -711,11 +714,32 @@ fn handle_modified_page_event(
                 );
                 return;
             }
+            // Pages whose block IDs or aliases the file took are replaced with
+            // it. Their copies precede the one of this page.
+            if executor.document.get_page(&page_key).is_some_and(|page| {
+                is_externally_modified(page, &disk_path)
+                    && (!page.dirty
+                        || detect_page_conflict(page, &disk_path)
+                            == Some(SaveConflictKind::Modified))
+            }) {
+                let context = TakeoverContext {
+                    config,
+                    workspace_dir,
+                    executor,
+                    runtime_state,
+                    link_index,
+                };
+                let Some(prepared) = prepare_takeover(context, &page_key, event_file_path) else {
+                    return;
+                };
+                takeover = Some(prepared);
+            }
             if let Some(page) = executor.document.get_page(&page_key)
                 && page.dirty
             {
                 match detect_page_conflict(page, &disk_path) {
                     None => {
+                        runtime_state.rejected_takeovers.remove(&page_key);
                         runtime_state.conflict_blocked_pages.remove(&page_key);
                         runtime_state.conflict_copy_records.remove(&page_key);
                         crate::log_event!(
@@ -765,6 +789,7 @@ fn handle_modified_page_event(
                 .get_page(&page_key)
                 .is_some_and(|p| !is_externally_modified(p, &disk_path))
             {
+                runtime_state.rejected_takeovers.remove(&page_key);
                 crate::log_event!(
                     LogLevel::Debug,
                     "EXTERNAL_EVENT_SUPPRESSED",
@@ -777,232 +802,203 @@ fn handle_modified_page_event(
         }
     }
 
-    let (block_on_page, was_edit_mode) = match executor.editor_mode() {
-        EditorMode::Edit { cursor, .. } => {
-            let cursor_block_id = cursor.block_id;
-            let on_page = executor
-                .document
-                .find_page_of_block(&cursor_block_id)
-                .filter(|page_key_of_block| page_key_of_block.key.as_str() == page_key.as_str())
-                .map(|_| cursor_block_id);
-            (on_page, true)
+    let loaded = executor.document.get_page(&page_key).is_some();
+    if takeover.is_none() && !loaded {
+        let context = TakeoverContext {
+            config,
+            workspace_dir,
+            executor,
+            runtime_state,
+            link_index,
+        };
+        let Some(prepared) = prepare_takeover(context, &page_key, event_file_path) else {
+            return;
+        };
+        takeover = Some(prepared);
+    }
+    let mut takeover = takeover.unwrap_or_default();
+    let mut page_keys = std::mem::take(&mut takeover.members);
+    let has_members = !page_keys.is_empty();
+    // A retry of an event which failed with other pages stays one.
+    let reported = runtime_state.rejected_takeovers.get(&page_key).cloned();
+    let mut excerpt = None;
+    if loaded {
+        page_keys.insert(0, page_key.clone());
+        if let Some((page_name, copy)) = conflict_notice.take() {
+            takeover.copies.push(MemberCopy {
+                key: page_key.clone(),
+                page_name,
+                copy,
+            });
         }
-        EditorMode::Select { selected_block, .. } => {
-            if let Some(selected_id) = selected_block {
-                let on_page = executor
-                    .document
-                    .find_page_of_block(&selected_id)
-                    .filter(|page_key_of_block| page_key_of_block.key.as_str() == page_key.as_str())
-                    .map(|_| selected_id);
-                (on_page, false)
-            } else {
-                (None, false)
-            }
-        }
-        _ => (None, false),
-    };
-    let cockpit_selection_before = executor.view_mode.is_tasks_overview().then(|| {
-        let selected = executor.selected_block();
-        let previous_ids = executor
-            .collect_tasks_overview_projection()
-            .iter()
-            .filter_map(crate::core::view_mode::TasksOverviewProjectionRow::source_block_id)
-            .collect::<Vec<_>>();
-        (selected, previous_ids)
-    });
+    }
 
-    match reload_page(
-        &mut executor.document,
-        &page_key,
-        workspace_dir,
-        block_on_page,
-        config,
-    ) {
-        Ok(report) => {
-            runtime_state.retry_manager.clear(&page_key);
-            runtime_state.duplicate_paths.remove(&page_key);
-            executor.clear_history_for_page(&page_key);
-            link_index.borrow_mut().rebuild_for_page_with_schemes(
-                &page_key,
-                &executor.document,
-                Some(&report.old_block_ids),
-                executor.link_schemes(),
-            );
-            executor.page_stats_dirty = true;
-
-            if let Some((previous_selected, previous_ids)) = cockpit_selection_before {
-                let next_ids = executor
-                    .collect_tasks_overview_projection()
-                    .iter()
-                    .filter_map(crate::core::view_mode::TasksOverviewProjectionRow::source_block_id)
-                    .collect::<Vec<_>>();
-                let remapped = previous_selected
-                    .filter(|selected| next_ids.contains(selected))
-                    .or_else(|| {
-                        let previous_index = previous_ids
-                            .iter()
-                            .position(|id| Some(*id) == previous_selected)?;
-                        next_ids
-                            .get(previous_index.min(next_ids.len().saturating_sub(1)))
-                            .copied()
-                    })
-                    .or_else(|| next_ids.first().copied());
-                executor.set_editor_mode(EditorMode::Select {
-                    selected_block: remapped,
-                    multi_block_selection: None,
-                    table_row_selection: None,
-                });
-                executor.ensure_visible_selection();
-            } else if block_on_page.is_some() {
-                // Without a match an excerpt stays on its root, if that survived.
-                let target_block = report.cursor_mapping.or_else(|| match &executor.view_mode {
-                    crate::core::view_mode::ViewMode::BlockExcerpt { root_block_id, .. }
-                        if executor.document.get_block(root_block_id).is_some() =>
-                    {
-                        Some(*root_block_id)
-                    }
-                    _ => executor.document.get_page(&page_key).and_then(|page| {
-                        executor
-                            .document
-                            .displayed_root_blocks(page)
-                            .first()
-                            .copied()
-                    }),
-                });
-
-                if let Some(block_id) = target_block {
-                    let new_mode = if was_edit_mode {
-                        EditorMode::Edit {
-                            cursor: Cursor::new(block_id, 0),
-                            char_selection: None,
-                        }
-                    } else {
-                        EditorMode::Select {
-                            selected_block: Some(block_id),
-                            multi_block_selection: None,
-                            table_row_selection: None,
-                        }
-                    };
-                    executor.set_editor_mode(new_mode);
-                    executor.leave_hidden_frontmatter();
-                    executor.ensure_visible_selection();
-                }
-            }
-
-            executor.document.mark_page_clean(&page_key);
-            executor.reconcile_panes_after_external_document_change();
-            runtime_state.invalidate_pane_viewports_after_document_mutation();
-            runtime_state.refresh_pane_searches_after_document_mutation(executor);
-            runtime_state.wrap_cache.clear();
-            runtime_state.format_cache.clear();
-            runtime_state.stream_cache.invalidate_page(&page_key);
-            if let Some(worker) = git_worker {
-                worker.trigger_check();
-            }
-            crate::log_event!(
-                LogLevel::Info,
-                "EXTERNAL_EVENT_APPLIED",
-                "event" => "modify",
-                "page" => page_key.as_str(),
-                "outcome" => "reloaded",
-                "blocks_added" => report.blocks_added,
-                "blocks_removed" => report.blocks_removed,
-                "blocks_modified" => report.blocks_modified
-            );
-            if let Some((page_name, copy)) = conflict_notice.take() {
-                announce_conflict_resolved(
-                    executor,
-                    runtime_state,
-                    &page_key,
-                    &page_name,
-                    SaveConflictKind::Modified,
-                    &copy,
-                );
-            }
-        }
-        Err(e) => {
-            let conflict_reported = conflict_notice.is_some();
-            if let Some((page_name, copy)) = conflict_notice.take() {
-                report_reload_failed_after_copy(
-                    executor,
-                    runtime_state,
-                    &page_key,
-                    &page_name,
-                    &copy,
-                    &e.to_string(),
-                );
-            }
-            match &e {
-                ReloadError::PageNotFound(_) => {
-                    runtime_state.retry_manager.clear(&page_key);
-                    route_event_to_import_path(
-                        &page_key,
-                        event_file_path,
-                        ImportPathRouteContext {
-                            config,
-                            workspace_dir,
-                            executor,
-                            runtime_state,
-                            link_index,
-                        },
-                        false,
-                    );
-                }
-                _ => {
-                    if let ReloadError::DuplicateConflict(conflict) = &e {
-                        let message =
-                            format!("Reload rejected for '{}': {}", page_key.as_str(), conflict);
-                        // The reload-failed-after-copy error already names the
-                        // problem; do not overwrite it.
-                        if !conflict_reported {
-                            executor.set_status_warning(message.clone());
-                        }
-                        if !suppress_duplicate_flash && !conflict_reported {
-                            runtime_state.flash_message = Some(message);
-                            runtime_state.flash_pending_clear = true;
-                        }
-                        crate::log_event!(
-                            LogLevel::Warn,
-                            "RELOAD_REJECTED_DUPLICATE",
-                            "page" => page_key.as_str(),
-                            "error" => conflict
-                        );
-                        return;
-                    }
-                    let error_msg = e.to_string();
-                    runtime_state
-                        .retry_manager
-                        .record_failure(&page_key, error_msg.clone());
-
-                    if should_defer_reload_error(&e) {
-                        runtime_state.pending_file_events.push_back(
-                            crate::core::file_watcher::FileEvent::Modified(
-                                page_key.as_str().to_string(),
-                                event_file_path.to_path_buf(),
-                            ),
-                        );
-                        crate::log_event!(
-                            LogLevel::Debug,
-                            "EXTERNAL_EVENT_DEFERRED",
-                            "event" => "modify",
-                            "page" => page_key.as_str(),
-                            "reason" => "transient_reload_failure",
-                            "error" => error_msg.clone()
-                        );
-                    }
-
-                    let retry_count = runtime_state.retry_manager.retry_count(&page_key);
-                    crate::log_event!(
-                        LogLevel::Warn,
-                        "RELOAD_FAILED",
-                        "page" => page_key.as_str(),
-                        "attempt" => retry_count,
-                        "error" => error_msg
-                    );
-                }
+    if !page_keys.is_empty() {
+        let context = PageReloadContext {
+            config,
+            workspace_dir,
+            executor,
+            runtime_state,
+            link_index,
+            git_worker,
+        };
+        match reload_loaded_pages(context, &page_keys, &takeover.copies) {
+            Ok(shown) => excerpt = shown,
+            Err(e) => {
+                let failure = ReloadFailure {
+                    page_key: &page_key,
+                    event_file_path,
+                    copies: &takeover.copies,
+                    suppress_duplicate_flash,
+                    with_others: reported.is_some() || page_keys.iter().any(|key| *key != page_key),
+                };
+                handle_reload_failure(failure, &e, executor, runtime_state);
+                return;
             }
         }
     }
+
+    let mut import_failure = None;
+    if !loaded {
+        runtime_state.retry_manager.clear(&page_key);
+        import_failure = route_event_to_import_path(
+            &page_key,
+            event_file_path,
+            ImportPathRouteContext {
+                config,
+                workspace_dir,
+                executor,
+                runtime_state,
+                link_index,
+            },
+            false,
+            reported.as_deref(),
+        );
+    }
+    // A file which failed to load after pages had given it their IDs, or with
+    // them, is tried again.
+    match import_failure {
+        Some(error) if (has_members || reported.is_some()) && event_file_path.exists() => {
+            runtime_state
+                .rejected_takeovers
+                .insert(page_key.clone(), error);
+            park_event(runtime_state, &page_key, event_file_path);
+        }
+        _ => {
+            runtime_state.rejected_takeovers.remove(&page_key);
+        }
+    }
+    settle_excerpts(executor, excerpt);
+}
+
+struct ReloadFailure<'a> {
+    page_key: &'a PageKey,
+    event_file_path: &'a Path,
+    copies: &'a [MemberCopy],
+    suppress_duplicate_flash: bool,
+    /// The file would have replaced other pages too.
+    with_others: bool,
+}
+
+/// No page was replaced; report why and retry if that can help.
+fn handle_reload_failure(
+    failure: ReloadFailure<'_>,
+    e: &ReloadError,
+    executor: &mut CommandExecutor,
+    runtime_state: &mut AppRuntimeState,
+) {
+    let ReloadFailure {
+        page_key,
+        event_file_path,
+        copies,
+        suppress_duplicate_flash,
+        with_others,
+    } = failure;
+    // Without the event the pages would stay as they are, although the other
+    // files may be changed again. It is retried, and reported once.
+    if with_others {
+        let error = e.to_string();
+        park_event(runtime_state, page_key, event_file_path);
+        if runtime_state
+            .rejected_takeovers
+            .insert(page_key.clone(), error.clone())
+            == Some(error)
+        {
+            for member in copies {
+                block_for_retry(runtime_state, &member.key);
+            }
+            return;
+        }
+    }
+    let conflict_reported = !copies.is_empty();
+    for member in copies {
+        report_reload_failed_after_copy(
+            executor,
+            runtime_state,
+            &member.key,
+            &member.page_name,
+            &member.copy,
+            &e.to_string(),
+        );
+    }
+    if let ReloadError::DuplicateConflict(conflict) = e {
+        let message = format!("Reload rejected for '{}': {}", page_key.as_str(), conflict);
+        // The reload-failed-after-copy error already names the problem; do not
+        // overwrite it.
+        if !conflict_reported {
+            executor.set_status_warning(message.clone());
+        }
+        if !suppress_duplicate_flash && !conflict_reported {
+            runtime_state.flash_message = Some(message);
+            runtime_state.flash_pending_clear = true;
+        }
+        crate::log_event!(
+            LogLevel::Warn,
+            "RELOAD_REJECTED_DUPLICATE",
+            "page" => page_key.as_str(),
+            "error" => conflict
+        );
+        return;
+    }
+    let error_msg = e.to_string();
+    if with_others {
+        crate::log_event!(
+            LogLevel::Warn,
+            "RELOAD_FAILED",
+            "page" => page_key.as_str(),
+            "error" => error_msg
+        );
+        return;
+    }
+    runtime_state
+        .retry_manager
+        .record_failure(page_key, error_msg.clone());
+
+    if should_defer_reload_error(e) {
+        runtime_state.pending_file_events.push_back(
+            crate::core::file_watcher::FileEvent::Modified(
+                page_key.as_str().to_string(),
+                event_file_path.to_path_buf(),
+            ),
+        );
+        crate::log_event!(
+            LogLevel::Debug,
+            "EXTERNAL_EVENT_DEFERRED",
+            "event" => "modify",
+            "page" => page_key.as_str(),
+            "reason" => "transient_reload_failure",
+            "error" => error_msg.clone()
+        );
+    }
+
+    let retry_count = runtime_state.retry_manager.retry_count(page_key);
+    crate::log_event!(
+        LogLevel::Warn,
+        "RELOAD_FAILED",
+        "page" => page_key.as_str(),
+        "attempt" => retry_count,
+        "error" => error_msg
+    );
 }
 
 fn should_defer_reload_error(error: &ReloadError) -> bool {
@@ -1060,7 +1056,8 @@ fn route_event_to_import_path(
     event_file_path: &Path,
     context: ImportPathRouteContext<'_>,
     suppress_flash_for_duplicate: bool,
-) {
+    reported: Option<&str>,
+) -> Option<String> {
     let ImportPathRouteContext {
         config,
         workspace_dir,
@@ -1099,6 +1096,7 @@ fn route_event_to_import_path(
                 "outcome" => "imported",
                 "blocks" => report.blocks_imported
             );
+            None
         }
         Err(ReloadError::EmptyPage) => {
             crate::log_event!(
@@ -1107,28 +1105,35 @@ fn route_event_to_import_path(
                 "page" => page_key.as_str(),
                 "reason" => "empty_page"
             );
+            None
         }
         Err(ReloadError::DuplicateConflict(conflict)) => {
-            let message = format!("Import rejected for '{}': {}", page_key.as_str(), conflict);
-            executor.set_status_warning(message.clone());
-            if !suppress_flash_for_duplicate {
-                runtime_state.flash_message = Some(message);
-                runtime_state.flash_pending_clear = true;
+            // A retry does not repeat the warning which has been shown.
+            if reported != Some(conflict.as_str()) {
+                let message = format!("Import rejected for '{}': {}", page_key.as_str(), conflict);
+                executor.set_status_warning(message.clone());
+                if !suppress_flash_for_duplicate {
+                    runtime_state.flash_message = Some(message);
+                    runtime_state.flash_pending_clear = true;
+                }
+                crate::log_event!(
+                    LogLevel::Warn,
+                    "IMPORT_REJECTED_DUPLICATE",
+                    "page" => page_key.as_str(),
+                    "error" => conflict
+                );
             }
-            crate::log_event!(
-                LogLevel::Warn,
-                "IMPORT_REJECTED_DUPLICATE",
-                "page" => page_key.as_str(),
-                "error" => conflict
-            );
+            Some(conflict)
         }
         Err(import_err) => {
+            let error = import_err.to_string();
             crate::log_event!(
                 LogLevel::Warn,
                 "IMPORT_FAILED",
                 "page" => page_key.as_str(),
-                "error" => import_err.to_string()
+                "error" => error
             );
+            Some(error)
         }
     }
 }

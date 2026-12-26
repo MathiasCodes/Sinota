@@ -19,12 +19,12 @@ fn content() -> String {
     format!("alias:: short\n\n- text\n  id:: {ID}\n")
 }
 
-fn block_id(id: &str) -> BlockId {
+pub(super) fn block_id(id: &str) -> BlockId {
     BlockId::from_uuid(uuid::Uuid::parse_str(id).unwrap())
 }
 
 /// Put what the watcher reports for an event on `paths` into the queue.
-fn queue(session: &mut Session, kind: EventKind, paths: &[&str]) {
+pub(super) fn queue(session: &mut Session, kind: EventKind, paths: &[&str]) {
     let event = Event {
         kind,
         paths: paths.iter().map(|path| session.root.join(path)).collect(),
@@ -35,7 +35,7 @@ fn queue(session: &mut Session, kind: EventKind, paths: &[&str]) {
     session.runtime_state.pending_file_events.extend(events);
 }
 
-fn tick(session: &mut Session) {
+pub(super) fn tick(session: &mut Session) {
     process_background_tick(
         &mut session.config,
         &session.root,
@@ -47,7 +47,7 @@ fn tick(session: &mut Session) {
 }
 
 /// Tick until no event is waiting. None may circulate forever.
-fn drain(session: &mut Session) {
+pub(super) fn drain(session: &mut Session) {
     for _ in 0..20 {
         tick(session);
         if session.runtime_state.pending_file_events.is_empty() {
@@ -60,14 +60,14 @@ fn drain(session: &mut Session) {
     );
 }
 
-fn rename(session: &Session, from: &str, to: &str) {
+pub(super) fn rename(session: &Session, from: &str, to: &str) {
     std::fs::create_dir_all(session.root.join(to).parent().unwrap()).unwrap();
     std::fs::rename(session.root.join(from), session.root.join(to)).unwrap();
 }
 
 /// The loaded pages without today's journal, which opens when the shown page
 /// is removed.
-fn named_pages(session: &Session) -> Vec<String> {
+pub(super) fn named_pages(session: &Session) -> Vec<String> {
     let today = chrono::Local::now().format("%Y_%m_%d").to_string();
     let mut keys = keys(session);
     keys.retain(|key| *key != today);
@@ -93,7 +93,7 @@ fn edit_and_save(session: &mut Session, key: &str) {
 }
 
 /// The block `id` is permanent and on the page `key`.
-fn assert_permanent(session: &Session, id: &str, key: &str) {
+pub(super) fn assert_permanent(session: &Session, id: &str, key: &str) {
     let id = block_id(id);
     let block = session.executor.document.get_block(&id);
     assert!(block.is_some_and(|block| block.is_permanent()), "{key}");

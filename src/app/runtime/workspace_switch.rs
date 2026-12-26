@@ -331,6 +331,9 @@ pub(crate) fn process_pending_workspace_switch(
     runtime_state.duplicate_paths.clear();
     runtime_state.conflict_blocked_pages.clear();
     runtime_state.conflict_copy_records.clear();
+    runtime_state.copy_retry_at.clear();
+    runtime_state.parked_events.clear();
+    runtime_state.rejected_takeovers.clear();
     runtime_state.info_overlays = Default::default();
     runtime_state.table_editor = None;
     runtime_state.file_watcher = new_file_watcher;
