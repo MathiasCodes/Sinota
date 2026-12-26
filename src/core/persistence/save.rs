@@ -1,10 +1,10 @@
 use std::path::Path;
 
-use crate::core::document::{Document, Page, PageKey};
+use crate::core::document::{Document, FileSignature, Page, PageKey};
 
 use super::{
     PageFile, PageWriteOutcome, PersistenceError, PreparedPageSave, SaveFailure, SaveReport,
-    SaveWarning, detect_disk_conflict, file_signature_from_path, page_file_path_for_page, pathing,
+    SaveWarning, detect_disk_conflict, page_file_path_for_page, pathing,
 };
 
 fn repair_frontmatter_children(document: &mut Document, page_key: &PageKey) -> usize {
@@ -111,10 +111,18 @@ pub(super) fn prepare_page_save(
 
 pub(super) fn write_prepared_page_save_checked(
     prepared: &PreparedPageSave,
-    known_own: &[crate::core::document::FileSignature],
 ) -> Result<PageWriteOutcome, PersistenceError> {
-    let mut own: Vec<crate::core::document::FileSignature> = known_own.to_vec();
-    own.extend(prepared.last_local_save_signature);
+    // A file which already holds the payload loses nothing by the write.
+    let payload = FileSignature {
+        modified: std::time::SystemTime::UNIX_EPOCH,
+        size_bytes: prepared.expected_size_bytes,
+        content_hash: prepared.expected_content_hash,
+    };
+    let own: Vec<FileSignature> = prepared
+        .last_local_save_signature
+        .into_iter()
+        .chain([payload])
+        .collect();
     if let Some(kind) = detect_disk_conflict(&prepared.path, prepared.base_signature, &own) {
         return Ok(PageWriteOutcome::Conflict(kind));
     }
@@ -123,9 +131,10 @@ pub(super) fn write_prepared_page_save_checked(
 
 pub(super) fn write_prepared_page_save(
     prepared: &PreparedPageSave,
-) -> Result<Option<crate::core::document::FileSignature>, PersistenceError> {
-    super::write_markdown_file_atomically(&prepared.path, prepared.rendered_markdown.as_bytes())?;
-    Ok(file_signature_from_path(&prepared.path))
+) -> Result<FileSignature, PersistenceError> {
+    let content = prepared.rendered_markdown.as_bytes();
+    super::write_markdown_file_atomically(&prepared.path, content)?;
+    Ok(pathing::written_file_signature(&prepared.path, content))
 }
 
 pub(super) fn save_page(
@@ -135,7 +144,7 @@ pub(super) fn save_page(
     config: &crate::core::config::AppConfig,
 ) -> Result<SaveReport, PersistenceError> {
     let prepared = prepare_page_save(document, page_key, workspace_dir, config)?;
-    let signature = match write_prepared_page_save_checked(&prepared, &[])? {
+    let signature = match write_prepared_page_save_checked(&prepared)? {
         PageWriteOutcome::Written(signature) => signature,
         PageWriteOutcome::Conflict(kind) => {
             let mut report = SaveReport::new(0);
@@ -147,9 +156,7 @@ pub(super) fn save_page(
         }
     };
 
-    if let Some(page_mut) = document.get_page_mut(page_key)
-        && let Some(signature) = signature
-    {
+    if let Some(page_mut) = document.get_page_mut(page_key) {
         page_mut.mtime = Some(signature.modified);
         page_mut.file_signature = Some(signature);
         page_mut.last_local_save_signature = Some(signature);
@@ -238,18 +245,9 @@ pub(super) fn is_externally_modified(page: &Page, file_path: &Path) -> bool {
     // The content is always read: swapped, copied or unpacked files can share
     // modification time and size.
     let current = pathing::file_signature_from_path(file_path);
-    if current.is_some() && current == page.last_local_save_signature {
-        return false;
-    }
-
-    if let Some(stored_signature) = page.file_signature {
-        // A missing or unreadable file is not reported here; the save boundary
-        // handles both and fails closed.
-        return current.is_some_and(|current| current != stored_signature);
-    }
-
-    page.mtime.is_some_and(|page_mtime| {
-        pathing::file_metadata_from_path(file_path)
-            .is_some_and(|(modified, _)| modified > page_mtime)
+    // A missing or unreadable file is not reported here; the save boundary
+    // handles both and fails closed. Without a base any other file is a change.
+    current.is_some_and(|current| {
+        Some(current) != page.last_local_save_signature && Some(current) != page.file_signature
     })
 }

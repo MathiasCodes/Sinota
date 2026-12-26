@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::{self, JoinHandle};
 
@@ -41,6 +41,8 @@ struct PreparedAutosaveRequest {
 struct CompletedAutosavePage {
     page_key: PageKey,
     dirty_generation: u64,
+    /// Agreed base of the page when the save was prepared.
+    base_signature: Option<FileSignature>,
     signature: Option<FileSignature>,
     warnings: Vec<SaveWarning>,
 }
@@ -72,7 +74,6 @@ pub(crate) struct SavePipeline {
     completion_receiver: Receiver<AutosaveCompletion>,
     thread_handle: Option<JoinHandle<()>>,
     autosave_in_flight: bool,
-    queued_autosave: Option<PreparedAutosaveRequest>,
 }
 
 impl Drop for SavePipeline {
@@ -93,7 +94,6 @@ impl SavePipeline {
             completion_receiver,
             thread_handle: Some(thread_handle),
             autosave_in_flight: false,
-            queued_autosave: None,
         }
     }
 
@@ -125,22 +125,6 @@ impl SavePipeline {
         self.autosave_in_flight
     }
 
-    fn has_queued_autosave(&self) -> bool {
-        self.queued_autosave.is_some()
-    }
-
-    fn queue_autosave(&mut self, request: PreparedAutosaveRequest) {
-        self.queued_autosave = Some(request);
-    }
-
-    fn take_queued_autosave(&mut self) -> Option<PreparedAutosaveRequest> {
-        self.queued_autosave.take()
-    }
-
-    fn clear_queued_autosave(&mut self) {
-        self.queued_autosave = None;
-    }
-
     pub(crate) fn shutdown(&mut self) {
         let _ = self.request_sender.send(SaveWorkerRequest::Shutdown);
         if let Some(handle) = self.thread_handle.take() {
@@ -158,7 +142,6 @@ pub(crate) fn process_autosave_pipeline(
     forget_settled_save_failures(executor, runtime_state);
     while let Some(completion) = runtime_state.save_pipeline.try_recv_completion() {
         apply_autosave_completion(config, executor, runtime_state, git_worker, completion);
-        start_queued_autosave(runtime_state);
     }
 }
 
@@ -168,9 +151,9 @@ pub(crate) fn maybe_schedule_autosave(
     executor: &mut CommandExecutor,
     runtime_state: &mut AppRuntimeState,
 ) {
-    if runtime_state.save_pipeline.has_in_flight_autosave()
-        && runtime_state.save_pipeline.has_queued_autosave()
-    {
+    // One autosave at a time: the next one compares with the base which the
+    // completion of this one sets. The pages stay dirty until then.
+    if runtime_state.save_pipeline.has_in_flight_autosave() {
         return;
     }
 
@@ -193,13 +176,6 @@ pub(crate) fn maybe_schedule_autosave(
         return;
     };
 
-    if runtime_state.save_pipeline.has_in_flight_autosave() {
-        if !runtime_state.save_pipeline.has_queued_autosave() {
-            runtime_state.save_pipeline.queue_autosave(request);
-        }
-        return;
-    }
-
     if let Err(error) = start_autosave_request(runtime_state, request) {
         crate::log_event!(
             LogLevel::Warn,
@@ -215,8 +191,6 @@ pub(crate) fn flush_autosave_pipeline(
     runtime_state: &mut AppRuntimeState,
     git_worker: Option<&GitWorker>,
 ) {
-    runtime_state.save_pipeline.clear_queued_autosave();
-
     while let Some(completion) = runtime_state.save_pipeline.wait_for_completion() {
         apply_autosave_completion(config, executor, runtime_state, git_worker, completion);
     }
@@ -226,14 +200,10 @@ fn run_save_worker(
     request_receiver: Receiver<SaveWorkerRequest>,
     completion_sender: Sender<AutosaveCompletion>,
 ) {
-    // Signatures this worker wrote itself. The main thread learns about them
-    // only when it applies a completion, so a queued follow-up request must
-    // not treat them as external changes.
-    let mut written_signatures: HashMap<PathBuf, FileSignature> = HashMap::new();
     while let Ok(request) = request_receiver.recv() {
         match request {
             SaveWorkerRequest::Autosave(request) => {
-                let completion = execute_autosave_request(request, &mut written_signatures);
+                let completion = execute_autosave_request(request);
                 if completion_sender.send(completion).is_err() {
                     break;
                 }
@@ -243,30 +213,20 @@ fn run_save_worker(
     }
 }
 
-fn execute_autosave_request(
-    request: PreparedAutosaveRequest,
-    written_signatures: &mut HashMap<PathBuf, FileSignature>,
-) -> AutosaveCompletion {
+fn execute_autosave_request(request: PreparedAutosaveRequest) -> AutosaveCompletion {
     let requested_pages = requested_pages_from_request(&request);
     let mut saved_pages = Vec::new();
     let mut conflicts = Vec::new();
     let mut failed = request.failed;
 
     for page in request.pages {
-        let known_own: Vec<FileSignature> = written_signatures
-            .get(&page.prepared.path)
-            .copied()
-            .into_iter()
-            .collect();
-        match write_prepared_page_save_checked(&page.prepared, &known_own) {
+        match write_prepared_page_save_checked(&page.prepared) {
             Ok(PageWriteOutcome::Written(signature)) => {
-                if let Some(signature) = signature {
-                    written_signatures.insert(page.prepared.path.clone(), signature);
-                }
                 saved_pages.push(CompletedAutosavePage {
                     page_key: page.prepared.page_key,
                     dirty_generation: page.dirty_generation,
-                    signature,
+                    base_signature: page.prepared.base_signature,
+                    signature: Some(signature),
                     warnings: page.prepared.warnings,
                 });
             }
@@ -366,16 +326,20 @@ fn apply_autosave_completion(
         runtime_state
             .conflict_blocked_pages
             .remove(&saved_page.page_key);
+        // A page which was reloaded or moved since the save was prepared has a
+        // newer base, which stays.
         if let Some(page_mut) = executor.document.get_page_mut(&saved_page.page_key)
-            && let Some(signature) = saved_page.signature
+            && page_mut.file_signature == saved_page.base_signature
         {
-            page_mut.mtime = Some(signature.modified);
-            page_mut.file_signature = Some(signature);
-            page_mut.last_local_save_signature = Some(signature);
+            if let Some(signature) = saved_page.signature {
+                page_mut.mtime = Some(signature.modified);
+                page_mut.file_signature = Some(signature);
+                page_mut.last_local_save_signature = Some(signature);
+            }
+            executor
+                .document
+                .mark_page_clean_if_generation(&saved_page.page_key, saved_page.dirty_generation);
         }
-        executor
-            .document
-            .mark_page_clean_if_generation(&saved_page.page_key, saved_page.dirty_generation);
         // The file mtime has moved — invalidate the status-bar page_stats cache
         // so the next render recomputes `last_modified` from the fresh signature.
         // We only care when the saved page is the one currently being displayed.
@@ -419,35 +383,6 @@ fn apply_autosave_completion(
 
     runtime_state.unsynced_autosave |= saved_any;
     request_due_git_sync(config, executor, runtime_state);
-}
-
-fn start_queued_autosave(runtime_state: &mut AppRuntimeState) {
-    if runtime_state.save_pipeline.has_in_flight_autosave() {
-        return;
-    }
-
-    let Some(mut request) = runtime_state.save_pipeline.take_queued_autosave() else {
-        return;
-    };
-    // Prepared while the save before was running: pages which failed in it
-    // wait for their next attempt.
-    request
-        .pages
-        .retain(|page| !is_waiting_for_retry(runtime_state, &page.prepared.page_key));
-    request
-        .failed
-        .retain(|failure| !is_waiting_for_retry(runtime_state, &failure.page_key));
-    if request.pages.is_empty() && request.failed.is_empty() {
-        return;
-    }
-
-    if let Err(error) = start_autosave_request(runtime_state, request) {
-        crate::log_event!(
-            LogLevel::Warn,
-            "AUTOSAVE_QUEUE_FAILED",
-            "error" => error
-        );
-    }
 }
 
 fn requested_pages_from_request(request: &PreparedAutosaveRequest) -> Vec<RequestedAutosavePage> {

@@ -379,6 +379,14 @@ pub(crate) fn dispatch_dialog_key_event_with_keymap(
                         unreachable!("ConfirmDeletePage is a registry command")
                     }
                 }
+                // A running autosave would write the file of a new page after
+                // the page has been deleted.
+                flush_autosave_pipeline(
+                    context.config,
+                    context.executor,
+                    context.runtime_state,
+                    None,
+                );
                 let command = Command::ConfirmDeletePage;
                 let execution =
                     boundary::execute_command(&command, context.executor, context.runtime_state);
@@ -441,6 +449,14 @@ pub(crate) fn dispatch_dialog_key_event_with_keymap(
                     } else {
                         None
                     };
+                    // A running autosave would write the old file again after
+                    // the page has been moved away.
+                    flush_autosave_pipeline(
+                        context.config,
+                        context.executor,
+                        context.runtime_state,
+                        None,
+                    );
                     let command = Command::ConfirmMovePageToWorkspace {
                         target_workspace_path: submission.target_workspace_path,
                         target_workspace_creation_confirmed: submission
@@ -1576,6 +1592,7 @@ mod tests {
         )
         .unwrap();
         std::fs::write(&page_file, "- content").unwrap();
+        crate::core::commands::test_helpers::mark_file_loaded(&mut executor, &page_key, &page_file);
 
         let mut workspace_state = WorkspaceState::default();
         let mut rename_page_dialog = RenamePageDialogState::new();
@@ -2345,6 +2362,11 @@ mod tests {
         )
         .unwrap();
         std::fs::write(&page_file, "- delete marker").unwrap();
+        crate::core::commands::test_helpers::mark_file_loaded(
+            &mut executor,
+            &deleted_key,
+            &page_file,
+        );
         let other_before = executor.pane_state.reference().unwrap().clone();
         let history_before = executor.navigation_history.clone();
         runtime_state.viewport.set_scroll_offset(7);

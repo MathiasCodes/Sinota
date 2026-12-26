@@ -14,7 +14,8 @@ use crate::core::git::{
 use crate::core::logging::LogLevel;
 use crate::core::mounts::{MountConfigError, load_workspace_mounts};
 use crate::core::persistence::{
-    PersistenceError, load_document, recover_pages, settle_never_saved_page,
+    PersistenceError, SaveConflictKind, is_new_page_without_text, load_document, recover_pages,
+    settle_never_saved_page,
 };
 
 #[cfg(test)]
@@ -324,6 +325,20 @@ fn resolve_recovered_conflicts(
         let Some(kind) = crate::core::persistence::detect_page_conflict(page, &path) else {
             continue;
         };
+        // A new page without text takes the file, with nothing to keep.
+        if kind == SaveConflictKind::Modified && is_new_page_without_text(document, page_key) {
+            match crate::core::reload::reload_page(document, page_key, workspace_dir, None, config)
+            {
+                Ok(_) => document.mark_page_clean(page_key),
+                Err(error) => crate::log_event!(
+                    LogLevel::Warn,
+                    "RELOAD_FAILED",
+                    "page" => page_key.as_str(),
+                    "error" => error.to_string()
+                ),
+            }
+            continue;
+        }
         match crate::core::reload::resolve_conflict_noted(
             document,
             page_key,

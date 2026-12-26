@@ -251,6 +251,19 @@ fn external_page_deletion_closes_code_chooser_after_confirmed_delete() {
     runtime.code_copy_chooser =
         crate::ui::code_copy_chooser::CodeCopyChooserState::new(block_id, "`first` and `second`");
     let (clipboard_text, clipboard_writes) = track_clipboard();
+    // Only a page with a file can be deleted outside Sinota.
+    save_page(&mut executor.document, &page_key, temp_dir.path(), &config).unwrap();
+    std::fs::remove_file(
+        page_file_path(
+            &page_key,
+            "Alpha",
+            temp_dir.path(),
+            &config.persistence,
+            false,
+        )
+        .unwrap(),
+    )
+    .unwrap();
     let event = FileEvent::Deleted(page_key.as_str().to_string());
     runtime.pending_file_events.push_back(event.clone());
     for _ in 0..2 {

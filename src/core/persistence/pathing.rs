@@ -223,6 +223,17 @@ pub(super) fn file_metadata_from_path(path: &Path) -> Option<(std::time::SystemT
     Some((modified, metadata.len()))
 }
 
+/// Signature of `content` just written to `path`. Only the time is read from
+/// the file: another program may have replaced it already.
+pub(super) fn written_file_signature(path: &Path, content: &[u8]) -> FileSignature {
+    FileSignature {
+        modified: file_metadata_from_path(path)
+            .map_or_else(std::time::SystemTime::now, |(modified, _)| modified),
+        size_bytes: content.len() as u64,
+        content_hash: content_hash(content),
+    }
+}
+
 pub(super) fn file_signature_from_path(path: &Path) -> Option<FileSignature> {
     let (modified, size_bytes) = file_metadata_from_path(path)?;
     let bytes = std::fs::read(path).ok()?;

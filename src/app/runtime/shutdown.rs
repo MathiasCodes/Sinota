@@ -6,7 +6,8 @@ use crate::core::config::AppConfig;
 use crate::core::document::Document;
 use crate::core::logging::LogLevel;
 use crate::core::persistence::{
-    PersistenceError, SaveReport, save_dirty_pages, write_recovery_artifact_excluding,
+    PersistenceError, SaveConflictKind, SaveReport, is_new_page_without_text, save_dirty_pages,
+    write_recovery_artifact_excluding,
 };
 
 use super::save_pipeline::flush_autosave_pipeline;
@@ -72,10 +73,18 @@ fn process_shutdown_with_save_dirty_pages(
         Ok(report) => {
             // Pages whose file changed on disk keep both versions: the local
             // edits become a conflict copy (spec/96-file-reload.md section 4.3).
-            let mut copied_pages = excluded.clone();
+            // The recovery artifact leaves out `settled_pages`.
+            let mut settled_pages = excluded.clone();
             for conflict in &report.conflicts {
                 if excluded.contains(&conflict.page_key) {
                     // Its local version is already in a conflict copy.
+                    continue;
+                }
+                if conflict.kind == SaveConflictKind::Modified
+                    && is_new_page_without_text(&executor.document, &conflict.page_key)
+                {
+                    // Nothing to keep: the file is left alone.
+                    settled_pages.insert(conflict.page_key.clone());
                     continue;
                 }
                 match crate::core::reload::resolve_conflict_headless(
@@ -94,7 +103,7 @@ fn process_shutdown_with_save_dirty_pages(
                         {
                             // The copy exists but the disk version could not
                             // be loaded: never recover the page over the file.
-                            copied_pages.insert(conflict.page_key.clone());
+                            settled_pages.insert(conflict.page_key.clone());
                         }
                         crate::log_event!(
                             LogLevel::Warn,
@@ -134,12 +143,12 @@ fn process_shutdown_with_save_dirty_pages(
                     "error" => failure.error.as_str()
                 );
             }
-            // Keep exactly the pages which are still unsaved and in no copy;
+            // Keep exactly the pages which are still unsaved and not settled;
             // with none left, this removes the artifact.
             match write_recovery_artifact_excluding(
                 &executor.document,
                 workspace_dir,
-                &copied_pages,
+                &settled_pages,
             ) {
                 Ok(0) => runtime_state.last_recovery_snapshot_time = None,
                 Ok(_) => {}
@@ -329,6 +338,28 @@ mod tests {
             recovered_texts.get(&unsaved_key).unwrap(),
             "content still unsaved after failure"
         );
+    }
+
+    #[test]
+    fn shutdown_keeps_a_foreign_file_of_a_new_page() {
+        for (text, copies) in [("local", 1), ("", 0)] {
+            let (workspace, config, mut executor, mut runtime_state, page_key) =
+                setup_dirty_runtime("Foreign", text);
+            let pages = workspace.path().join(&config.persistence.pages_directory);
+            std::fs::create_dir_all(&pages).unwrap();
+            let file = pages.join("Foreign.md");
+            std::fs::write(&file, "- foreign\n").unwrap();
+
+            process_shutdown(&config, workspace.path(), &mut executor, &mut runtime_state);
+
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), "- foreign\n");
+            let files = std::fs::read_dir(&pages).unwrap().count();
+            assert_eq!(files, 1 + copies, "{text:?}");
+            assert!(
+                !recovery_artifact_path_for_tests(workspace.path()).exists(),
+                "{text:?}: {page_key:?} leaves nothing to recover"
+            );
+        }
     }
 
     #[test]

@@ -228,7 +228,8 @@ pub struct PreparedPageSave {
 /// Result of a save-boundary checked page write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PageWriteOutcome {
-    Written(Option<FileSignature>),
+    /// The signature of the written content.
+    Written(FileSignature),
     /// The file diverged from the agreed base; nothing was written.
     Conflict(SaveConflictKind),
 }
@@ -332,18 +333,16 @@ pub fn prepare_page_save(
 
 pub fn write_prepared_page_save(
     prepared: &PreparedPageSave,
-) -> Result<Option<FileSignature>, PersistenceError> {
+) -> Result<FileSignature, PersistenceError> {
     save::write_prepared_page_save(prepared)
 }
 
 /// Write a prepared save unless the file diverged from the agreed base
-/// immediately before the write. `known_own` lists further disk states Sinota
-/// itself wrote (for example by an earlier request of the same worker).
+/// immediately before the write.
 pub fn write_prepared_page_save_checked(
     prepared: &PreparedPageSave,
-    known_own: &[FileSignature],
 ) -> Result<PageWriteOutcome, PersistenceError> {
-    save::write_prepared_page_save_checked(prepared, known_own)
+    save::write_prepared_page_save_checked(prepared)
 }
 
 pub fn save_document(
@@ -404,6 +403,10 @@ pub fn file_signature_from_path(path: &Path) -> Option<FileSignature> {
     pathing::file_signature_from_path(path)
 }
 
+pub(crate) fn written_file_signature(path: &Path, content: &[u8]) -> FileSignature {
+    pathing::written_file_signature(path, content)
+}
+
 pub fn recover_dirty_pages(
     document: &mut Document,
     workspace_dir: &Path,
@@ -425,6 +428,7 @@ pub fn load_document(
 }
 
 pub use conflict::{SaveConflict, SaveConflictKind, detect_disk_conflict, detect_page_conflict};
+pub use conflict::{adopt_written_file, is_new_page_without_text};
 pub(crate) use duplicate_ids::{log_within_file_duplicates, make_cross_page_duplicates_temporary};
 pub use gitignore::WorkspaceGitignore;
 pub(crate) use validation_log::log_validation_report;

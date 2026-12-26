@@ -5,9 +5,10 @@
 
 use std::path::Path;
 
-use crate::core::document::{FileSignature, Page, PageKey};
+use crate::core::config::PersistenceConfig;
+use crate::core::document::{Document, FileSignature, Page, PageKey};
 
-use super::{is_externally_modified, pathing};
+use super::{PageFile, file_signature_from_path, page_file_path_for_page, pathing};
 
 /// How a page's file diverged from the agreed base.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,15 +29,58 @@ pub struct SaveConflict {
     pub kind: SaveConflictKind,
 }
 
-/// A base which no file matches, for a page whose file exists although the
-/// page never agreed with it. No save writes over that file, and the recovery
-/// artifact keeps the base over a further crash.
-pub(super) fn unmatched_base() -> FileSignature {
-    FileSignature {
-        modified: std::time::SystemTime::UNIX_EPOCH,
-        size_bytes: u64::MAX,
-        content_hash: 0,
+/// Give a page without a base its file as the base, if that file holds exactly
+/// what a save would write.
+pub fn adopt_written_file(
+    document: &mut Document,
+    page_key: &PageKey,
+    workspace_dir: &Path,
+    config: &PersistenceConfig,
+) {
+    let Some(page) = document.get_page(page_key) else {
+        return;
+    };
+    if page.file_signature.is_some() {
+        return;
     }
+    let Ok(path) = page_file_path_for_page(page, workspace_dir, config, false) else {
+        return;
+    };
+    let content = PageFile::from_page_in_document(page, document).to_file_content();
+    // One signature is both compared and kept: a file replaced after a
+    // separate comparison would become the base and be overwritten.
+    let Some(found) = file_signature_from_path(&path).filter(|found| {
+        found.size_bytes == content.len() as u64
+            && found.content_hash == pathing::content_hash(content.as_bytes())
+    }) else {
+        return;
+    };
+    if let Some(page) = document.get_page_mut(page_key) {
+        page.mtime = Some(found.modified);
+        page.file_signature = Some(found);
+    }
+}
+
+/// Whether the page was never saved and no block of it has text. Its file, if
+/// there is one, is loaded without a conflict copy.
+pub fn is_new_page_without_text(document: &Document, page_key: &PageKey) -> bool {
+    document
+        .get_page(page_key)
+        .is_some_and(|page| page.file_signature.is_none())
+        && document
+            .blocks_for_page(page_key)
+            .iter()
+            .all(|block| block.text_content().trim().is_empty())
+}
+
+/// Whether a failed read means that there is no file at `path`, rather than one
+/// whose state cannot be read.
+fn holds_no_file(path: &Path, error: &std::io::Error) -> bool {
+    use std::io::ErrorKind::{InvalidFilename, NotADirectory, NotFound};
+
+    // A folder in the way or a name the file system rejects makes the write
+    // fail, which is reported as such.
+    matches!(error.kind(), NotFound | NotADirectory | InvalidFilename) || path.is_dir()
 }
 
 /// Compare the file at `path` with the agreed `base` signature.
@@ -44,16 +88,16 @@ pub(super) fn unmatched_base() -> FileSignature {
 /// Only content counts (size and content hash); a changed modification time
 /// alone is not a change. `own_signatures` are further disk states known to
 /// be written by Sinota itself; they never count as a change. Without a base
-/// there is nothing to compare against, so no conflict is reported. With a
-/// base, an unreadable file fails closed as `Unreadable`.
+/// every other existing file is a change, and a missing one is no conflict. An
+/// unreadable file fails closed as `Unreadable`.
 pub fn detect_disk_conflict(
     path: &Path,
     base: Option<FileSignature>,
     own_signatures: &[FileSignature],
 ) -> Option<SaveConflictKind> {
-    let base = base?;
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
+        Err(error) if base.is_none() && holds_no_file(path, &error) => return None,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return Some(SaveConflictKind::Deleted);
         }
@@ -64,7 +108,7 @@ pub fn detect_disk_conflict(
     let same_content = |signature: &FileSignature| {
         signature.size_bytes == size_bytes && signature.content_hash == content_hash
     };
-    if same_content(&base) || own_signatures.iter().any(same_content) {
+    if base.iter().chain(own_signatures).any(same_content) {
         return None;
     }
     Some(SaveConflictKind::Modified)
@@ -73,9 +117,6 @@ pub fn detect_disk_conflict(
 /// Conflict state of a page against its file, using the page's own base and
 /// last local save signature.
 pub fn detect_page_conflict(page: &Page, path: &Path) -> Option<SaveConflictKind> {
-    if page.file_signature.is_none() {
-        return is_externally_modified(page, path).then_some(SaveConflictKind::Modified);
-    }
     let own: Vec<FileSignature> = page.last_local_save_signature.into_iter().collect();
     detect_disk_conflict(path, page.file_signature, &own)
 }

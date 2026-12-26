@@ -2,6 +2,8 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
+use crate::core::logging::LogLevel;
+
 pub(super) fn write_file_atomically(path: &Path, payload: &[u8]) -> io::Result<()> {
     write_file_atomically_impl(path, payload, None)
 }
@@ -14,6 +16,7 @@ pub(super) fn write_markdown_file_atomically(path: &Path, payload: &[u8]) -> io:
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AtomicWriteFailpoint {
     AfterStageSyncBeforeReplace,
+    ParentDirectorySync,
 }
 
 #[cfg(test)]
@@ -92,7 +95,23 @@ fn write_file_atomically_impl(
 
         staged_file.take();
         fs::rename(&staged_path, path)?;
-        sync_parent_directory(path)?;
+
+        let synced = sync_parent_directory(path);
+        #[cfg(test)]
+        let synced = if failpoint == Some(AtomicWriteFailpoint::ParentDirectorySync) {
+            Err(io::Error::other("injected parent directory flush failure"))
+        } else {
+            synced
+        };
+        // The file has been replaced, so the write has succeeded.
+        if let Err(error) = synced {
+            crate::log_event!(
+                LogLevel::Warn,
+                "SAVE_PARENT_SYNC_FAILED",
+                "path" => path.display(),
+                "error" => error.to_string()
+            );
+        }
         Ok(())
     })();
 

@@ -414,15 +414,16 @@ The application uses OS-native file watching (via the `notify` crate) to detect 
      matches the pending local-save record.
    - When the save completion arrives successfully, the runtime MUST update the
      page's persisted file-signature metadata and clear the pending local-save
-     record.
+     record. If the page was reloaded or moved since the save was prepared, its
+     newer metadata stays.
    - If the save fails, the page MUST remain dirty and the pending local-save
      record for that failed write MUST no longer suppress future external edits.
-   - On the ordinary autosave-processing path, a completed save MUST be followed
-     by processing any queued autosave for newer dirty generations. A completion
-     for an older generation MUST NOT mark newer page changes clean.
-   - A synchronous flush (for example, for manual save or shutdown) MAY discard
-     a queued autosave snapshot and synchronously save the current dirty state
-     instead.
+   - Only one autosave runs at a time. The next one is prepared after the
+     completion of the one before has been applied, so it compares the file with
+     the content written last. A completion for an older generation MUST NOT mark
+     newer page changes clean; the next autosave saves them.
+   - A synchronous flush (for example, for manual save or shutdown) waits for a
+     running autosave and then saves the current dirty state.
 
 4b. **Dirty-Page Conflicts:**
    - If a page is dirty in Sinota and the corresponding file changes
@@ -432,8 +433,7 @@ The application uses OS-native file watching (via the `notify` crate) to detect 
      removes the page if the file was deleted), and does not overwrite the
      external version.
    - A save of a dirty page does not overwrite changed external file contents,
-     except for the known limits: the first save of a page created in Sinota
-     (`96-file-reload.md` §4.3) and Move to Another Workspace
+     except for the known limit of Move to Another Workspace
      (`95-persistence.md`).
    - This path does not introduce an interactive conflict prompt in v1.
 

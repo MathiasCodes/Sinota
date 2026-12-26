@@ -72,13 +72,7 @@ fn equal_time_and_size_do_not_hide_other_content() {
     }
     replace(&file);
     for (label, page) in pages(file.signature, file.signature) {
-        // Without a base only the modification time remains, which is equal.
-        let expected = page.file_signature.is_some();
-        assert_eq!(
-            is_externally_modified(&page, &file.path),
-            expected,
-            "{label}"
-        );
+        assert!(is_externally_modified(&page, &file.path), "{label}");
     }
 
     let older = FileSignature {
@@ -130,4 +124,19 @@ fn unreadable_file_with_equal_time_and_size_fails_closed() {
             Some(SaveConflictKind::Unreadable)
         );
     }
+}
+
+#[test]
+fn file_replaced_right_after_a_write_does_not_become_the_base() {
+    let file = known_file();
+    // Another program replaces the file before the signature is taken.
+    std::fs::write(&file.path, "- replaced by another program\n").unwrap();
+    let written = pathing::written_file_signature(&file.path, KNOWN.as_bytes());
+
+    assert_eq!(written.size_bytes, file.signature.size_bytes);
+    assert_eq!(written.content_hash, file.signature.content_hash);
+    assert_eq!(
+        detect_disk_conflict(&file.path, Some(written), &[]),
+        Some(SaveConflictKind::Modified)
+    );
 }

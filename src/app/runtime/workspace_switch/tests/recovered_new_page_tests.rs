@@ -270,3 +270,81 @@ fn file_is_not_overwritten_while_the_conflict_copy_cannot_be_written() {
     assert_eq!(text(&context, &journal), "external");
     assert_eq!(copies(&pages), ["- local\n"]);
 }
+
+/// Add a new page "Page" with `text` to a document and mark it dirty.
+fn new_page(document: &mut Document, text: &str) {
+    document.get_or_create_page("Page".to_string());
+    let key = PageKey::from_name("Page");
+    let block = document.create_block_with_text(text);
+    assert!(document.add_root_block_to_page(&key, block));
+    document.mark_page_dirty(&key);
+}
+
+#[test]
+fn recovered_new_page_without_text_loads_the_file() {
+    let workspace = tempfile::tempdir().unwrap();
+    let pages = workspace.path().join("pages");
+    let mut document = Document::new();
+    new_page(&mut document, "");
+    write_recovery_artifact(&document, workspace.path()).unwrap();
+    write(&pages.join("Page.md"), "- external\n");
+
+    let mut context = start(workspace.path());
+
+    assert_eq!(text(&context, "Page"), "external");
+    assert!(!dirty(&context, "Page"));
+    autosave(&mut context);
+    assert!(context.executor.status_alert().is_none());
+    assert!(copies(&pages).is_empty());
+    assert_eq!(read(&pages.join("Page.md")), "- external\n");
+}
+
+#[test]
+fn switch_keeps_a_foreign_file_of_a_new_page() {
+    for (local, kept) in [("local", vec!["- local\n"]), ("", Vec::new())] {
+        let workspace = tempfile::tempdir().unwrap();
+        let target = tempfile::tempdir().unwrap();
+        let pages = workspace.path().join("pages");
+        write(&pages.join("Page.md"), "- external\n");
+        let mut context = SwitchContext::new(workspace.path(), config());
+        new_page(&mut context.executor.document, local);
+
+        context.switch_to(target.path());
+
+        assert_eq!(context.workspace_dir, target.path(), "{local:?}");
+        assert_eq!(read(&pages.join("Page.md")), "- external\n");
+        assert_eq!(copies(&pages), kept);
+        assert_eq!(context.executor.status_alert().is_some(), !kept.is_empty());
+    }
+}
+
+#[test]
+fn aborted_switch_leaves_a_new_page_without_text_to_the_next_tick() {
+    let workspace = tempfile::tempdir().unwrap();
+    let target = tempfile::tempdir().unwrap();
+    // The switch is aborted after the save: the target cannot be opened.
+    write(
+        &target.path().join(".sinota/mounts.toml"),
+        "version = invalid\n",
+    );
+    let pages = workspace.path().join("pages");
+    write(&pages.join("Page.md"), "- external\n");
+    let mut context = SwitchContext::new(workspace.path(), config());
+    new_page(&mut context.executor.document, "");
+
+    context.switch_to(target.path());
+    assert_eq!(context.workspace_dir, workspace.path());
+    process_background_tick(
+        &mut context.config,
+        workspace.path(),
+        &mut context.executor,
+        &mut context.runtime_state,
+        &context.link_index,
+        None,
+    );
+
+    assert_eq!(text(&context, "Page"), "external");
+    assert!(!dirty(&context, "Page"));
+    assert!(copies(&pages).is_empty());
+    assert!(context.executor.status_alert().is_none());
+}

@@ -122,6 +122,10 @@ If file is deleted externally:
 - Clear all blocks belonging to that page
 - Update link indices
 
+A page which was never saved has no file that could be deleted. A deletion reported for
+its name concerns an earlier file, for example of a page that was deleted and created
+again, and leaves the page as it is.
+
 A file that is renamed, or moved to a place that is not scanned, is deleted under its
 old name, unless the page continues with another file (`95-persistence.md` §2.1). The
 renamed file is loaded as a new page. The old page is removed first, so the new page
@@ -138,6 +142,17 @@ last local-save signature is an own save, not a change. An external deletion
 of the file of a dirty page is also a conflict. If the file exists but its
 state cannot be read, Sinota does not write the page: it stays dirty and the
 check is retried later.
+
+A page which was never saved has no agreed base. If a file of its name exists,
+for example one which is not loaded because of `.gitignore` or which appeared
+after the page was created, this is a conflict too. There are two exceptions:
+- The file holds exactly what Sinota would write. It becomes the agreed base.
+- The page has no text. Sinota loads the file without a conflict copy or warning.
+
+Renaming or deleting such a page leaves a file with other content where it is.
+
+After a save, the agreed base is the content Sinota wrote, not what is read back
+from the file: another program may have replaced it in the meantime.
 
 Detection points:
 - The reload poll or watcher event for a dirty page.
@@ -178,16 +193,9 @@ Resolution (conflict copy):
    The crash recovery artifact records each dirty page's agreed base. A page
    whose local version is already in a conflict copy is not recovered over the
    original. On recovery, a page whose file no longer matches its recorded base
-   is resolved as a conflict instead of overlaying the disk version. The same
-   applies to a page which was never saved, if its file exists at recovery with
-   other content than Sinota would write. If the content is the same, that file
-   is the agreed base.
-
-**Known limit (Alpha):** a page created in Sinota has no recorded disk
-version until its first save. If a file of that name appears on disk before
-that save while the workspace is open, there is no agreed base to compare with,
-so the first save overwrites the file. This is documented in the README and not
-fixed before the Alpha.
+   is resolved as a conflict instead of overlaying the disk version. The
+   artifact also records that a page was never saved; the rules above for such a
+   page apply to it at recovery.
 
 Other pages save and reload normally. Clean pages still reload external
 changes automatically. The user resolves the conflict manually by merging the
@@ -223,6 +231,9 @@ Failure rules:
   unchanged
 - A page whose save fails before replacement MUST remain dirty and eligible for
   a later save.
+- If only flushing the parent directory fails, as on some network file systems,
+  the file has been replaced: the save counts as successful and the failure is
+  logged.
 - Sinota MUST not expose a truncated or half-written destination page file after
   a failed save
 - A page that cannot be prepared or written MUST NOT keep other pages from being

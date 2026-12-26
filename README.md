@@ -160,18 +160,14 @@ Sinota polls for external changes. If a page has unsaved changes in Sinota and
 its file also changed on disk (or was deleted), Sinota never overwrites the
 external version. It saves your local version as a new page named
 `<page name> (conflict YYYY-MM-DD HHMM)` next to the original, loads the disk
-version and tells you. There is no merge view; compare and merge the two pages
-yourself.
+version and tells you. The same happens if you create a page whose file already
+exists. There is no merge view; compare and merge the two pages yourself.
 
-Known limits of this protection in the Alpha:
-
-- A page created in Sinota whose file appears on disk before its first save,
-  while the workspace is open, has no recorded disk version, so the first save
-  overwrites that file.
-- Moving a page to another workspace writes the version held in memory and
-  deletes or overwrites the source file without checking whether it changed
-  on disk, and without checking the target workspace's format marker. Save
-  and reload before moving a page you also edit elsewhere.
+Known limit of this protection in the Alpha: moving a page to another workspace
+writes the version held in memory and deletes or overwrites the source file
+without checking whether it changed on disk, and without checking the target
+workspace's format marker. Save and reload before moving a page you also edit
+elsewhere.
 
 ### Deleting Pages
 

@@ -2,28 +2,39 @@
 
 ## Current
 
-No work in progress.
+The backlog defects are fixed in packages, one after the other, one commit each:
+
+2. Disconnected drives: "Empty mount point counts as available" (in progress)
+3. Block excerpt and link index: "Redo of an excerpt root deletion", "Template status and
+   link index", "Cleared excerpt root in the link index", "Excerpt targets after page
+   rename", "Leaving a block excerpt", "Block excerpt without a cursor"
+4. File watching by the rules of loading: "Workspace root is not watched", "Event lost
+   while a file is locked", "Files outside the scanned places are imported", "Folders
+   renamed outside Sinota", "Page moved into the assets folder of a mount", "No alert for
+   an unreadable file"
 
 ## Next
 
-Proposed, not yet decided by the user: first the full check, the tests by hand below and
-the push, because many changes to saving are untested by hand. Then only the backlog
-defects which can lose text or put wrong files into Git, in this order:
+After package 4: the full check, the tests by hand below and the push. Then the user
+decides on the next packages:
 
-1. New page overwrites a file which appears before its first save (the spec sets this
-   aside until after the Alpha, so the user has to agree)
-2. Autosave overwrites a restored older version
-3. Late deletion event for a recreated page
-4. Changed `mounts.toml` with equal size and time
-5. Temporary save files in a commit
-
-The other defects wait until they disturb in daily use.
+5. Recovery after a crash and temporary save files in Git
+6. Block IDs and open code fences
+7. Needless conflict copies and lost or repeated alerts
+8. Clicks on query blocks; changing only the case of a page name on Windows
 
 ## Waiting for the user
+
+The tests by hand and the full check make sense only after package 4, because the packages
+change saving and reloading again.
 
 - Set `jobs = 4` under `[build]` in `~/.cargo/config.toml`, so that builds cannot
   exhaust the memory even if an agent forgets the limit in `AGENTS.md`.
 - Run the full check before the next push: `CARGO_BUILD_JOBS=4 ./check.sh`.
+- Test by hand: add `pages/Hidden.md` to `.gitignore` of the workspace, create that file
+  with a text and start Sinota. Follow a link `[[Hidden]]` and type at once. The file must
+  stay as it is, a conflict copy must hold your text and a warning must name both. Without
+  typing, the page must show the file after a few seconds, without a copy.
 - Test by hand: edit a page, change its file outside Sinota at once, and switch to a
   workspace with a broken `.sinota/mounts.toml`. The external version must be loaded,
   a conflict copy announced, and Undo must not bring back the local text.

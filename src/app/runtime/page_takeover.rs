@@ -13,6 +13,7 @@ use crate::core::document::PageKey;
 use crate::core::file_watcher::FileEvent;
 use crate::core::index::LinkIndex;
 use crate::core::logging::LogLevel;
+use crate::core::persistence::is_new_page_without_text;
 use crate::core::reload::{ConflictCopy, StaleOwners, find_stale_owners};
 
 use super::conflict_resolution::{park_event, queue_deletion_check, write_copy_or_block};
@@ -83,7 +84,7 @@ pub(crate) fn prepare_takeover(
         let Some(page) = executor.document.get_page(key) else {
             continue;
         };
-        if !page.dirty || page.file_signature.is_none() {
+        if !page.dirty || is_new_page_without_text(&executor.document, key) {
             continue;
         }
         let page_name = page.display_name.clone();

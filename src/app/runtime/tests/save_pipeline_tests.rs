@@ -130,6 +130,7 @@ fn apply_autosave_completion_clears_dirty_and_queues_git_sync_when_generation_ma
             saved_pages: vec![CompletedAutosavePage {
                 page_key: page_key.clone(),
                 dirty_generation,
+                base_signature: None,
                 signature: None,
                 warnings: Vec::new(),
             }],
@@ -184,6 +185,7 @@ fn apply_autosave_completion_keeps_dirty_when_page_changed_after_snapshot() {
             saved_pages: vec![CompletedAutosavePage {
                 page_key: page_key.clone(),
                 dirty_generation: stale_generation,
+                base_signature: None,
                 signature: None,
                 warnings: Vec::new(),
             }],
@@ -296,6 +298,7 @@ fn apply_autosave_completion_queues_git_sync_for_mounted_page_autosave() {
             saved_pages: vec![CompletedAutosavePage {
                 page_key: mounted_key,
                 dirty_generation,
+                base_signature: None,
                 signature: None,
                 warnings: Vec::new(),
             }],
@@ -453,14 +456,14 @@ fn prepared_autosave_request_for_crlf_page_records_signature_of_crlf_payload() {
         .prepared;
     assert_eq!(prepared.rendered_markdown, "- hello\r\n");
 
-    let signature = write_prepared_page_save(prepared).unwrap().unwrap();
+    let signature = write_prepared_page_save(prepared).unwrap();
     assert_eq!(signature.size_bytes, prepared.expected_size_bytes);
     assert_eq!(signature.content_hash, prepared.expected_content_hash);
     assert_eq!(std::fs::read(&prepared.path).unwrap(), b"- hello\r\n");
 }
 
 #[test]
-fn flush_autosave_pipeline_waits_for_in_flight_and_discards_queued_snapshot() {
+fn flush_autosave_pipeline_waits_for_in_flight_and_keeps_newer_edits_dirty() {
     let (temp_dir, config, mut executor, mut runtime_state, page_key, block_id) = setup_runtime();
 
     let initial_request = prepare_autosave_request(
@@ -483,25 +486,11 @@ fn flush_autosave_pipeline_waits_for_in_flight_and_discards_queued_snapshot() {
         .insert_text(5, " updated");
     executor.document.mark_page_dirty(&page_key);
 
-    let queued_request = prepare_autosave_request(
-        &mut executor.document,
-        temp_dir.path(),
-        &config,
-        &std::collections::HashMap::new(),
-        &Default::default(),
-    )
-    .unwrap();
-    runtime_state.save_pipeline.queue_autosave(queued_request);
-
     flush_autosave_pipeline(&config, &mut executor, &mut runtime_state, None);
 
     assert!(
         !runtime_state.save_pipeline.has_in_flight_autosave(),
         "flush should wait for the running autosave"
-    );
-    assert!(
-        !runtime_state.save_pipeline.has_queued_autosave(),
-        "flush should discard queued autosave work before a synchronous save"
     );
     assert!(
         executor.document.get_page(&page_key).unwrap().dirty,
@@ -534,6 +523,7 @@ fn apply_autosave_completion_invalidates_page_stats_for_current_page_on_successf
             saved_pages: vec![CompletedAutosavePage {
                 page_key: page_key.clone(),
                 dirty_generation,
+                base_signature: None,
                 signature: Some(FileSignature {
                     modified: SystemTime::now(),
                     size_bytes: 42,
@@ -583,6 +573,7 @@ fn apply_autosave_completion_keeps_page_stats_cache_when_saved_page_is_not_curre
             saved_pages: vec![CompletedAutosavePage {
                 page_key: page_key.clone(),
                 dirty_generation,
+                base_signature: None,
                 signature: Some(FileSignature {
                     modified: SystemTime::now(),
                     size_bytes: 42,
@@ -626,6 +617,7 @@ fn apply_autosave_completion_keeps_page_stats_cache_when_no_signature_produced()
             saved_pages: vec![CompletedAutosavePage {
                 page_key: page_key.clone(),
                 dirty_generation,
+                base_signature: None,
                 signature: None,
                 warnings: Vec::new(),
             }],
@@ -955,8 +947,7 @@ mod save_conflicts {
         // The external edit lands after preparing, before the worker writes.
         write_externally(&fixture.path, "- external version\n");
 
-        let mut written = HashMap::new();
-        let completion = execute_autosave_request(request, &mut written);
+        let completion = execute_autosave_request(request);
 
         assert_eq!(completion.conflicts.len(), 1);
         assert_eq!(completion.conflicts[0].kind, SaveConflictKind::Modified);
@@ -1014,46 +1005,11 @@ mod save_conflicts {
         .unwrap();
         std::fs::remove_file(&fixture.path).unwrap();
 
-        let completion = execute_autosave_request(request, &mut HashMap::new());
+        let completion = execute_autosave_request(request);
 
         assert_eq!(completion.conflicts.len(), 1);
         assert_eq!(completion.conflicts[0].kind, SaveConflictKind::Deleted);
         assert!(!fixture.path.exists());
-    }
-
-    #[test]
-    fn consecutive_worker_requests_do_not_conflict_with_each_other() {
-        let mut fixture = saved_then_edited();
-        let page_key = fixture.page_key.clone();
-        let block_id = fixture
-            .executor
-            .document
-            .get_page(&page_key)
-            .unwrap()
-            .root_blocks[0];
-        let mut written = HashMap::new();
-
-        for text in ["first", "second"] {
-            edit_block(&mut fixture.executor, &page_key, block_id, text);
-            let request = prepare_autosave_request(
-                &mut fixture.executor.document,
-                fixture.temp_dir.path(),
-                &fixture.config,
-                &HashMap::new(),
-                &Default::default(),
-            )
-            .unwrap();
-            // The completion is deliberately not applied: the main thread has
-            // not yet recorded the first write when the second request runs.
-            let completion = execute_autosave_request(request, &mut written);
-            assert!(completion.conflicts.is_empty());
-            assert_eq!(completion.saved_pages.len(), 1);
-        }
-        assert!(
-            std::fs::read_to_string(&fixture.path)
-                .unwrap()
-                .contains("second")
-        );
     }
 
     #[test]
@@ -1083,7 +1039,7 @@ mod save_conflicts {
         .unwrap();
         write_externally(&fixture.path, "- external version\n");
 
-        let completion = execute_autosave_request(request, &mut HashMap::new());
+        let completion = execute_autosave_request(request);
 
         assert_eq!(completion.conflicts.len(), 1);
         assert_eq!(completion.saved_pages.len(), 1);

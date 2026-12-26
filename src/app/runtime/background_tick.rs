@@ -14,8 +14,8 @@ use crate::core::git::{GitOperation, GitStatus, GitWorker};
 use crate::core::index::LinkIndex;
 use crate::core::logging::LogLevel;
 use crate::core::persistence::{
-    SaveConflictKind, detect_page_conflict, file_signature_from_path, is_externally_modified,
-    page_file_path_for_page,
+    SaveConflictKind, adopt_written_file, detect_page_conflict, file_signature_from_path,
+    is_externally_modified, is_new_page_without_text, page_file_path_for_page,
 };
 use crate::core::reload::{ConflictCopy, ReloadError, handle_deleted_page, import_new_page};
 use crate::core::syntax::SyntaxHighlighter;
@@ -390,6 +390,23 @@ fn handle_deleted_page_event(
         );
         return;
     }
+    // A page which was never saved has no file which could be deleted. The
+    // event concerns an earlier file of its name.
+    if executor
+        .document
+        .get_page(&page_key)
+        .is_some_and(|page| page.file_signature.is_none())
+    {
+        runtime_state.pending_delete_checks.remove(&page_key);
+        crate::log_event!(
+            LogLevel::Debug,
+            "EXTERNAL_EVENT_SUPPRESSED",
+            "event" => "delete",
+            "page" => page_key.as_str(),
+            "reason" => "never_saved_page"
+        );
+        return;
+    }
     if let Some(page) = executor.document.get_page(&page_key)
         && let Ok(file_path) =
             page_file_path_for_page(page, workspace_dir, &config.persistence, false)
@@ -461,7 +478,6 @@ fn handle_deleted_page_event(
     let mut conflict_notice = None;
     if let Some(page) = executor.document.get_page(&page_key)
         && page.dirty
-        && page.file_signature.is_some()
     {
         let page_name = page.display_name.clone();
         let Some(copy) = write_copy_or_block(
@@ -714,6 +730,13 @@ fn handle_modified_page_event(
                 );
                 return;
             }
+            // A new page whose file holds what a save would write agrees with it.
+            adopt_written_file(
+                &mut executor.document,
+                &page_key,
+                workspace_dir,
+                &config.persistence,
+            );
             // Pages whose block IDs or aliases the file took are replaced with
             // it. Their copies precede the one of this page.
             if executor.document.get_page(&page_key).is_some_and(|page| {
@@ -768,6 +791,9 @@ fn handle_modified_page_event(
                         );
                         return;
                     }
+                    // Nothing to keep: the file is loaded without a copy.
+                    Some(SaveConflictKind::Modified)
+                        if is_new_page_without_text(&executor.document, &page_key) => {}
                     Some(SaveConflictKind::Modified) => {
                         let page_name = page.display_name.clone();
                         let Some(copy) = write_copy_or_block(
@@ -1165,6 +1191,10 @@ mod file_move_tests;
 #[cfg(test)]
 #[path = "tests/rename_conflict_tests.rs"]
 mod rename_conflict_tests;
+
+#[cfg(test)]
+#[path = "tests/new_page_file_tests.rs"]
+mod new_page_file_tests;
 
 #[cfg(test)]
 mod tests {

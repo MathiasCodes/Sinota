@@ -541,6 +541,27 @@ fn test_atomic_write_failure_before_replace_cleans_up_staged_file() {
 }
 
 #[test]
+fn test_atomic_write_succeeds_when_only_the_folder_flush_fails() {
+    let workspace = tempfile::tempdir().unwrap();
+    let destination = workspace.path().join("pages").join("Atomic.md");
+    std::fs::create_dir_all(destination.parent().unwrap()).unwrap();
+    std::fs::write(&destination, "- old content\n").unwrap();
+
+    write_markdown_file_atomically_with_failpoint(
+        &destination,
+        b"- new content\n",
+        AtomicWriteFailpoint::ParentDirectorySync,
+    )
+    .unwrap();
+
+    assert_eq!(
+        std::fs::read_to_string(&destination).unwrap(),
+        "- new content\n"
+    );
+    assert!(atomic_staged_files_for_destination(&destination).is_empty());
+}
+
+#[test]
 fn test_atomic_write_never_touches_another_saves_staged_file() {
     let workspace = tempfile::tempdir().unwrap();
     let destination = workspace.path().join("pages").join("Atomic.md");
@@ -1483,8 +1504,8 @@ fn test_external_edit_detection_no_mtime() {
     // Create a dummy file
     fs::write(&file_path, "- Content\n").unwrap();
 
-    // Check that page without mtime is not considered externally modified
-    assert!(!is_externally_modified(&page, &file_path));
+    // A file which the page never agreed with is a change
+    assert!(is_externally_modified(&page, &file_path));
 
     // Cleanup
     fs::remove_file(&file_path).ok();

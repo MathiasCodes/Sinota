@@ -14,7 +14,7 @@ use crate::core::mounts::load_workspace_mounts_cached;
 use crate::core::page_link_rewrite::rewrite_page_link_targets;
 use crate::core::page_name_validation::validate_rename_target;
 use crate::core::persistence::{
-    PageFile, file_signature_from_path, page_file_path, page_file_path_for_page,
+    PageFile, adopt_written_file, page_file_path, page_file_path_for_page, written_file_signature,
 };
 use crate::core::view_mode::{StreamCursorContext, ViewMode, parse_journal_date};
 use crate::core::view_state::ViewTarget;
@@ -64,6 +64,25 @@ pub(super) fn system_trash_delete(path: &Path) -> std::io::Result<()> {
 }
 
 impl CommandExecutor {
+    /// Whether the file at the path of the page is its own. A page which was
+    /// never saved owns it only if it holds what a save would write; rename and
+    /// delete leave any other file alone (spec/96-file-reload.md section 4.3).
+    fn page_owns_its_file(
+        &mut self,
+        page_key: &crate::core::document::PageKey,
+        workspace_dir: &Path,
+    ) -> bool {
+        adopt_written_file(
+            &mut self.document,
+            page_key,
+            workspace_dir,
+            &self.persistence_config,
+        );
+        self.document
+            .get_page(page_key)
+            .is_some_and(|page| page.file_signature.is_some())
+    }
+
     pub(super) fn execute_open_rename_page_dialog(&mut self) -> CommandResult {
         CommandResult::failure()
     }
@@ -132,7 +151,9 @@ impl CommandExecutor {
                 // The file keeps its content and modification time, so the
                 // agreed base stays valid for the new path. Reading it again
                 // would adopt a change made outside which is not loaded yet.
-                if std::fs::rename(&old_path, &new_path).is_err() {
+                if self.page_owns_its_file(&current_page_key, workspace_dir)
+                    && std::fs::rename(&old_path, &new_path).is_err()
+                {
                     return CommandResult::failure();
                 }
             }
@@ -339,7 +360,8 @@ impl CommandExecutor {
                 Err(_) => return CommandResult::failure(),
             };
 
-        if file_path.exists()
+        if self.page_owns_its_file(&current_page_key, &workspace_dir)
+            && file_path.exists()
             && let Err(error) = delete_file_with_strategy_and_trash(
                 &file_path,
                 &self.delete_strategy,
@@ -596,9 +618,19 @@ impl CommandExecutor {
             remove_pages_from_document_and_state(self, &linked_page_keys);
 
             if let Some(mounted_origin) = mounted_target_origin {
+                let written = written_file_signature(
+                    &move_plan.root_page.target_path,
+                    move_plan.root_page.page_file.to_file_content().as_bytes(),
+                );
                 if let Some(current_page) = self.document.get_page_mut(&current_page_key) {
                     current_page.origin = mounted_origin;
                     current_page.local_path = None;
+                    // The page continues with the written target, which holds
+                    // all of its text.
+                    current_page.mtime = Some(written.modified);
+                    current_page.file_signature = Some(written);
+                    current_page.last_local_save_signature = Some(written);
+                    current_page.dirty = false;
                 } else {
                     return CommandResult::failure();
                 }
@@ -833,17 +865,16 @@ impl CommandExecutor {
         if let Some(page) = self.document.get_page(page_key) {
             let placeholder_page_file = PageFile::from_page_in_document(page, &self.document);
             placeholder_page_file.save_to_file(source_path)?;
-        }
-
-        if let Some(signature) = file_signature_from_path(source_path) {
+            let signature = written_file_signature(
+                source_path,
+                placeholder_page_file.to_file_content().as_bytes(),
+            );
             if let Some(page_mut) = self.document.get_page_mut(page_key) {
                 page_mut.mtime = Some(signature.modified);
                 page_mut.file_signature = Some(signature);
                 page_mut.last_local_save_signature = Some(signature);
                 page_mut.dirty = false;
             }
-        } else if let Some(page_mut) = self.document.get_page_mut(page_key) {
-            page_mut.dirty = false;
         }
 
         self.editor_mode = EditorMode::Edit {

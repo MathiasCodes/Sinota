@@ -496,6 +496,45 @@ fn failing_conflict_copy_replaces_nothing_and_is_retried_later() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn a_new_page_whose_copy_failed_is_tried_first() {
+    let mut session = CHAIN.session();
+    edit(&mut session, "A", ONE);
+    let new_key = PageKey::from_name("C");
+    session
+        .executor
+        .document
+        .get_or_create_page("C".to_string());
+    let block = session.executor.document.create_block_with_text("new");
+    assert!(
+        session
+            .executor
+            .document
+            .add_root_block_to_page(&new_key, block)
+    );
+    session.executor.document.mark_page_dirty(&new_key);
+    // A's file becomes the file of the new page and A gets other content.
+    rename(&session, "pages/A.md", "pages/C.md");
+    std::fs::write(session.root.join("pages/A.md"), THREE.content()).unwrap();
+    session
+        .runtime_state
+        .copy_retry_at
+        .insert(new_key.clone(), Instant::now());
+    if !set_read_only(&session, true) {
+        set_read_only(&session, false);
+        return;
+    }
+
+    queue(&mut session, CHANGED, &["pages/C.md"]);
+    tick(&mut session);
+    set_read_only(&session, false);
+
+    // Only the failing copy was tried.
+    let failed: Vec<&PageKey> = session.runtime_state.copy_retry_at.keys().collect();
+    assert_eq!(failed, [&new_key]);
+}
+
 #[test]
 fn a_real_copy_takes_nothing_from_the_page() {
     let (a, b) = ("pages/A.md", "pages/B.md");

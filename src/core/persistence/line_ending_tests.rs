@@ -180,7 +180,7 @@ fn crlf_save_records_signature_of_written_bytes_and_is_not_an_external_change() 
     edit_plain_block(&mut document, &key, " edited");
     let prepared = prepare_page_save(&mut document, &key, workspace.path(), &config).unwrap();
     assert_eq!(prepared.rendered_markdown, "- one\r\n- Plain edited\r\n");
-    let signature = write_prepared_page_save(&prepared).unwrap().unwrap();
+    let signature = write_prepared_page_save(&prepared).unwrap();
     assert_eq!(signature.size_bytes, prepared.expected_size_bytes);
     assert_eq!(signature.content_hash, prepared.expected_content_hash);
     assert_eq!(

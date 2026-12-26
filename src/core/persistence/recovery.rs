@@ -235,37 +235,20 @@ pub struct RecoveredPages {
 }
 
 /// Give a recovered page which was never saved its base
-/// (spec/96-file-reload.md section 4.3): none without a file, the file if it
-/// holds what a save would write, and otherwise one which no file matches.
+/// (spec/96-file-reload.md section 4.3): the file if it holds what a save would
+/// write, otherwise none.
 pub fn settle_never_saved_page(
     document: &mut Document,
     page_key: &PageKey,
     workspace_dir: &Path,
     config: &PersistenceConfig,
 ) {
-    let Some(page) = document.get_page(page_key) else {
-        return;
-    };
-    let Ok(path) = super::page_file_path_for_page(page, workspace_dir, config, false) else {
-        return;
-    };
-    let base = if matches!(path.try_exists(), Ok(false)) {
-        None
-    } else {
-        let content = PageFile::from_page_in_document(page, document).to_file_content();
-        // One signature is both compared and kept: a file replaced after a
-        // separate comparison would become the base and be overwritten.
-        super::file_signature_from_path(&path)
-            .filter(|found| {
-                found.size_bytes == content.len() as u64
-                    && found.content_hash == super::pathing::content_hash(content.as_bytes())
-            })
-            .or_else(|| Some(super::conflict::unmatched_base()))
-    };
+    // The page loaded from a file of its name has left that file's signature.
     if let Some(page) = document.get_page_mut(page_key) {
-        page.file_signature = base;
+        page.file_signature = None;
         page.last_local_save_signature = None;
     }
+    super::conflict::adopt_written_file(document, page_key, workspace_dir, config);
 }
 
 /// [`recover_dirty_pages`], naming the pages which were never saved.

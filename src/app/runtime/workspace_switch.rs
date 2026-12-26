@@ -19,7 +19,8 @@ use crate::core::logging::LogLevel;
 use crate::core::logging::switch_log_path;
 use crate::core::mounts::load_workspace_mounts;
 use crate::core::persistence::{
-    SaveConflictKind, clear_recovery_artifact, ensure_workspace_dir, save_dirty_pages,
+    SaveConflictKind, clear_recovery_artifact, ensure_workspace_dir, is_new_page_without_text,
+    save_dirty_pages,
 };
 use crate::core::reload::{ResolvedConflict, RetryManager};
 use crate::core::syntax::SyntaxHighlighter;
@@ -123,6 +124,11 @@ pub(crate) fn process_pending_workspace_switch(
                     return;
                 }
                 for conflict in &report.conflicts {
+                    // A new page without text has nothing to keep. An aborted
+                    // switch leaves its registered conflict to the next tick.
+                    if is_new_page_without_text(&executor.document, &conflict.page_key) {
+                        continue;
+                    }
                     let page_name = executor
                         .document
                         .get_page(&conflict.page_key)

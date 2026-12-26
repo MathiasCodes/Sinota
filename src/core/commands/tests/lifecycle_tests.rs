@@ -10,6 +10,7 @@ use crate::core::view_mode::{DateRange, ViewMode};
 use crate::core::view_state::{PaneId, ViewState, ViewTarget};
 use std::cell::RefCell;
 use std::io;
+use std::path::PathBuf;
 use std::rc::Rc;
 use tempfile::tempdir;
 
@@ -863,6 +864,112 @@ fn test_confirm_move_page_to_workspace_keeps_open_page_when_target_is_mounted_di
     assert!(!executor.navigation_history.can_go_forward());
 }
 
+/// Rename or delete a never saved page "Plan" while its file holds `content`.
+/// Returns the file and the workspace which holds it.
+fn run_on_never_saved_page(command: Command, content: &str) -> (PathBuf, tempfile::TempDir) {
+    let workspace = tempdir().unwrap();
+    let (mut executor, page_key, _block_id) = setup_executor_on_page("Plan");
+    let mut persistence = crate::core::config::PersistenceConfig::default();
+    persistence.delete.strategy = crate::core::config::DeleteStrategy::HardDelete;
+    executor.set_persistence_context(workspace.path().to_path_buf(), persistence.clone());
+    let file = page_file_path(&page_key, "Plan", workspace.path(), &persistence, true).unwrap();
+    std::fs::write(&file, content).unwrap();
+
+    assert!(executor.execute(command).success);
+
+    assert!(executor.document.get_page(&page_key).is_none());
+    (file, workspace)
+}
+
+fn rename_to_draft() -> Command {
+    Command::ConfirmRenamePage {
+        new_name: "Draft".to_string(),
+    }
+}
+
+#[test]
+fn rename_and_delete_of_a_never_saved_page_leave_a_foreign_file() {
+    for command in [rename_to_draft(), Command::ConfirmDeletePage] {
+        let (file, _workspace) = run_on_never_saved_page(command, "- foreign\n");
+
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "- foreign\n");
+        assert!(!file.with_file_name("Draft.md").exists());
+    }
+}
+
+#[test]
+fn rename_and_delete_of_a_never_saved_page_take_the_file_holding_its_text() {
+    let (file, _workspace) = run_on_never_saved_page(rename_to_draft(), "- root\n");
+    assert!(!file.exists());
+    let renamed = file.with_file_name("Draft.md");
+    assert_eq!(std::fs::read_to_string(renamed).unwrap(), "- root\n");
+
+    let (file, _workspace) = run_on_never_saved_page(Command::ConfirmDeletePage, "- root\n");
+    assert!(!file.exists());
+}
+
+#[test]
+fn moving_a_dirty_page_into_a_mount_continues_with_the_written_target() {
+    let workspace = tempdir().unwrap();
+    let mount_root = tempdir().unwrap();
+    std::fs::create_dir_all(workspace.path().join("pages")).unwrap();
+    std::fs::create_dir_all(workspace.path().join(".sinota")).unwrap();
+    std::fs::write(
+        workspace.path().join(".sinota/mounts.toml"),
+        format!(
+            "[mounts.kb]\npath = {}\n",
+            crate::core::mounts::path_to_toml_string_for_tests(mount_root.path())
+        ),
+    )
+    .unwrap();
+    let config = crate::core::config::AppConfig::default();
+    let (mut executor, page_key, block_id) = setup_executor_on_page("Plan");
+    executor.set_persistence_context(workspace.path().to_path_buf(), config.persistence.clone());
+    crate::core::persistence::save_page(
+        &mut executor.document,
+        &page_key,
+        workspace.path(),
+        &config,
+    )
+    .unwrap();
+    // Unsaved text: the old file no longer holds what the move writes.
+    executor
+        .document
+        .get_block_mut(&block_id)
+        .unwrap()
+        .insert_text(0, "new ");
+    executor.document.mark_page_dirty(&page_key);
+
+    let result = executor.execute(Command::ConfirmMovePageToWorkspace {
+        target_workspace_path: mount_root.path().to_path_buf(),
+        target_workspace_creation_confirmed: true,
+        keep_placeholder_page: false,
+        linked_page_keys: Vec::new(),
+        placeholder_text: None,
+    });
+    assert!(result.success);
+
+    executor
+        .document
+        .get_block_mut(&block_id)
+        .unwrap()
+        .insert_text(0, "later ");
+    executor.document.mark_page_dirty(&page_key);
+    let report = crate::core::persistence::save_dirty_pages(
+        &mut executor.document,
+        workspace.path(),
+        &config,
+    )
+    .unwrap();
+
+    assert!(report.conflicts.is_empty());
+    let target = mount_root.path().join("pages/Plan.md");
+    assert_eq!(
+        std::fs::read_to_string(target).unwrap(),
+        "- later new root\n"
+    );
+}
+
 #[test]
 fn test_confirm_move_page_to_workspace_restores_previous_history_target_without_forwarding_moved_page()
  {
@@ -1273,6 +1380,7 @@ fn test_confirm_delete_page_hard_delete_removes_file_and_memory() {
     let file_path =
         page_file_path(&page_key, "Delete Me", workspace.path(), &persistence, true).unwrap();
     std::fs::write(&file_path, "- content").unwrap();
+    mark_file_loaded(&mut executor, &page_key, &file_path);
     assert!(file_path.exists());
 
     let result = executor.execute(Command::ConfirmDeletePage);
@@ -1300,6 +1408,7 @@ fn test_confirm_delete_page_supports_journal_pages() {
     )
     .unwrap();
     std::fs::write(&file_path, "- content").unwrap();
+    mark_file_loaded(&mut executor, &page_key, &file_path);
 
     let result = executor.execute(Command::ConfirmDeletePage);
     assert!(result.success);
@@ -1340,6 +1449,7 @@ fn test_confirm_delete_page_uses_active_journal_stream_page() {
     )
     .unwrap();
     std::fs::write(&file_path, "- content").unwrap();
+    mark_file_loaded(&mut executor, &journal_key, &file_path);
 
     let result = executor.execute(Command::ConfirmDeletePage);
     assert!(result.success);
@@ -1395,6 +1505,7 @@ fn test_confirm_delete_page_keeps_journal_stream_context_and_scroll() {
     )
     .unwrap();
     std::fs::write(&file_path, "- content").unwrap();
+    mark_file_loaded(&mut executor, &target_key, &file_path);
 
     let result = executor.execute(Command::ConfirmDeletePage);
     assert!(result.success);
@@ -1461,6 +1572,7 @@ fn test_confirm_delete_page_uses_journal_host_page_in_backlinks_context() {
     )
     .unwrap();
     std::fs::write(&journal_file, "- day content").unwrap();
+    mark_file_loaded(&mut executor, &journal_key, &journal_file);
     std::fs::write(&source_file, "- [[2026_02_15]]").unwrap();
 
     let result = executor.execute(Command::ConfirmDeletePage);
@@ -1549,6 +1661,7 @@ fn test_confirm_delete_page_with_failing_trash_keeps_file_and_state() {
     let file_path =
         page_file_path(&page_key, "Delete Me", workspace.path(), &persistence, true).unwrap();
     std::fs::write(&file_path, "- root").unwrap();
+    mark_file_loaded(&mut executor, &page_key, &file_path);
     let roots_before = executor
         .document
         .get_page(&page_key)
@@ -1842,6 +1955,7 @@ fn test_delete_then_follow_journal_link_opens_empty_recreated_page() {
     )
     .unwrap();
     std::fs::write(&target_file, "- original content").unwrap();
+    mark_file_loaded(&mut executor, &target_key, &target_file);
 
     let first_follow = executor.execute(Command::FollowLink);
     assert!(first_follow.success);
@@ -1928,10 +2042,15 @@ fn test_confirm_rename_page_renames_mounted_file_and_rewrites_links() {
         Rc::new(RefCell::new(LinkIndex::new())),
         1000,
     );
-    executor.view_mode = ViewMode::single_page(mounted_key);
+    executor.view_mode = ViewMode::single_page(mounted_key.clone());
     executor.set_persistence_context(
         workspace.path().to_path_buf(),
         crate::core::config::PersistenceConfig::default(),
+    );
+    mark_file_loaded(
+        &mut executor,
+        &mounted_key,
+        &mount_root.path().join("nested/Old Name.md"),
     );
 
     let result = executor.execute(Command::ConfirmRenamePage {
@@ -2043,6 +2162,12 @@ fn test_confirm_rename_page_allows_mounted_date_like_page() {
         crate::core::config::PersistenceConfig::default(),
     );
 
+    mark_file_loaded(
+        &mut executor,
+        &mounted_key,
+        &mount_root.path().join("2026_05_05.md"),
+    );
+
     let result = executor.execute(Command::ConfirmRenamePage {
         new_name: "Mounted Date Renamed".to_string(),
     });
@@ -2090,6 +2215,11 @@ fn test_confirm_delete_page_deletes_mounted_file() {
     );
     // Never touch the developer's real system trash from tests.
     executor.set_trash_delete_for_test(|path| std::fs::remove_file(path));
+    mark_file_loaded(
+        &mut executor,
+        &page_key,
+        &mount_root.path().join("Mounted Delete.md"),
+    );
 
     let result = executor.execute(Command::ConfirmDeletePage);
     assert!(result.success);

@@ -107,3 +107,18 @@ fn failing_page_does_not_end_the_save_of_a_document() {
     assert!(report.failed[0].error.contains("mount alias 'gone'"));
     assert!(workspace.path().join("pages/Good.md").is_file());
 }
+
+#[test]
+fn new_page_with_a_name_too_long_for_a_file_fails_without_a_conflict() {
+    let workspace = tempfile::tempdir().unwrap();
+    fs::create_dir_all(workspace.path().join("pages")).unwrap();
+    let mut document = Document::new();
+    let key = add_page(&mut document, &"a".repeat(300));
+
+    let report = save_dirty_pages(&mut document, workspace.path(), &AppConfig::default()).unwrap();
+
+    assert!(report.conflicts.is_empty(), "{:?}", report.conflicts);
+    assert_eq!(report.failed.len(), 1);
+    assert_eq!(report.failed[0].page_key, key);
+    assert!(document.get_page(&key).unwrap().dirty);
+}

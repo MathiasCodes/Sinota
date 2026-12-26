@@ -18,6 +18,21 @@ pub fn set_cursor(executor: &mut CommandExecutor, block_id: BlockId, byte_offset
     };
 }
 
+/// Give a page the file at `path` as its base, as loading it does.
+pub fn mark_file_loaded(
+    executor: &mut CommandExecutor,
+    page_key: &crate::core::document::PageKey,
+    path: &std::path::Path,
+) {
+    let signature = crate::core::persistence::file_signature_from_path(path);
+    assert!(signature.is_some());
+    executor
+        .document
+        .get_page_mut(page_key)
+        .unwrap()
+        .file_signature = signature;
+}
+
 /// Set selected block in Select mode (test helper)
 pub fn set_selected_block(executor: &mut CommandExecutor, block_id: Option<BlockId>) {
     executor.editor_mode = EditorMode::Select {
