@@ -153,9 +153,9 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Line-number width**: several snippets in one block share the line-number width
   of the first.
 - **Cockpit page jump**: it moves by task count, not screen height.
-- **Second conflict copy after a rename**: `conflict_copy_records` keeps the old page
-  key. If a copy was written but the external version could not be loaded, renaming the
-  page writes another copy, against `spec/96` §4.3 step 6.
+- **Second conflict copy after renaming the first**: a copy is reused only under its path
+  (`write_copy_or_block`). If the external version cannot be loaded and the user renames the
+  copy meanwhile, the next retry writes another one, against `spec/96` §4.3 step 6.
 - **Conflict copy after typing, saving and a crash within a second**: the recovery artifact
   is written at most once a second. If a save stores newer text than the artifact holds and
   Sinota crashes before the next one, the next start takes the own save for an external

@@ -1,9 +1,11 @@
 use crate::app::main_loop_helpers::{
     RegistryActionDispatchEvaluation, evaluate_focused_registry_action_for_dispatch,
 };
+use crate::app::runtime::conflict_resolution::follow_renamed_page;
 use crate::app::runtime::state::AppRuntimeState;
 use crate::core::commands::{Command, CommandExecutor};
 use crate::core::config::AppConfig;
+use crate::core::document::PageKey;
 use crate::core::view_mode::ViewMode;
 use crate::core::workspace_state::WorkspaceState;
 use crate::ui::input::{NormalizedKey, NormalizedKeyCode, is_printable_char};
@@ -283,6 +285,8 @@ pub(crate) fn dispatch_dialog_key_event_with_keymap(
                         context.runtime_state,
                         None,
                     );
+                    let old_key = context.rename_page_dialog.current_key().cloned();
+                    let new_key = PageKey::from_name(&new_name);
                     let command = Command::ConfirmRenamePage { new_name };
                     let execution = boundary::execute_command(
                         &command,
@@ -306,6 +310,9 @@ pub(crate) fn dispatch_dialog_key_event_with_keymap(
                     boundary::log_slow_command(&execution);
                     let result = execution.result;
                     if result.success {
+                        if let Some(old_key) = old_key {
+                            follow_renamed_page(context.runtime_state, &old_key, &new_key);
+                        }
                         context.rename_page_dialog.close();
                     } else {
                         context.rename_page_dialog.mark_rename_failed();

@@ -96,6 +96,25 @@ pub(crate) fn park_event(runtime_state: &mut AppRuntimeState, page_key: &PageKey
     );
 }
 
+/// An open conflict of a page stays with it when it is renamed, so that a copy
+/// already written is not written again. A new page under the old name starts
+/// without the failures of this one.
+pub(crate) fn follow_renamed_page(
+    runtime_state: &mut AppRuntimeState,
+    old_key: &PageKey,
+    new_key: &PageKey,
+) {
+    runtime_state.retry_manager.clear(old_key);
+    if let Some(record) = runtime_state.conflict_copy_records.remove(old_key) {
+        let records = &mut runtime_state.conflict_copy_records;
+        records.insert(new_key.clone(), record);
+    }
+    if let Some(retry_at) = runtime_state.conflict_blocked_pages.remove(old_key) {
+        let blocked = &mut runtime_state.conflict_blocked_pages;
+        blocked.insert(new_key.clone(), retry_at);
+    }
+}
+
 fn queue_due_parked_events(runtime_state: &mut AppRuntimeState, now: Instant) {
     let due: Vec<PageKey> = runtime_state
         .parked_events

@@ -285,10 +285,11 @@ pub(crate) struct AppRuntimeState {
     pub(crate) duplicate_paths: HashMap<crate::core::document::PageKey, std::path::PathBuf>,
     /// The places scanned for pages, read once for each background tick.
     pub(crate) tick_places: Option<Rc<crate::core::persistence::PagePlaces>>,
-    /// Pages with an unresolved save conflict (spec/96-file-reload.md section
-    /// 4.3), mapped to the next time resolution is retried. Autosave skips them.
+    /// Conflict copies of pages whose external version is not loaded yet.
     pub(crate) conflict_copy_records:
         HashMap<crate::core::document::PageKey, super::conflict_resolution::ConflictCopyRecord>,
+    /// Pages with an unresolved save conflict (spec/96-file-reload.md section
+    /// 4.3), mapped to the next time resolution is retried. Autosave skips them.
     pub(crate) conflict_blocked_pages: HashMap<crate::core::document::PageKey, Instant>,
     /// Pages which could not be saved.
     pub(crate) save_failures:
