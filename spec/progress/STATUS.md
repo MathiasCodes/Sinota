@@ -2,15 +2,15 @@
 
 ## Current
 
-Nothing in progress. The fixes for the last code review wait for the tests by hand below.
+Nothing in progress. All finished work is on `main` and waits for the tests by hand below.
 
 ## Next
 
-After the tests by hand, the user decides on the next packages of backlog defects:
+The user decides on the next package of backlog defects. The order is a recommendation:
 
-6. Block IDs and open code fences
-7. Needless conflict copies and lost or repeated alerts
-9. What is left on disconnected drives
+1. Needless conflict copies and lost or repeated alerts
+2. Block IDs and open code fences
+3. What is left on disconnected drives
 
 ## Waiting for the user
 
@@ -86,6 +86,8 @@ After the tests by hand, the user decides on the next packages of backlog defect
 - Test by hand, if possible on Windows and there also on a network drive: change only the
   case of a page name in the rename dialog. The file must get the new spelling, and no
   warning or conflict copy may appear.
+- Test by hand, if possible on Windows: rename a page file outside Sinota only in case. The
+  title of the open page must get the new spelling after a few seconds, without a warning.
 - Test by hand: click on the result of a query block. In Select mode the block must be
   selected, in Edit mode its query text must appear with the cursor at the start.
 - Run `./check-docker.sh` once; agents have no access to Docker. It has to install

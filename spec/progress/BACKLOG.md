@@ -44,6 +44,10 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Foreign file removed by an aborted move**: `undo_move` (`lifecycle.rs`) removes every
   planned target, also one which was not written yet. If a sync client creates a file there
   after the check for existing targets and the move fails, that file is deleted.
+- **Deleted image still reported on a Windows network share**: if a viewer holds an image
+  open while its page is moved to another workspace and the move then fails, `path.exists()`
+  in `undo_move` (`lifecycle.rs`) may still report the deleted original. The copy would then
+  be removed too, and the image be lost.
 - **Folder left behind with pages of the same names**: a workspace counts as connected if
   half of its page files exist by name (`most_exist` in `disconnected.rs`). An older copy
   in the folder left behind is taken for the drive. On Windows this also applies to any
@@ -153,6 +157,11 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Line-number width**: several snippets in one block share the line-number width
   of the first.
 - **Cockpit page jump**: it moves by task count, not screen height.
+- **Permissions of a moved image**: `copy_asset` (`lifecycle.rs`) sets them after flushing
+  and renaming the file, so a private image is readable by others for a moment, and after a
+  power loss the copy can keep the default ones. A failed move restores the image with the
+  permissions which the target drive reports. No test covers the permissions. Setting them
+  on the staged file and keeping those of the source in the plan would fix it.
 - **Second conflict copy after renaming the first**: a copy is reused only under its path
   (`write_copy_or_block`). If the external version cannot be loaded and the user renames the
   copy meanwhile, the next retry writes another one, against `spec/96` §4.3 step 6.
