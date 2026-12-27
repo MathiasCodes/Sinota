@@ -146,6 +146,20 @@ impl Document {
         Some(new_key)
     }
 
+    /// Show a page under another name of the same key, such as another spelling
+    /// or the title of a journal page. Returns whether the name changed.
+    pub fn set_page_display_name(&mut self, key: &PageKey, display_name: &str) -> bool {
+        let Some(page) = self.pages.get_mut(key) else {
+            return false;
+        };
+        if page.display_name == display_name {
+            return false;
+        }
+        page.display_name = display_name.to_string();
+        self.bump_workspace_generation();
+        true
+    }
+
     /// Add a root block to a page.
     pub fn add_root_block_to_page(&mut self, page_key: &PageKey, block_id: BlockId) -> bool {
         if let Some(page) = self.pages.get_mut(page_key) {

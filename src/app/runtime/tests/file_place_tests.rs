@@ -282,6 +282,59 @@ fn a_renaming_in_case_is_followed() {
     }
 }
 
+/// The content is the same, so the file is not loaded again.
+#[test]
+fn a_page_takes_the_name_of_its_moved_file() {
+    let day = "2025_12_20";
+    for (from, to, key, name) in [
+        ("pages/Foo.md", "pages/FOO.md", "foo", "FOO"),
+        ("kb/Foo.md", "kb/FOO.md", "foo", "FOO"),
+        ("pages/Foo.md", "kb/FOO.md", "foo", "FOO"),
+        (
+            "kb/2025_12_20.md",
+            "journals/2025_12_20.md",
+            day,
+            "2025-12-20",
+        ),
+        ("journals/2025_12_20.md", "kb/2025_12_20.md", day, day),
+    ] {
+        for dirty in [false, true] {
+            let mut files = TWO_MOUNTS.to_vec();
+            files.push((from, "- text\n"));
+            let mut session = Session::with_files(&files, key);
+            if dirty {
+                type_text(&mut session);
+            }
+            rename(&session, from, to);
+            let block = first_block(&session);
+            let inactive = &mut session.runtime_state.reference_pane_render.viewport;
+            inactive.set_focus(block);
+            inactive.cache_neighborhood(&session.key, vec![block]);
+            assert!(inactive.has_cached_neighborhood());
+
+            report_rename(&mut session, from, to);
+
+            let inactive = &session.runtime_state.reference_pane_render.viewport;
+            assert!(!inactive.has_cached_neighborhood());
+            let page = session.executor.document.get_page(&session.key).unwrap();
+            assert_eq!(page.display_name, name, "{from} -> {to}, dirty: {dirty}");
+            assert_eq!(page.dirty, dirty);
+            let index = session.link_index.borrow();
+            assert_eq!(
+                index.pages_by_prefix(key),
+                [(session.key.clone(), name.to_string())]
+            );
+            drop(index);
+            assert_no_warning(&session);
+            if dirty {
+                session.save();
+                assert_eq!(session.file(to), "- edited text\n");
+                assert_undo_restores_text(&mut session);
+            }
+        }
+    }
+}
+
 #[test]
 fn a_file_changed_to_the_unsaved_text_is_no_conflict() {
     let mut session = Session::new("pages/Foo.md", "foo");

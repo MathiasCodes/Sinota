@@ -16,8 +16,9 @@ use crate::core::index::LinkIndex;
 use crate::core::logging::LogLevel;
 use crate::core::persistence::{
     PagePlaces, SaveConflictKind, adopt_written_file, detect_page_conflict, differs_in_case_only,
-    disconnected_folder, file_signature_from_path, is_externally_modified,
-    is_new_page_without_text, page_file_path_for_page, read_external_modification,
+    disconnected_folder, display_name_from_filename, file_signature_from_path,
+    is_externally_modified, is_new_page_without_text, page_file_path_for_page,
+    read_external_modification,
 };
 use crate::core::reload::{ConflictCopy, ReloadError, handle_deleted_page, import_new_page};
 use crate::core::syntax::SyntaxHighlighter;
@@ -929,6 +930,7 @@ fn handle_modified_page_event(
         match route {
             ExistingPageEventRoute::ReloadCurrentPath => {}
             ExistingPageEventRoute::UpdatePathAndReload(location) => {
+                let name = name_when_loaded(&page_key, &location.origin, event_file_path, config);
                 if let Some(page_mut) = executor.document.get_page_mut(&page_key) {
                     page_mut.origin = location.origin;
                     page_mut.local_path = location.local_path;
@@ -940,6 +942,15 @@ fn handle_modified_page_event(
                         "page" => page_key.as_str(),
                         "outcome" => "path_metadata_updated"
                     );
+                }
+                // A file with the same content is not loaded again below.
+                if let Some(name) = name
+                    && executor.document.set_page_display_name(&page_key, &name)
+                {
+                    link_index
+                        .borrow_mut()
+                        .remap_page_registration(&page_key, &page_key, name);
+                    runtime_state.invalidate_pane_viewports_after_document_mutation();
                 }
             }
             ExistingPageEventRoute::RouteViaImportPath => {
@@ -1182,6 +1193,24 @@ fn handle_modified_page_event(
         }
     }
     settle_excerpts(executor, excerpt);
+}
+
+/// The name which loading the file at `path` would give a page of this origin.
+fn name_when_loaded(
+    page_key: &PageKey,
+    origin: &PageOrigin,
+    path: &Path,
+    config: &AppConfig,
+) -> Option<String> {
+    if matches!(origin, PageOrigin::LocalJournal)
+        && let Some(date) = crate::core::view_mode::parse_journal_date(page_key.as_str())
+    {
+        let template = &config.persistence.journal_title_template;
+        return Some(crate::core::journal::format_journal_display_name(
+            date, template,
+        ));
+    }
+    Some(display_name_from_filename(path.file_name()?.to_str()?))
 }
 
 struct ReloadFailure<'a> {

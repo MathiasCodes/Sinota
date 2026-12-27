@@ -139,8 +139,8 @@ pub struct PersistenceConfig {
 - The configured directories and the rules in §7.1 and §7.2 give the path of a new page.
 - If the file is moved, or copied and then deleted, outside Sinota and the other file is
   at a place that is scanned and has the same page key, the page continues with that
-  file. While the page's own file exists, the other one is a duplicate and is not
-  loaded.
+  file and has the name loading it would give (§7.3). While the page's own file exists,
+  the other one is a duplicate and is not loaded.
 - Crash recovery keeps the location, the line-ending style and, for a mounted page, the
   mount, also if the file is not loaded at the next start because it is gone or excluded
   by `.gitignore` since.
