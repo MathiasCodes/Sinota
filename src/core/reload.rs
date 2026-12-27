@@ -19,7 +19,7 @@ mod matching;
 mod owners;
 mod retry;
 pub use conflict::{
-    ConflictCopy, ResolvedConflict, resolve_conflict_headless, resolve_conflict_noted,
+    ConflictCopy, ResolvedConflict, resolve_conflict_headless, resolve_conflicts_together,
     write_conflict_copy,
 };
 pub use group::reload_pages;

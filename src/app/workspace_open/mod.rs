@@ -304,15 +304,17 @@ fn recover_document_state(
 
 /// A recovered page whose file no longer matches its recorded base keeps both
 /// versions: the recovered local version becomes a conflict copy and the page
-/// takes the disk version (spec/96-file-reload.md section 4.3). The resolved
-/// pairs are returned so the caller can show the warning.
+/// takes the disk version (spec/96-file-reload.md section 4.3). All such pages
+/// are resolved together. The resolved pairs are returned so the caller can
+/// show the warning.
 fn resolve_recovered_conflicts(
     document: &mut Document,
     workspace_dir: &Path,
     config: &AppConfig,
     recovered_pages: &[crate::core::document::PageKey],
 ) -> Vec<crate::core::reload::ResolvedConflict> {
-    let mut resolved = Vec::new();
+    let mut conflicts = Vec::new();
+    let mut without_copy = Vec::new();
     for page_key in recovered_pages {
         let Some(page) = document.get_page(page_key) else {
             continue;
@@ -336,36 +338,19 @@ fn resolve_recovered_conflicts(
         }
         // A new page without text takes the file, with nothing to keep.
         if kind == SaveConflictKind::Modified && is_new_page_without_text(document, page_key) {
-            match crate::core::reload::reload_page(document, page_key, workspace_dir, None, config)
-            {
-                Ok(_) => document.mark_page_clean(page_key),
-                Err(error) => crate::log_event!(
-                    LogLevel::Warn,
-                    "RELOAD_FAILED",
-                    "page" => page_key.as_str(),
-                    "error" => error.to_string()
-                ),
-            }
-            continue;
-        }
-        match crate::core::reload::resolve_conflict_noted(
-            document,
-            page_key,
-            kind,
-            workspace_dir,
-            config,
-            chrono::Local::now().naive_local(),
-        ) {
-            Ok(outcome) => resolved.push(outcome),
-            Err(error) => crate::log_event!(
-                LogLevel::Warn,
-                "SAVE_CONFLICT_UNRESOLVED",
-                "page" => page_key.as_str(),
-                "error" => error.to_string()
-            ),
+            without_copy.push(page_key.clone());
+        } else {
+            conflicts.push((page_key.clone(), kind));
         }
     }
-    resolved
+    crate::core::reload::resolve_conflicts_together(
+        document,
+        &conflicts,
+        &without_copy,
+        workspace_dir,
+        config,
+        chrono::Local::now().naive_local(),
+    )
 }
 
 pub(crate) fn surface_retained_stash_recovery_report(

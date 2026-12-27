@@ -40,12 +40,16 @@ to its blocks still work. Moving a file between two drives does exactly this.
 7. A copy that received another permanent ID meanwhile, and the blocks of a conflict copy,
    stay as they are.
 8. No ID is ever permanent on two blocks.
+9. It also holds for duplicates found when recovered pages are loaded together
+   (`reload_loadable_pages`). Two recovered pages A and B swapped files, B comes first in the
+   artifact, and the copy of A cannot be written at first. Once A has been loaded from its
+   file, both blocks are permanent with the IDs of their files.
 
 ## Tests
 
 - Runtime tests with watcher events for criteria 1, 2, 4 and 6, next to
   `src/app/runtime/tests/external_takeover_tests.rs`, also with the pages in a mount.
-- Tests for criteria 3, 5 and 7 at the level where the behaviour is implemented.
+- Tests for criteria 3, 5, 7 and 9 at the level where the behaviour is implemented.
 
 ## Out of Scope
 

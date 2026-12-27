@@ -19,6 +19,10 @@ fixed, decided or moved to a task file; Git history is the archive.
 
 ## Can change content or structure
 
+- **Block ID lost after a move and a crash**: `recover_pages` (`recovery.rs`) inserts the
+  pages one by one. If a block was moved from page A to B in Sinota, neither was saved and B
+  comes first in the artifact, A from the disk probably still holds its ID. The block on B
+  then becomes a temporary copy, and the next save drops its `id::` line.
 - **Unreadable artifact in the state directory**: only the log names it (`read_fallbacks` in
   `recovery_fallback.rs`), because the workspace it belongs to is not known. It is kept.
 - **Foreign file removed by an aborted move**: `undo_move` (`lifecycle.rs`) removes every

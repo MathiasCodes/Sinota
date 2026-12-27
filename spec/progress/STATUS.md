@@ -3,17 +3,16 @@
 ## Current
 
 Package 6 of the backlog defects, block IDs and open code fences, is analysed and specified.
-Its four task files are in `spec/tasks/`; none is implemented yet. The fixes for the last
-code review wait for the tests by hand below.
+Its open task files are in `spec/tasks/`. The fixes for the last code review and the first
+one of package 6 wait for the tests by hand below.
 
 ## Next
 
 Implement the tasks of package 6 in this order, each as a simple bugfix:
 
-1. `FIX-recovery-swapped-ids`
-2. `FIX-copied-file-ids`
-3. `FIX-fences-copy-merge`
-4. `FIX-dash-line-ids`
+1. `FIX-copied-file-ids`
+2. `FIX-fences-copy-merge`
+3. `FIX-dash-line-ids`
 
 After the tests by hand, the user decides on the next packages of backlog defects:
 
@@ -69,6 +68,9 @@ After the tests by hand, the user decides on the next packages of backlog defect
   Make the folder writable again: the page must be saved without a further edit.
 - Test by hand: edit a page and end Sinota with `kill -9` two seconds later. After the next
   start, the text must be there and be in the file a few seconds later without typing.
+- Test by hand: edit two pages with referenced blocks, end Sinota with `kill -9` two seconds
+  later and swap the names of their files. After the next start, each page must show the text
+  of its file, two conflict copies must hold your text, and the block references must work.
 - Test by hand: edit `README.md` in the workspace root, end Sinota with `kill -9` two
   seconds later and add `README.md` to `.gitignore`. After the next start, your text must be
   in that file a few seconds later, and `pages/` must hold no conflict copy.

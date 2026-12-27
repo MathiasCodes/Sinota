@@ -39,7 +39,8 @@ pub fn reload_pages(
         staged.push(stage_page(document, key, data_dir, config)?);
     }
 
-    validate_aliases(document, &staged).map_err(ReloadError::DuplicateConflict)?;
+    validate_aliases(document, &staged)
+        .map_err(|(_, message)| ReloadError::DuplicateConflict(message))?;
     repair_duplicates(document, &mut staged);
 
     let reports = staged
@@ -50,7 +51,39 @@ pub fn reload_pages(
             report(document, staged_page, cursor)
         })
         .collect();
+    replace_pages(document, staged);
 
+    Ok(reports)
+}
+
+/// Like [`reload_pages`], but a page whose file cannot be loaded or is rejected
+/// stays as it is and does not keep the others from being loaded. Returns those
+/// pages with the reason.
+pub(super) fn reload_loadable_pages(
+    document: &mut Document,
+    page_keys: &[PageKey],
+    data_dir: &Path,
+    config: &AppConfig,
+) -> Vec<(PageKey, ReloadError)> {
+    let mut failed = Vec::new();
+    let mut staged = Vec::with_capacity(page_keys.len());
+    for key in page_keys {
+        match stage_page(document, key, data_dir, config) {
+            Ok(page) => staged.push(page),
+            Err(error) => failed.push((key.clone(), error)),
+        }
+    }
+    // A page which stays keeps its aliases, so the rest is validated again.
+    while let Err((key, message)) = validate_aliases(document, &staged) {
+        staged.retain(|page| page.key != key);
+        failed.push((key, ReloadError::DuplicateConflict(message)));
+    }
+    repair_duplicates(document, &mut staged);
+    replace_pages(document, staged);
+    failed
+}
+
+fn replace_pages(document: &mut Document, staged: Vec<StagedPage>) {
     for staged_page in &staged {
         for block_id in &staged_page.old_block_ids {
             document.remove_block(block_id);
@@ -62,8 +95,6 @@ pub fn reload_pages(
             document.insert_block(block);
         }
     }
-
-    Ok(reports)
 }
 
 fn stage_page(
@@ -110,8 +141,8 @@ fn stage_page(
 }
 
 /// No alias of a new version may name a page, or be an alias of a page which
-/// stays or of another new version.
-fn validate_aliases(document: &Document, staged: &[StagedPage]) -> Result<(), String> {
+/// stays or of another new version. The error names the rejected page.
+fn validate_aliases(document: &Document, staged: &[StagedPage]) -> Result<(), (PageKey, String)> {
     let replaced: HashSet<&PageKey> = staged.iter().map(|page| &page.key).collect();
     let mut taken: HashMap<PageKey, String> = HashMap::new();
     for page in document.pages() {
@@ -131,18 +162,20 @@ fn validate_aliases(document: &Document, staged: &[StagedPage]) -> Result<(), St
                 continue;
             }
             if let Some(existing) = document.get_page(alias) {
-                return Err(format!(
+                let message = format!(
                     "alias '{}' collides with page '{}'",
                     alias.as_str(),
                     existing.display_name
-                ));
+                );
+                return Err((staged_page.key.clone(), message));
             }
             if let Some(owner) = taken.get(alias) {
-                return Err(format!(
+                let message = format!(
                     "alias '{}' collides with alias on page '{}'",
                     alias.as_str(),
                     owner
-                ));
+                );
+                return Err((staged_page.key.clone(), message));
             }
         }
         for alias in aliases {

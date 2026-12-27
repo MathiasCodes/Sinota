@@ -12,6 +12,7 @@ use crate::core::persistence::{
     page_filename,
 };
 
+use super::group::reload_loadable_pages;
 use super::{ReloadError, import_new_page, reload_page};
 
 /// A conflict copy written next to the original page file.
@@ -188,28 +189,90 @@ pub struct ResolvedConflict {
     pub reload_pending: bool,
 }
 
-/// [`resolve_conflict_headless`] plus the data needed to tell the user.
-pub fn resolve_conflict_noted(
+/// Resolve the conflicts of several recovered pages together, so a block ID
+/// which moved between their files stays permanent
+/// (spec/96-file-reload.md section 3.3): first all copies are written, then the
+/// pages whose files are gone are removed, then the others are loaded at once.
+/// `without_copy` are pages which take their file with nothing to keep.
+///
+/// A page whose copy cannot be written or whose file cannot be loaded stays
+/// dirty. Returns the pages with a copy, in the order of `conflicts`.
+pub fn resolve_conflicts_together(
+    document: &mut Document,
+    conflicts: &[(PageKey, SaveConflictKind)],
+    without_copy: &[PageKey],
+    workspace_dir: &Path,
+    config: &AppConfig,
+    now: NaiveDateTime,
+) -> Vec<ResolvedConflict> {
+    let mut resolved = Vec::with_capacity(conflicts.len());
+    for (page_key, kind) in conflicts {
+        let page_name = document
+            .get_page(page_key)
+            .map(|page| page.display_name.clone())
+            .unwrap_or_else(|| page_key.as_str().to_string());
+        match copy_for_conflict(document, page_key, *kind, workspace_dir, config, now) {
+            Ok(copy) => resolved.push(ResolvedConflict {
+                page_key: page_key.clone(),
+                page_name,
+                kind: *kind,
+                copy,
+                reload_pending: false,
+            }),
+            Err(error) => crate::log_event!(
+                crate::core::logging::LogLevel::Warn,
+                "SAVE_CONFLICT_UNRESOLVED",
+                "page" => page_key.as_str(),
+                "error" => error.to_string()
+            ),
+        }
+    }
+
+    let mut load = without_copy.to_vec();
+    for conflict in &resolved {
+        match conflict.kind {
+            SaveConflictKind::Modified => load.push(conflict.page_key.clone()),
+            SaveConflictKind::Deleted => {
+                super::handle_deleted_page(document, &conflict.page_key);
+            }
+            SaveConflictKind::Unreadable => {}
+        }
+    }
+
+    let failed = reload_loadable_pages(document, &load, workspace_dir, config);
+    for (page_key, error) in &failed {
+        crate::log_event!(
+            crate::core::logging::LogLevel::Warn,
+            "RELOAD_FAILED",
+            "page" => page_key.as_str(),
+            "error" => error.to_string()
+        );
+    }
+    for page_key in &load {
+        if !failed.iter().any(|(failed_key, _)| failed_key == page_key) {
+            document.mark_page_clean(page_key);
+        }
+    }
+    for conflict in &mut resolved {
+        conflict.reload_pending = document
+            .get_page(&conflict.page_key)
+            .is_some_and(|page| page.dirty);
+    }
+    resolved
+}
+
+fn copy_for_conflict(
     document: &mut Document,
     page_key: &PageKey,
     kind: SaveConflictKind,
     workspace_dir: &Path,
     config: &AppConfig,
     now: NaiveDateTime,
-) -> std::io::Result<ResolvedConflict> {
-    let page_name = document
-        .get_page(page_key)
-        .map(|page| page.display_name.clone())
-        .unwrap_or_else(|| page_key.as_str().to_string());
-    let copy = resolve_conflict_headless(document, page_key, kind, workspace_dir, config, now)?;
-    let reload_pending = document.get_page(page_key).is_some_and(|page| page.dirty);
-    Ok(ResolvedConflict {
-        page_key: page_key.clone(),
-        page_name,
-        kind,
-        copy,
-        reload_pending,
-    })
+) -> std::io::Result<ConflictCopy> {
+    if kind == SaveConflictKind::Unreadable {
+        return Err(std::io::Error::other("page file state cannot be read"));
+    }
+    write_conflict_copy(document, page_key, workspace_dir, config, now)
 }
 
 /// Resolve a save conflict without any runtime state: write the conflict
@@ -226,10 +289,7 @@ pub fn resolve_conflict_headless(
     config: &AppConfig,
     now: NaiveDateTime,
 ) -> std::io::Result<ConflictCopy> {
-    if kind == SaveConflictKind::Unreadable {
-        return Err(std::io::Error::other("page file state cannot be read"));
-    }
-    let copy = write_conflict_copy(document, page_key, workspace_dir, config, now)?;
+    let copy = copy_for_conflict(document, page_key, kind, workspace_dir, config, now)?;
     match kind {
         SaveConflictKind::Modified => {
             if reload_page(document, page_key, workspace_dir, None, config).is_ok() {
