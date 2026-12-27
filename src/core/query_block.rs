@@ -5,7 +5,9 @@ use std::cell::Cell;
 
 use crate::core::config::LinkSchemeTable;
 use crate::core::document::{Block, BlockId, Document, Page, PageKey};
-use crate::core::format::{SpanStyle, extract_tag_key, parse_inline_markup};
+use crate::core::format::{
+    SpanStyle, extract_tag_key, parse_inline_markup, without_numbering_line,
+};
 use crate::core::templates::template_name;
 
 #[cfg(test)]
@@ -196,6 +198,12 @@ impl QueryResultValue {
             Self::BlockLink { display_name, .. } => display_name.as_str(),
         }
     }
+}
+
+/// Whether a block with this text shows the result of a query while it is not
+/// being edited.
+pub fn shows_query_result(text: &str) -> bool {
+    detect_query_block_body(&without_numbering_line(text)).is_some()
 }
 
 pub fn analyze_query_block(text: &str) -> Option<QueryBlock> {

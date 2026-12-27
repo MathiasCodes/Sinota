@@ -33,6 +33,7 @@ use crate::app::runtime::workspace_switch::{WorkspaceUiState, process_pending_wo
 use crate::core::commands::Command;
 use crate::core::commands::types::BoundaryDirection;
 use crate::core::logging::LogLevel;
+use crate::core::query_block::shows_query_result;
 use crate::core::view_mode::{SinglePageCursorContext, StreamCursorContext, ViewMode};
 use crate::core::view_state::PaneId;
 use crate::core::workspace_state::WorkspaceState;
@@ -442,14 +443,26 @@ fn dispatch_primary_click(
             }
             _ => crate::render::wrap::RenderMode::NonFocusedDisplay,
         };
-        if let Some(wrapped) = wrapped_block_for_click(
-            runtime_state,
-            &config.editor,
-            block_id,
-            revision,
-            render_mode,
-        ) && let Ok(byte_offset) = wrapped.click_byte_offset(line_index, char_offset_in_line)
+        let byte_offset = if render_mode == crate::render::wrap::RenderMode::NonFocusedDisplay
+            && shows_query_result(&block.text_content())
         {
+            // A place in the result has no counterpart in the text of the query.
+            Some(0)
+        } else {
+            wrapped_block_for_click(
+                runtime_state,
+                &config.editor,
+                block_id,
+                revision,
+                render_mode,
+            )
+            .and_then(|wrapped| {
+                wrapped
+                    .click_byte_offset(line_index, char_offset_in_line)
+                    .ok()
+            })
+        };
+        if let Some(byte_offset) = byte_offset {
             execute_mouse_command_with_context(
                 executor,
                 runtime_state,
@@ -2397,6 +2410,88 @@ mod tests {
             executor.pane_state.reference().unwrap().state.scroll_top,
             32
         );
+    }
+
+    /// A numbered query block too: its numbering line is hidden.
+    #[test]
+    fn a_click_on_a_query_result_reaches_the_query_block() {
+        let query = "{{query\nFROM pages\nVIEW LIST\n}}";
+        for text in [query.to_string(), format!("{query}\nlist:: numbered")] {
+            let mut document = crate::core::document::Document::new();
+            let page = PageKey::from_name("Page");
+            document.get_or_create_page("Page".to_string());
+            let first = document.create_block_with_text("text");
+            let result = document.create_block_with_text(&text);
+            document.add_root_block_to_page(&page, first);
+            document.add_root_block_to_page(&page, result);
+            let mut executor = CommandExecutor::with_document_and_cursor(
+                document,
+                crate::core::cursor::Cursor::new(first, 0),
+                Rc::new(RefCell::new(LinkIndex::new())),
+                1000,
+            );
+            let config = AppConfig::default();
+            let mut runtime_state = AppRuntimeState::new_with_workspace_watch(
+                &config,
+                config.visual.clone(),
+                Path::new("/tmp"),
+                &executor,
+                false,
+            );
+            runtime_state.workspace_ready = true;
+            let link_index = Rc::new(RefCell::new(LinkIndex::new()));
+
+            for select in [true, false] {
+                if select {
+                    assert!(executor.execute(Command::EnterSelectionMode).success);
+                } else {
+                    executor.set_editor_mode(crate::core::commands::EditorMode::Edit {
+                        cursor: crate::core::cursor::Cursor::new(first, 0),
+                        char_selection: None,
+                    });
+                }
+                let mut terminal =
+                    ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 20)).unwrap();
+                terminal
+                    .draw(|frame| {
+                        let _ = crate::app::runtime::render_cycle::test_render_viewport_content(
+                            frame,
+                            Rect::new(0, 0, 100, 20),
+                            crate::app::runtime::render_cycle::TestViewportRenderContext {
+                                config: &config,
+                                workspace_dir: Path::new("/tmp"),
+                                current_wrap_width: 100,
+                                allow_prepared_rows_reuse: false,
+                                source_reveal_block: None,
+                                inline_image_machine:
+                                    &crate::ui::inline_images::InlineImageRenderMachine::Disabled,
+                                link_index: &link_index,
+                                executor: &mut executor,
+                                runtime_state: &mut runtime_state,
+                            },
+                        );
+                    })
+                    .unwrap();
+                let row = runtime_state
+                    .last_page_rows
+                    .iter()
+                    .position(|row| {
+                        matches!(row, crate::ui::renderer::PageVisualRow::Content(content)
+                            if content.block_id == result)
+                    })
+                    .expect("row of the query result");
+
+                dispatch_primary_click(&mut executor, &mut runtime_state, &config, 6, row as u16);
+
+                if select {
+                    assert_eq!(executor.selected_block(), Some(result), "{text}");
+                } else {
+                    let mode = executor.editor_mode();
+                    let cursor = mode.cursor().unwrap();
+                    assert_eq!((cursor.block_id, cursor.byte_offset), (result, 0));
+                }
+            }
+        }
     }
 
     /// Spec 180 §3.5, TC-28: a click on a cockpit child row selects the task

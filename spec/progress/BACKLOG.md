@@ -21,6 +21,8 @@ fixed, decided or moved to a task file; Git history is the archive.
   the second is recovered at the next opening, as a conflict copy (`spec/95` §10.4).
 - **To confirm: loaded page excluded since**: if a changed `.gitignore` excludes the file of a
   loaded page, the page stays loaded until the next start (`spec/95` §2.1.1).
+- **To confirm: click on a query result**: in Edit mode it puts the cursor at the start of
+  the query text (`spec/20` §10.3).
 - **Deleting a page whose file changed outside**: `execute_confirm_delete_page` deletes the
   file without comparing it with the loaded version. With `system_trash_auto` the external
   version is in the trash, with `hard_delete` it is gone. Whether deleting should be
@@ -136,8 +138,6 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Block excerpt of a deleted page**: deleting a page removes only its `SinglePage`
   targets from the other pane and the navigation history (`remove_single_page_target`).
   Going back to an excerpt of it then probably opens the deleted page as an empty one.
-- **Clicks on query blocks**: clicks on non-focused query blocks probably do
-  nothing (freshness stamp missing in the click lookup).
 - **Numbering line between table rows**: with a hand-typed `list:: numbered`
   between table rows, table row selection and the table editor see only the rows
   above it.

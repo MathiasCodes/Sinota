@@ -10,7 +10,6 @@ After the tests by hand, the user decides on the next packages of backlog defect
 
 6. Block IDs and open code fences
 7. Needless conflict copies and lost or repeated alerts
-8. Clicks on query blocks
 9. What is left on disconnected drives
 
 ## Waiting for the user
@@ -87,6 +86,8 @@ After the tests by hand, the user decides on the next packages of backlog defect
 - Test by hand, if possible on Windows and there also on a network drive: change only the
   case of a page name in the rename dialog. The file must get the new spelling, and no
   warning or conflict copy may appear.
+- Test by hand: click on the result of a query block. In Select mode the block must be
+  selected, in Edit mode its query text must appear with the cursor at the start.
 - Run `./check-docker.sh` once; agents have no access to Docker. It has to install
   cargo-deny, and tests which rely on file permissions have to pass or skip as root.
 - Other decisions: see the first section of the backlog.

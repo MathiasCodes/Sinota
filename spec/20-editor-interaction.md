@@ -1347,6 +1347,8 @@ Mouse events are captured via crossterm and processed in the event loop.
 **Edge Cases:**
 - **Empty Block:** Position cursor at offset 0
 - **Empty Page:** Position cursor at offset 0 of first block
+- **Result of a query block:** Position cursor at the start of the raw query text, as a
+  place in the result has no counterpart there. In Select mode, select the query block
 - **Click on Header (Page/Date):** Jump to first character of first block on that page/day
 - **Click Right of Text:** Position cursor at end of visual line
 - **Block References:** A non-focused block shows the text of a referenced block
