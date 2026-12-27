@@ -60,6 +60,9 @@ pub struct UnreadableArtifact {
 /// pages.
 #[derive(Debug, Default)]
 pub struct RecoveryFallbacks {
+    /// The artifact in the workspace was read. It may be removed like those in
+    /// `applied`.
+    pub in_workspace: bool,
     pub unreadable: Option<UnreadableArtifact>,
     /// Recovered. They may be removed once their pages are saved or written to
     /// another artifact.

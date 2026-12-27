@@ -22,9 +22,11 @@ use super::state::AppRuntimeState;
 /// What is known about the stored text of this session.
 #[derive(Debug, Default)]
 pub(crate) struct RecoveryState {
-    /// Last attempt to store it. Set while an artifact may exist in the
-    /// workspace.
+    /// Last attempt to store it.
     pub(crate) last_snapshot: Option<Instant>,
+    /// An artifact of this session, or one it has recovered, may be in the
+    /// workspace.
+    may_be_in_workspace: bool,
     /// The artifact of this session outside the workspace.
     own_fallback: Option<PathBuf>,
     /// Those of earlier sessions, or of one still running, whose text this
@@ -61,6 +63,7 @@ pub(super) fn store_recovery(
     if !recovery.foreign_in_workspace
         && !is_workspace_disconnected(document, workspace_dir, &config.persistence)
     {
+        recovery.may_be_in_workspace = true;
         match write_recovery_artifact_excluding(document, workspace_dir, excluded) {
             Ok(pages) => {
                 remove_own_fallback(recovery);
@@ -117,7 +120,7 @@ pub(super) fn store_recovery(
 
 /// Whether [`clear_recovery`] may have something to remove.
 pub(super) fn may_be_stored(recovery: &RecoveryState) -> bool {
-    recovery.last_snapshot.is_some()
+    recovery.may_be_in_workspace
         || recovery.own_fallback.is_some()
         || !recovery.recovered_fallbacks.is_empty()
 }
@@ -133,7 +136,6 @@ pub(super) fn clear_recovery(
     remove_recovered_fallbacks(recovery);
     recovery.failure_shown = false;
     if recovery.foreign_in_workspace {
-        recovery.last_snapshot = None;
         return;
     }
     if is_workspace_disconnected(document, workspace_dir, &config.persistence) {
@@ -141,7 +143,10 @@ pub(super) fn clear_recovery(
         return;
     }
     match clear_recovery_artifact(workspace_dir) {
-        Ok(()) => recovery.last_snapshot = None,
+        Ok(()) => {
+            recovery.last_snapshot = None;
+            recovery.may_be_in_workspace = false;
+        }
         Err(error) => log_failure("RECOVERY_CLEAR_FAILED", workspace_dir, &error),
     }
 }
@@ -178,6 +183,7 @@ pub(crate) fn take_over_fallbacks(
     found: RecoveryFallbacks,
 ) {
     runtime_state.recovery = RecoveryState {
+        may_be_in_workspace: found.in_workspace,
         recovered_fallbacks: found.applied,
         foreign_in_workspace: found.unreadable.as_ref().is_some_and(|kept| kept.in_place),
         ..Default::default()

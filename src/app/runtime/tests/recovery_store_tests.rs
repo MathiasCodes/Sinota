@@ -353,6 +353,46 @@ fn a_fallback_whose_text_is_in_a_conflict_copy_is_removed() {
     assert_eq!(files.count(), 4);
 }
 
+/// Otherwise every opening would recover it again and write another copy.
+#[test]
+fn an_artifact_whose_text_is_in_a_conflict_copy_is_removed() {
+    let mut session = Session::new();
+    session.tick();
+    fs::write(session.workspace.join("pages/A.md"), "- external\n").unwrap();
+    let mut session = session.restart();
+    assert_eq!(session.text("A"), "external");
+    assert_eq!(session.executor.document.dirty_page_count(), 0);
+    assert!(session.artifact_in_workspace());
+
+    session.tick();
+
+    assert!(!session.artifact_in_workspace());
+    let session = session.restart();
+    let files = fs::read_dir(session.workspace.join("pages")).unwrap();
+    assert_eq!(files.count(), 4);
+}
+
+/// The name of the copy is too long for a file, that of the page is not.
+#[test]
+fn an_artifact_stays_while_no_conflict_copy_can_be_written() {
+    let name = "x".repeat(230);
+    let session = Session::new();
+    let file = session.workspace.join(format!("pages/{name}.md"));
+    fs::write(&file, "- text\n").unwrap();
+    let mut session = session.restart();
+    session.edit(&name, "my ");
+    session.tick();
+    fs::write(&file, "- external\n").unwrap();
+    let mut session = session.restart();
+    assert_eq!(session.text(&name), "my text");
+
+    session.tick();
+
+    assert!(session.artifact_in_workspace());
+    assert_eq!(fs::read_to_string(&file).unwrap(), "- external\n");
+    assert_eq!(session.restart().text(&name), "my text");
+}
+
 /// The artifact of the first session cannot be read when the second one starts.
 /// A folder in its place stands in for a file which another program locks.
 #[test]

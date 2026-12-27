@@ -467,6 +467,7 @@ pub fn recover_pages(
         recovered.fallbacks.unreadable = Some(keep_unreadable(path, error));
         None
     });
+    recovered.fallbacks.in_workspace = in_workspace.is_some();
     let (snapshots, texts) = choose_snapshots(in_workspace, outside, &mut recovered.fallbacks);
     if let Some(workspace) = document.loaded_workspace.as_mut() {
         workspace.recovered = texts;

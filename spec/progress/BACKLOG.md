@@ -155,10 +155,6 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Second conflict copy after a rename**: `conflict_copy_records` keeps the old page
   key. If a copy was written but the external version could not be loaded, renaming the
   page writes another copy, against `spec/96` §4.3 step 6.
-- **Second conflict copy after a recovery**: if every recovered page was a conflict, no
-  page is dirty afterwards and the recovery artifact stays on disk
-  (`persistence_tick.rs`, `workspace_switch.rs`). After a switch away or another crash,
-  the next opening recovers the pages again and writes another copy of each.
 - **Conflict copy after a crash right after a save**: if the crash comes after the page file
   was written, but before the recovery artifact is updated, the next start takes the own
   save for an external change. A page's first save is not affected.

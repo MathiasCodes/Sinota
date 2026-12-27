@@ -1225,6 +1225,8 @@ History-pruning isolation rule:
   This explicit recovery overlay is the only exception to post-Git base-snapshot
   equality and is not a startup Git divergence.
 - Recovery scope is page-content durability only; no block-level trash/safety-net semantics.
+- An artifact is removed once none of its text is unsaved, also if all of it became conflict
+  copies when it was recovered. The next opening would otherwise write the copies again.
 - An artifact in the workspace which cannot be read is never overwritten or removed, and an
   alert names it. If its content is damaged, it is renamed to `damaged-<id>.json` in the
   same directory, for the user to inspect. If it cannot be read for another reason, or not
