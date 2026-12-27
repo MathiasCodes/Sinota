@@ -32,6 +32,7 @@ mod navigation_history;
 mod offset_validity;
 mod page_open;
 mod pipeline;
+mod returned_ids;
 mod selection;
 mod split_view;
 pub(crate) mod structure;

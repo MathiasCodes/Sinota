@@ -467,6 +467,7 @@ impl CommandExecutor {
                 index.remove_block_links(block_id);
             }
         }
+        self.document.release_block_ids(&to_remove);
         for block_id in to_remove.iter().rev() {
             self.document.remove_block(block_id);
             self.wrap_cache.invalidate_block(*block_id);

@@ -9,7 +9,7 @@ use crate::core::config::AppConfig;
 use crate::core::document::{Document, PageKey, PageOrigin};
 use crate::core::persistence::{
     PageFile, PersistenceError, SaveConflictKind, content_root_dir_for_page, disconnected_folder,
-    page_filename,
+    page_filename, return_released_block_ids,
 };
 
 use super::group::reload_loadable_pages;
@@ -258,6 +258,8 @@ pub fn resolve_conflicts_together(
             .get_page(&conflict.page_key)
             .is_some_and(|page| page.dirty);
     }
+    // After the loop above: a returned ID can make a loaded page dirty again.
+    return_released_block_ids(document, workspace_dir, &config.persistence);
     resolved
 }
 
@@ -301,6 +303,7 @@ pub fn resolve_conflict_headless(
         }
         SaveConflictKind::Unreadable => {}
     }
+    return_released_block_ids(document, workspace_dir, &config.persistence);
     Ok(copy)
 }
 

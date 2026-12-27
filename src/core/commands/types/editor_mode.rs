@@ -463,6 +463,41 @@ fn is_tag_body_char(ch: char) -> bool {
 }
 
 impl EditorMode {
+    /// Let cursor and selection follow a block whose ID changed.
+    pub(crate) fn replace_block_id(&mut self, old: BlockId, new: BlockId) {
+        let swap = |id: &mut BlockId| {
+            if *id == old {
+                *id = new;
+            }
+        };
+        match self {
+            EditorMode::Edit { cursor, .. } => swap(&mut cursor.block_id),
+            EditorMode::Select {
+                selected_block,
+                multi_block_selection,
+                table_row_selection,
+            } => {
+                if let Some(id) = selected_block {
+                    swap(id);
+                }
+                if let Some(selection) = multi_block_selection {
+                    swap(&mut selection.anchor_block_id);
+                    selection.selected_block_ids.iter_mut().for_each(swap);
+                }
+                if let Some(id) = table_row_selection
+                    .as_mut()
+                    .and_then(|selection| selection.source_block_id.as_mut())
+                {
+                    swap(id);
+                }
+            }
+            EditorMode::Visual { anchor, head } => {
+                swap(&mut anchor.block_id);
+                swap(&mut head.block_id);
+            }
+        }
+    }
+
     /// Get a reference to the cursor if in Edit mode
     ///
     /// Returns `Some(&cursor)` if in Edit mode, `None` otherwise.

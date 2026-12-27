@@ -527,6 +527,8 @@ pub fn recover_pages(
             .iter()
             .map(|block| block.id)
             .collect();
+        // A block moved to a page recovered earlier can get its ID back.
+        document.release_block_ids(&old_block_ids);
         for block_id in old_block_ids {
             document.remove_block(&block_id);
         }
@@ -558,7 +560,7 @@ pub fn recover_pages(
         super::log_within_file_duplicates(&page_key, &page_file.duplicate_id_repairs);
 
         // Blocks of other pages keep their IDs; the recovered copy becomes temporary.
-        super::make_cross_page_duplicates_temporary(
+        let copies = super::make_cross_page_duplicates_temporary(
             &mut recovered_page,
             &mut recovered_blocks,
             |id| {
@@ -571,6 +573,7 @@ pub fn recover_pages(
                 )
             },
         );
+        document.record_copied_ids(copies);
 
         document.insert_page(recovered_page);
         for (_, block) in recovered_blocks {

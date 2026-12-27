@@ -16,13 +16,19 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Line breaks in table-cell links**: `spec/70` §3.1.
 - **Enter after a task title**: whether Enter at the end of the title should keep
   the task's `due::`, `priority::` and `time::` lines. They move into the new block.
+- **Copies which do not get their block ID back**: `spec/95` §10.3 does not settle these
+  cases, and the copy keeps a temporary ID in each: the original is moved to another
+  workspace; the copy was saved without the line and is then reloaded; the copy is deleted
+  as a single block at that moment and comes back with Undo; the original block was deleted
+  singly before its page went away (`copied_ids.rs`).
 
 ## Can change content or structure
 
-- **Block ID lost after a move and a crash**: `recover_pages` (`recovery.rs`) inserts the
-  pages one by one. If a block was moved from page A to B in Sinota, neither was saved and B
-  comes first in the artifact, A from the disk probably still holds its ID. The block on B
-  then becomes a temporary copy, and the next save drops its `id::` line.
+- **ID given back while quitting or switching**: if resolving a conflict at shutdown gives a
+  copy its block ID back (`resolve_conflict_headless`), the `id::` line reaches only the
+  recovery artifact. If the file is changed before the next start, a needless conflict copy
+  appears and the ID is lost. A workspace switch does not write the line at all. Saving the
+  pages which became dirty in that loop once more would fix it.
 - **Unreadable artifact in the state directory**: only the log names it (`read_fallbacks` in
   `recovery_fallback.rs`), because the workspace it belongs to is not known. It is kept.
 - **Foreign file removed by an aborted move**: `undo_move` (`lifecycle.rs`) removes every
@@ -118,6 +124,9 @@ fixed, decided or moved to a task file; Git history is the archive.
   stored text as offsets in the resolved text (`add_page_search_spans`). Syntax
   colours of a code block there can be shifted after the referenced text changes
   (highlight cache in `span_helpers.rs`).
+- **Old syntax colours after a reload**: `highlight_cache` is keyed by block ID and revision,
+  and loaded blocks start at revision 0. A code block with an `id::` line whose text changed
+  outside Sinota can probably keep its old colours until it is edited.
 - **Language label width**: the borderless `[lang]` label is not reserved in the
   wrap width.
 - **Line-number width**: several snippets in one block share the line-number width

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 use super::super::*;
-use crate::core::document::{BlockId, BlockIdType, PageKey};
+use crate::core::document::{Block, BlockId, BlockIdType, PageKey};
 use crate::core::persistence::{recovery_artifact_path_for_tests, write_recovery_artifact};
 
 const ID_A: &str = "11111111-1111-4111-8111-111111111111";
@@ -47,8 +47,14 @@ fn leave_unsaved(workspace: &Path, names: &[&str]) {
         block.insert_text(0, "unsaved ");
         document.mark_page_dirty(&page_key);
     }
+    write_artifact_in_order(&document, workspace, names);
+}
+
+/// Write the recovery artifact of the pages `names`, which lists them in this
+/// order.
+fn write_artifact_in_order(document: &Document, workspace: &Path, names: &[&str]) {
     assert_eq!(
-        write_recovery_artifact(&document, workspace).unwrap(),
+        write_recovery_artifact(document, workspace).unwrap(),
         names.len()
     );
 
@@ -203,6 +209,35 @@ fn page_whose_copy_cannot_be_written_does_not_keep_others_from_loading() {
 }
 
 #[test]
+fn copy_among_recovered_pages_gets_its_id_once_the_other_page_is_loaded() {
+    let workspace = TempDir::new().unwrap();
+    let root = workspace.path();
+    // The name of the copy is too long for the file system.
+    let long = "L".repeat(240);
+    write_page(root, &long, "a", ID_A);
+    write_page(root, "B", "b", ID_B);
+    leave_unsaved(root, &["B", &long]);
+    rename_page(root, &long, "tmp");
+    rename_page(root, "B", &long);
+    rename_page(root, "tmp", "B");
+    let config = AppConfig::default();
+    let mut document = open(root).document;
+    let copy = document
+        .get_page(&PageKey::from_name("B"))
+        .unwrap()
+        .root_blocks[0];
+    assert!(!document.get_block(&copy).unwrap().is_permanent());
+
+    let key = PageKey::from_name(&long);
+    crate::core::reload::reload_page(&mut document, &key, root, None, &config).unwrap();
+    document.mark_page_clean(&key);
+    crate::core::persistence::return_released_block_ids(&mut document, root, &config.persistence);
+
+    assert_permanent_block(&document, &long, ID_B, "b");
+    assert_permanent_block(&document, "B", ID_A, "a");
+}
+
+#[test]
 fn page_with_rejected_file_does_not_keep_others_from_loading() {
     let workspace = TempDir::new().unwrap();
     let root = workspace.path();
@@ -233,4 +268,31 @@ fn page_with_rejected_file_does_not_keep_others_from_loading() {
         .collect();
     assert_eq!(pending, [true, false, false]);
     assert!(document.get_page(&PageKey::from_name("C")).unwrap().dirty);
+}
+
+#[test]
+fn block_moved_between_unsaved_pages_keeps_its_id() {
+    for order in [["A", "B"], ["B", "A"]] {
+        let workspace = TempDir::new().unwrap();
+        let root = workspace.path();
+        fs::create_dir_all(root.join("pages")).unwrap();
+        let a = format!("- moved\n  id:: {ID_A}\n- stays\n");
+        fs::write(page_path(root, "A"), a).unwrap();
+        fs::write(page_path(root, "B"), "- text\n").unwrap();
+        let mut document = load_document(root, &AppConfig::default()).unwrap();
+        let moved = BlockId::from_str(ID_A).unwrap();
+        let (from, to) = (PageKey::from_name("A"), PageKey::from_name("B"));
+        assert!(document.remove_root_block_from_page(&from, &moved));
+        assert!(document.add_root_block_to_page(&to, moved));
+        document.mark_page_dirty(&from);
+        document.mark_page_dirty(&to);
+        write_artifact_in_order(&document, root, &order);
+
+        let document = open(root).document;
+
+        let block = document.get_block(&moved);
+        assert!(block.is_some_and(Block::is_permanent), "{order:?}");
+        assert_eq!(document.find_page_of_block(&moved).unwrap().key, to);
+        assert!(document.get_page(&to).unwrap().dirty, "{order:?}");
+    }
 }

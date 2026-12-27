@@ -169,6 +169,7 @@ pub fn handle_deleted_page(document: &mut Document, page_key: &PageKey) -> Optio
         .collect();
 
     let blocks_removed = block_ids.len();
+    document.release_block_ids(&block_ids);
 
     // Remove all blocks
     for block_id in &block_ids {
@@ -259,9 +260,12 @@ pub fn import_new_page(
 
     // Repair only after the import is accepted, so a rejected import logs nothing.
     crate::core::persistence::log_within_file_duplicates(page_key, &page_file.duplicate_id_repairs);
-    crate::core::persistence::make_cross_page_duplicates_temporary(&mut page, &mut blocks, |id| {
-        other_page_owner(document, id, &std::collections::HashSet::new())
-    });
+    let copies = crate::core::persistence::make_cross_page_duplicates_temporary(
+        &mut page,
+        &mut blocks,
+        |id| other_page_owner(document, id, &std::collections::HashSet::new()),
+    );
+    document.record_copied_ids(copies);
 
     let blocks_imported = blocks.len();
 

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use crate::core::document::{Block, BlockId, Document, LoadedWorkspace, Page, PageKey, PageOrigin};
 use crate::core::logging::LogLevel;
-use crate::core::mounts::load_workspace_mounts_into_cache;
+use crate::core::mounts::{load_workspace_mounts, load_workspace_mounts_into_cache};
 
 use super::{PageFile, PersistenceError, WorkspaceGitignore, journal_date_from_filename};
 
@@ -123,9 +123,12 @@ pub(super) fn load_document(
     let mut block_owners: HashMap<BlockId, String> = HashMap::new();
     for mut loaded in loaded_pages {
         super::log_within_file_duplicates(&loaded.page.key, &loaded.duplicate_id_repairs);
-        super::make_cross_page_duplicates_temporary(&mut loaded.page, &mut loaded.blocks, |id| {
-            block_owners.get(id).cloned()
-        });
+        let copies = super::make_cross_page_duplicates_temporary(
+            &mut loaded.page,
+            &mut loaded.blocks,
+            |id| block_owners.get(id).cloned(),
+        );
+        document.record_copied_ids(copies);
         for id in loaded.blocks.keys() {
             block_owners.insert(*id, loaded.page.key.as_str().to_string());
         }
@@ -152,13 +155,51 @@ fn local_page_path(path: &Path, workspace_dir: &Path) -> PathBuf {
 /// Fixed load order: root load order, then the root-relative path in byte order.
 fn sort_loaded_pages(loaded_pages: &mut [LoadedPage]) {
     loaded_pages.sort_by(|a, b| {
-        compare_load_order((a.root_index, &a.sort_key), (b.root_index, &b.sort_key))
+        compare_load_order(
+            &(a.root_index, a.sort_key.as_str()),
+            &(b.root_index, b.sort_key.as_str()),
+        )
     });
 }
 
-fn compare_load_order(a: (usize, &str), b: (usize, &str)) -> std::cmp::Ordering {
+/// Order of two `(root index, root-relative path)` keys.
+pub(super) fn compare_load_order(
+    a: &(usize, impl AsRef<str>),
+    b: &(usize, impl AsRef<str>),
+) -> std::cmp::Ordering {
     a.0.cmp(&b.0)
-        .then_with(|| a.1.as_bytes().cmp(b.1.as_bytes()))
+        .then_with(|| a.1.as_ref().as_bytes().cmp(b.1.as_ref().as_bytes()))
+}
+
+/// The load order key of a page of the document, as [`load_document`] assigns
+/// it: journal folder, pages folder, workspace root, then the mounts.
+pub(super) fn page_load_order(
+    page: &Page,
+    workspace_dir: &Path,
+    config: &crate::core::config::PersistenceConfig,
+) -> (usize, String) {
+    if let PageOrigin::Mounted {
+        mount_alias,
+        relative_path,
+    } = &page.origin
+    {
+        let mounts = load_workspace_mounts(workspace_dir).unwrap_or_default();
+        let index = mounts
+            .iter()
+            .position(|mount| &mount.alias == mount_alias)
+            .unwrap_or(mounts.len());
+        return (3 + index, relative_sort_key(Path::new(""), relative_path));
+    }
+    let path =
+        super::page_file_path_for_page(page, workspace_dir, config, false).unwrap_or_default();
+    let (index, root) = if matches!(page.origin, PageOrigin::LocalJournal) {
+        (0, workspace_dir.join(&config.journal_directory))
+    } else if path.starts_with(workspace_dir.join(&config.pages_directory)) {
+        (1, workspace_dir.join(&config.pages_directory))
+    } else {
+        (2, workspace_dir.to_path_buf())
+    };
+    (index, relative_sort_key(&root, &path))
 }
 
 /// Path relative to its root with components joined by `/`, so the load order
@@ -466,7 +507,7 @@ mod order_tests {
             (0, "sub/x.md"),
             (2, "0.md"),
         ];
-        entries.sort_by(|a, b| compare_load_order(*a, *b));
+        entries.sort_by(compare_load_order);
         assert_eq!(
             entries,
             vec![(0, "sub/x.md"), (0, "sub0.md"), (1, "a.md"), (2, "0.md")]

@@ -22,6 +22,7 @@ use crate::core::config::LinkSchemeTable;
 use crate::core::query_block::QueryResultTable;
 use crate::core::text::TextBuffer;
 
+mod copied_ids;
 mod integrity;
 mod journal_frontmatter;
 mod line_ending;
@@ -557,6 +558,11 @@ pub struct Document {
     /// Blocks with temporary IDs are not persisted (regenerated on load)
     permanent_block_ids: std::collections::HashSet<BlockId>,
 
+    /// Former IDs of temporary-ID copies, by the ID of the copy.
+    copied_ids: HashMap<BlockId, BlockId>,
+    /// Former IDs whose block was removed or replaced, not yet given back.
+    released_ids: std::collections::HashSet<BlockId>,
+
     /// Monotonic counter for page dirty generations.
     next_dirty_generation: u64,
 
@@ -589,6 +595,8 @@ impl Document {
             pages: HashMap::new(),
             root_block_page_index: HashMap::new(),
             permanent_block_ids: std::collections::HashSet::new(),
+            copied_ids: HashMap::new(),
+            released_ids: std::collections::HashSet::new(),
             next_dirty_generation: 1,
             query_result_cache: RefCell::new(HashMap::new()),
             content_block_key_cache: RefCell::new(None),

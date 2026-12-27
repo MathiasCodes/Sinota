@@ -4,15 +4,14 @@
 
 Package 6 of the backlog defects, block IDs and open code fences, is analysed and specified.
 Its open task files are in `spec/tasks/`. The fixes for the last code review and the first
-one of package 6 wait for the tests by hand below.
+two of package 6 wait for the tests by hand below.
 
 ## Next
 
 Implement the tasks of package 6 in this order, each as a simple bugfix:
 
-1. `FIX-copied-file-ids`
-2. `FIX-fences-copy-merge`
-3. `FIX-dash-line-ids`
+1. `FIX-fences-copy-merge`
+2. `FIX-dash-line-ids`
 
 After the tests by hand, the user decides on the next packages of backlog defects:
 
@@ -23,6 +22,9 @@ After the tests by hand, the user decides on the next packages of backlog defect
 
 - Set `jobs = 4` under `[build]` in `~/.cargo/config.toml`, so that builds cannot
   exhaust the memory even if an agent forgets the limit in `AGENTS.md`.
+- Before the tests by hand, build the release again (`cargo build --release --locked -j 4`):
+  the present `target/release/sinota` lacks the fixes of package 6.
+- Before the next push, run the full `./check.sh` outside the agent sandbox.
 - Test by hand: add `pages/Hidden.md` to `.gitignore` of the workspace, create that file
   with a text and start Sinota. Follow a link `[[Hidden]]` and type at once. The file must
   stay as it is, a conflict copy must hold your text and a warning must name both. Without
@@ -60,6 +62,10 @@ After the tests by hand, the user decides on the next packages of backlog defect
   must show it only once. Then change its file outside Sinota; the page must follow.
 - Test by hand: rename the file of a page with a referenced block outside Sinota. Quick
   Open must show only the new name, and the block reference must still work.
+- Test by hand: copy the file of a page with a referenced block outside Sinota, open the copy
+  and type into that block. Wait for the autosave, then delete the original file. The cursor
+  and your text must stay, the block reference must lead to the copy, and a few seconds later
+  the `id::` line must be in its file.
 - Test by hand: swap the file names of two pages with referenced blocks outside Sinota.
   Each page must show the text of its file. Edit both, wait for the autosave: the block
   references must still work and the `id::` lines must still be in the files.

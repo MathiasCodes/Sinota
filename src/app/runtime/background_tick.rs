@@ -35,6 +35,7 @@ use super::page_relocation::{
     PageLocation, location_at, other_file_of_page, page_places, takeover_location,
 };
 use super::page_takeover::{MemberCopy, TakeoverContext, prepare_takeover};
+use super::returned_ids::return_released_block_ids;
 use super::state::AppRuntimeState;
 
 const MAX_FILE_EVENTS_PER_TICK: usize = 8;
@@ -170,6 +171,10 @@ pub(crate) fn process_background_tick(
         runtime_state.wrap_cache.clear();
         runtime_state.format_cache.clear();
     }
+
+    // After the excerpt check: an excerpt of a removed page does not move to
+    // the copy which gets its root's ID back.
+    result.file_events_processed |= return_released_block_ids(executor, runtime_state);
 
     if let Some(worker) = git_worker
         && let Some(update) = worker.try_recv()

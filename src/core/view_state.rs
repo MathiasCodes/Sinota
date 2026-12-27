@@ -47,6 +47,24 @@ impl ViewTarget {
             _ => {}
         }
     }
+
+    /// Whether this is a block excerpt whose root block has been removed.
+    pub(crate) fn is_excerpt_without_root(&self, document: &Document) -> bool {
+        matches!(
+            self,
+            ViewTarget::BlockExcerpt { root_block_id, .. }
+                if document.get_block(root_block_id).is_none()
+        )
+    }
+
+    /// Let a block excerpt follow its root block whose ID changed.
+    pub(crate) fn replace_block_id(&mut self, old: BlockId, new: BlockId) {
+        if let ViewTarget::BlockExcerpt { root_block_id, .. } = self
+            && *root_block_id == old
+        {
+            *root_block_id = new;
+        }
+    }
 }
 
 /// Stable runtime identity of one of Sinota's at-most-two pane slots.
@@ -193,6 +211,15 @@ impl PaneState {
         changed
     }
 
+    /// Replace a block ID in both panes and their local histories.
+    pub(crate) fn replace_block_id(&mut self, old: BlockId, new: BlockId) {
+        for pane in std::iter::once(&mut self.primary).chain(&mut self.reference) {
+            pane.target.replace_block_id(old, new);
+            pane.state.replace_block_id(old, new);
+            pane.navigation_history.replace_block_id(old, new);
+        }
+    }
+
     /// Keep both runtime pane slots and their local histories aligned with a
     /// page rename. Pane identity is deliberately independent of active role.
     pub fn remap_single_page_target(&mut self, old_key: &PageKey, new_key: &PageKey) {
@@ -302,6 +329,20 @@ pub(crate) fn normalize_view_state_references(
     if let Some(replacement) = replacement {
         state.editor_mode = replacement;
         state.preferred_visual_x = None;
+        changed = true;
+    }
+    // A selected query result row whose source block is gone keeps its
+    // position. Without a source it can only be matched by row index.
+    if let EditorMode::Select {
+        table_row_selection: Some(selection),
+        ..
+    } = &mut state.editor_mode
+        && selection
+            .source_block_id
+            .is_some_and(|block_id| !valid(block_id))
+    {
+        selection.source_page_key = None;
+        selection.source_block_id = None;
         changed = true;
     }
     if state.single_page_cursor_context == SinglePageCursorContext::Backlinks {
@@ -445,6 +486,14 @@ impl ViewState {
         }
     }
 
+    /// Replace a block ID in the input state and the block to reveal.
+    pub(crate) fn replace_block_id(&mut self, old: BlockId, new: BlockId) {
+        self.editor_mode.replace_block_id(old, new);
+        if self.source_reveal_block == Some(old) {
+            self.source_reveal_block = Some(new);
+        }
+    }
+
     pub fn with_tasks_overview_task_position(mut self, task_position: Option<usize>) -> Self {
         self.tasks_overview_task_position = task_position;
         self
@@ -540,6 +589,17 @@ impl ViewStateStore {
 
     pub fn remove_single_page_target(&mut self, page_key: &PageKey) {
         self.inner.remove(&ViewTarget::SinglePage(page_key.clone()));
+    }
+
+    pub(crate) fn replace_block_id(&mut self, old: BlockId, new: BlockId) {
+        self.inner = std::mem::take(&mut self.inner)
+            .into_iter()
+            .map(|(mut target, mut state)| {
+                target.replace_block_id(old, new);
+                state.replace_block_id(old, new);
+                (target, state)
+            })
+            .collect();
     }
 }
 

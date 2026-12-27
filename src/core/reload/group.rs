@@ -85,6 +85,7 @@ pub(super) fn reload_loadable_pages(
 
 fn replace_pages(document: &mut Document, staged: Vec<StagedPage>) {
     for staged_page in &staged {
+        document.release_block_ids(&staged_page.old_block_ids);
         for block_id in &staged_page.old_block_ids {
             document.remove_block(block_id);
         }
@@ -188,7 +189,8 @@ fn validate_aliases(document: &Document, staged: &[StagedPage]) -> Result<(), (P
 /// A block ID owned by a page which stays, or by another new version, stays
 /// there; the other copy becomes temporary. A page which keeps an ID in its new
 /// version has priority.
-fn repair_duplicates(document: &Document, staged: &mut [StagedPage]) {
+fn repair_duplicates(document: &mut Document, staged: &mut [StagedPage]) {
+    let mut copies = Vec::new();
     let replaced: HashSet<BlockId> = staged
         .iter()
         .flat_map(|page| page.old_block_ids.iter().copied())
@@ -209,19 +211,22 @@ fn repair_duplicates(document: &Document, staged: &mut [StagedPage]) {
             &staged_page.duplicate_id_repairs,
         );
         let key = staged_page.key.clone();
-        crate::core::persistence::make_cross_page_duplicates_temporary(
-            &mut staged_page.page,
-            &mut staged_page.blocks,
-            |id| match claimed.get(id) {
-                Some(owner) if *owner != key => Some(owner.as_str().to_string()),
-                Some(_) => None,
-                None => other_page_owner(document, id, &replaced),
-            },
+        copies.extend(
+            crate::core::persistence::make_cross_page_duplicates_temporary(
+                &mut staged_page.page,
+                &mut staged_page.blocks,
+                |id| match claimed.get(id) {
+                    Some(owner) if *owner != key => Some(owner.as_str().to_string()),
+                    Some(_) => None,
+                    None => other_page_owner(document, id, &replaced),
+                },
+            ),
         );
         for id in staged_page.blocks.keys() {
             claimed.insert(*id, key.clone());
         }
     }
+    document.record_copied_ids(copies);
 }
 
 /// What the replacement of a page changes, computed before the change.

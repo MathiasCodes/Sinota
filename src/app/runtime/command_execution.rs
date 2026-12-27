@@ -1,5 +1,6 @@
 use std::time::{Duration, Instant};
 
+use crate::app::runtime::returned_ids::return_released_block_ids;
 use crate::app::runtime::state::AppRuntimeState;
 use crate::core::commands::types::CommandResult;
 use crate::core::commands::{Command, CommandExecutor, Invalidation};
@@ -25,6 +26,8 @@ pub(crate) fn execute_command(
 
     let start = Instant::now();
     let result = executor.execute(command.clone());
+    // A command which removes a page can release the ID of a copy.
+    return_released_block_ids(executor, runtime_state);
     let duration = start.elapsed();
 
     ExecutedCommand {

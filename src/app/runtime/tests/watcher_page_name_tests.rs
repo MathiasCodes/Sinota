@@ -13,6 +13,9 @@ use crate::core::mounts::load_workspace_mounts;
 
 use super::*;
 
+#[path = "copied_file_ids_tests.rs"]
+mod copied_file_ids_tests;
+
 #[path = "external_rename_tests.rs"]
 mod external_rename_tests;
 

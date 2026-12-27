@@ -662,6 +662,41 @@ impl AppRuntimeState {
         self.source_reveal_applied = true;
     }
 
+    /// Let focus, reveal targets and open dialogs follow a block whose ID
+    /// changed.
+    pub(crate) fn replace_block_id(
+        &mut self,
+        old: crate::core::document::BlockId,
+        new: crate::core::document::BlockId,
+    ) {
+        let panes = [
+            &mut self.primary_pane_render,
+            &mut self.reference_pane_render,
+        ];
+        let mut ids = vec![&mut self.last_focus, &mut self.source_reveal_block];
+        for pane in panes {
+            ids.push(&mut pane.last_focus);
+            ids.push(&mut pane.source_reveal_block);
+        }
+        for id in ids {
+            if *id == Some(old) {
+                *id = Some(new);
+            }
+        }
+        let dialogs = [
+            self.task_due_dialog.as_mut().map(|d| &mut d.source_block),
+            self.task_priority_dialog
+                .as_mut()
+                .map(|d| &mut d.source_block),
+            self.table_editor.as_mut().map(|e| &mut e.data.block_id),
+        ];
+        for id in dialogs.into_iter().flatten() {
+            if *id == old {
+                *id = new;
+            }
+        }
+    }
+
     /// Shared-document mutations invalidate both pane snapshots without touching
     /// their independent scroll offsets.
     pub(crate) fn invalidate_pane_viewports_after_document_mutation(&mut self) {

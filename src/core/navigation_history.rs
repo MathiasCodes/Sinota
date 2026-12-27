@@ -133,6 +133,26 @@ impl NavigationHistory {
         }
     }
 
+    /// Drop the excerpts whose root block is gone and the references of the
+    /// other entries to removed blocks.
+    pub(crate) fn drop_removed_blocks(&mut self, document: &Document, link_index: &LinkIndex) {
+        let shown = |entry: &HistoryEntry| !entry.target.is_excerpt_without_root(document);
+        self.back_stack.retain(shown);
+        self.forward_stack.retain(shown);
+        self.normalize_document_references(document, link_index);
+    }
+
+    pub(crate) fn replace_block_id(
+        &mut self,
+        old: crate::core::document::BlockId,
+        new: crate::core::document::BlockId,
+    ) {
+        for entry in self.back_stack.iter_mut().chain(&mut self.forward_stack) {
+            entry.target.replace_block_id(old, new);
+            entry.state.replace_block_id(old, new);
+        }
+    }
+
     pub fn remove_single_page_target(&mut self, page_key: &crate::core::document::PageKey) {
         self.back_stack
             .retain(|entry| entry.target != ViewTarget::SinglePage(page_key.clone()));
