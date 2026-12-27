@@ -33,6 +33,16 @@ fn set_time(path: &Path, time: SystemTime) {
     file.set_modified(time).unwrap();
 }
 
+/// Recovery artifacts hold this hash. If a new Rust version changes it, keep the
+/// former function: otherwise every page recovered after the update is a conflict.
+#[test]
+fn the_content_hash_is_the_same_in_every_version() {
+    assert_eq!(
+        pathing::content_hash(KNOWN.as_bytes()),
+        139_243_287_192_591_657
+    );
+}
+
 /// Replace the content and keep modification time and size.
 fn replace(file: &File) {
     std::fs::write(&file.path, OTHER).unwrap();

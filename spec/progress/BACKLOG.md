@@ -172,9 +172,6 @@ fixed, decided or moved to a task file; Git history is the archive.
   Also, an event handled before the autosave has reported back can be dropped although the
   file changed; the page then shows the saved text until the next event. Putting the event
   back while a save is pending and the file does not match it could fix both.
-- **Conflict copies after an update**: the recovery artifact holds a hash from
-  `DefaultHasher` (`pathing.rs`), which may differ between Rust versions. After a crash
-  followed by an update, every recovered page can then get a conflict copy.
 - **Conflict copy for a recovered page in a folder configured with `..`**: recovery rejects
   every recorded path with `..` (`local_origin_at` in `recovery.rs`). With for example
   `pages_directory = "../notes"`, a page whose file is not loaded any more and whose name
