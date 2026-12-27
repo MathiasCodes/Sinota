@@ -11,18 +11,6 @@ fixed, decided or moved to a task file; Git history is the archive.
 
 ## Decisions for the user
 
-- **To confirm: place of unsaved text**: while the drive of a workspace is disconnected, its
-  unsaved text is kept outside the workspace, in the local state directory
-  (`spec/95` §10.4). Until it is recovered, page text lies there in plain form.
-- **To confirm: folder left behind**: on Linux and macOS a workspace also counts as
-  disconnected if another folder is at its path and holds fewer than half of its pages
-  (`spec/96` §4.2). Windows cannot tell the folders apart.
-- **To confirm: text of two sessions**: if two sessions left different text of the same page,
-  the second is recovered at the next opening, as a conflict copy (`spec/95` §10.4).
-- **To confirm: loaded page excluded since**: if a changed `.gitignore` excludes the file of a
-  loaded page, the page stays loaded until the next start (`spec/95` §2.1.1).
-- **To confirm: click on a query result**: in Edit mode it puts the cursor at the start of
-  the query text (`spec/20` §10.3).
 - **Deleting a page whose file changed outside**: `execute_confirm_delete_page` deletes the
   file without comparing it with the loaded version. With `system_trash_auto` the external
   version is in the trash, with `hard_delete` it is gone. Whether deleting should be

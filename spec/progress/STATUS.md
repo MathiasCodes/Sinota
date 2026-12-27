@@ -14,8 +14,6 @@ After the tests by hand, the user decides on the next packages of backlog defect
 
 ## Waiting for the user
 
-- Confirm or change the behaviour marked "to confirm" in the first section of the
-  backlog. It was chosen without asking and is already specified and implemented.
 - Set `jobs = 4` under `[build]` in `~/.cargo/config.toml`, so that builds cannot
   exhaust the memory even if an agent forgets the limit in `AGENTS.md`.
 - Test by hand: add `pages/Hidden.md` to `.gitignore` of the workspace, create that file
@@ -90,7 +88,7 @@ After the tests by hand, the user decides on the next packages of backlog defect
   selected, in Edit mode its query text must appear with the cursor at the start.
 - Run `./check-docker.sh` once; agents have no access to Docker. It has to install
   cargo-deny, and tests which rely on file permissions have to pass or skip as root.
-- Other decisions: see the first section of the backlog.
+- Decisions: see the first section of the backlog.
 
 ## Blockers
 
