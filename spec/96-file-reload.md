@@ -105,6 +105,10 @@ owns an ID or alias which its file no longer holds:
   if that is still under the root; otherwise, also if nothing is focused any more, it
   moves to the root.
 - If both files hold the ID or alias, it is a duplicate (`95-persistence.md` §10.3).
+- The same applies to files that changed while Sinota was not running, if several recovered
+  pages are resolved as conflicts (§4.3): first all copies are written, then the pages whose
+  files are gone are removed, then the others are loaded together. A page whose copy cannot
+  be written or whose file cannot be loaded does not keep the others from being loaded.
 
 ---
 

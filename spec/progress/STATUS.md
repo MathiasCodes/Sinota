@@ -2,13 +2,21 @@
 
 ## Current
 
-Nothing in progress. The fixes for the last code review wait for the tests by hand below.
+Package 6 of the backlog defects, block IDs and open code fences, is analysed and specified.
+Its four task files are in `spec/tasks/`; none is implemented yet. The fixes for the last
+code review wait for the tests by hand below.
 
 ## Next
 
+Implement the tasks of package 6 in this order, each as a simple bugfix:
+
+1. `FIX-recovery-swapped-ids`
+2. `FIX-copied-file-ids`
+3. `FIX-fences-copy-merge`
+4. `FIX-dash-line-ids`
+
 After the tests by hand, the user decides on the next packages of backlog defects:
 
-6. Block IDs and open code fences
 7. Needless conflict copies and lost or repeated alerts
 9. What is left on disconnected drives
 

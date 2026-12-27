@@ -817,6 +817,24 @@ Ctrl+Backspace or Alt+Backspace at block start:
 - If merged current block had children, reparent them to previous block (preserving child order).
 - Else: no-op.
 
+#### 4.4.2 Merging Beside a Fence Line
+
+This applies to every merge of content blocks in §4.3 to §4.4.1. A fence line is a line whose
+trimmed text starts with ` ``` ` (`spec/60-content-formatting.md` §3.4.2).
+- If the text before the merge point ends with a fence line, or the text behind it begins with
+  one, the merge puts a line break between them. Otherwise the texts are joined as they are.
+- No line break is added if one of the two texts is empty or the first already ends with a
+  line break.
+- For the word commands, the texts that remain after the deletion count. The added line break
+  is not deleted by the same command.
+- The merge point, where the cursor is placed, is behind the added line break. For
+  Ctrl+Backspace, the cursor is before it, at the place of the deletion.
+- One Undo restores both blocks.
+
+> **Rationale:** Joined without a line break, an opening fence behind text is no longer a
+> fence, so its closing line opens a snippet. Text joined to a closing fence belongs to the
+> fence line, which is hidden in rendering.
+
 ### 4.5 Delete in Select mode (structural)
 - Delete / DeleteForward in Select mode:
   - Remove the selected block **and its entire subtree** as one structural operation.

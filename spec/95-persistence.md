@@ -291,8 +291,8 @@ a property line, because `::` is not followed by a space.
   handling or the last-metadata-line-wins rule below.
 - If a block contains several metadata lines with the same key, the last one
   is metadata and the earlier ones stay block text. Because Sinota writes
-  metadata after the block text (§9.3), the metadata it wrote wins over a
-  metadata-shaped line in the text.
+  metadata after the text which the reader assigns to the block (§9.3), the
+  metadata it wrote wins over a metadata-shaped line in that text.
 - A metadata-shaped line that is typed or pasted into block text is saved as
   text and becomes metadata on the next load. For example, `collapsed:: false`
   then disappears, and `id:: <uuid>` gives the block that permanent ID. This
@@ -1065,6 +1065,10 @@ the whole file when it is written.
 - Temporary IDs are **not** written
 - `collapsed:: true` is written only for collapsed blocks
 - Metadata properties written immediately after block text, indented one level deeper
+- If the block text has a `- ` line outside a fenced snippet, the metadata is written
+  directly before the first such line. That line starts a new block on the next load (§8.1),
+  and the metadata stays with the block it belongs to. A line consisting only of `-` counts
+  as well. The first line of the block text never counts, as it follows the bullet.
 - Property order: `id::` first, then `collapsed::`
 - Other property lines are part of the block text and are written in place
   like any other continuation line (§3.2)
@@ -1103,8 +1107,8 @@ Multi-line blocks are written with continuation lines indented with **2 spaces**
   they are not a substitute for it.
 - A block whose text leaves a fenced snippet open
   (`spec/60-content-formatting.md` §3.4.2) is written with a closing line
-  ` ``` ` after its last text line and before its metadata lines. The block text
-  in memory stays unchanged; the closing line becomes part of it on the next
+  ` ``` ` after its last text line and before metadata lines that follow the text
+  (§9.3). The block text in memory stays unchanged; the closing line becomes part of it on the next
   load. A block with all snippets closed is written without an added line.
 - Whether a snippet is open is decided as the reader will see the written lines:
   outside an open snippet, a `- ` line in the block text starts a new block
@@ -1195,6 +1199,19 @@ History-pruning isolation rule:
   page becomes the temporary copy. Blocks of the page being replaced do not
   count, nor do blocks which the changed file of the other page no longer holds
   (`96-file-reload.md` §3.3).
+- If the block that kept the ID disappears while Sinota runs, its copy on another page gets
+  the ID back as its permanent ID, for example if a file is copied and the original deleted
+  afterwards:
+  - This applies if the page of that block is removed, because it was deleted in Sinota or
+    its file outside, and if it is reloaded from a file which no longer holds the ID. It does
+    not apply if a single block is deleted in Sinota, because Undo can restore it.
+  - Of several copies, the first in the order used on startup gets the ID.
+  - If the file of the copy no longer holds the `id::` line because the page was saved
+    meanwhile, the page counts as changed, so the line is written again.
+  - Unsaved text and the cursor stay. The Undo history of the page is cleared as on a reload
+    (`96-file-reload.md` §3.1).
+  - A copy that has received another permanent ID meanwhile keeps that one. The blocks of a
+    conflict copy (`96-file-reload.md` §4.3) never get an ID back.
 - Two `id::` values are duplicates when they denote the same UUID, whatever
   their spelling (case, hyphens, braces or `urn:uuid:` prefix).
 - `((id))` references keep pointing at the block that kept the ID.

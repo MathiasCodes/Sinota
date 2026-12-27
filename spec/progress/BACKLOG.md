@@ -19,10 +19,6 @@ fixed, decided or moved to a task file; Git history is the archive.
 
 ## Can change content or structure
 
-- **Block IDs lost after a copy or a recovery**: if a copied file is loaded before its
-  original is deleted, its block IDs become temporary, and the next save drops the
-  `id::` lines. The same probably happens if files swapped names while Sinota was not
-  running after a crash: `resolve_conflict_headless` reloads the recovered pages singly.
 - **Unreadable artifact in the state directory**: only the log names it (`read_fallbacks` in
   `recovery_fallback.rs`), because the workspace it belongs to is not known. It is kept.
 - **Foreign file removed by an aborted move**: `undo_move` (`lifecycle.rs`) removes every
@@ -43,20 +39,6 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Undo above a new property line**: going to the page properties of a normal page
   can insert an empty property line without a step (`page_property.rs`). Between a
   deletion and its Undo, the restored blocks then land above that line.
-- **Open code fence in copy and merge**: copying blocks in Select mode writes an
-  open fence to the clipboard as it is (`serialize_block_subtree`), so pasting
-  reads the blocks after it as code. Merging a code block behind text leaves its
-  fence open. Files with an open fence written outside Sinota or before `0.194.8`
-  are still read that way.
-- **Dash line in block text**: a `- ` line in the text of a block (raw paste,
-  `Shift+Enter`) starts a new block on the next load, as specified (`spec/95`
-  §8.1). The `id::` and `collapsed::` of the original block, and usually its
-  children, then belong to the split-off block, so references point to the wrong
-  text.
-- **Indentation unit after a property-like fence**: `detect_indentation_width`
-  skips a fence line shaped like a property (`` ```:: x ``) and then takes the
-  closing fence as an opening one. With an oddly indented `- ` line in that
-  snippet the page can get a wrong indentation unit.
 
 ## Wrong index, navigation or interaction
 

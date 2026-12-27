@@ -136,6 +136,9 @@ Commands:
 
 ### 5.2 Select Mode
 - **Copy** serializes selected block(s) (including children) to Markdown.
+  - A block whose text leaves a fenced snippet open gets a closing line ` ``` ` after its
+    text, as in a saved page (`spec/95-persistence.md` §9.4). Otherwise pasting would read
+    the blocks after it as code. The copied block itself stays unchanged.
 - **Cut** copies then deletes selected block(s).
 - If no block is selected: Copy/Cut/Paste are no-ops.
 - **Copy Code** considers only the one selected real block's own stored text,
