@@ -509,6 +509,9 @@ pub struct Page {
 - Parser creates property blocks from frontmatter lines
 - Parser creates one empty content block automatically
 - This handles malformed files gracefully
+- A file without any content is loaded as a page without blocks. It neither affects the
+  other loaded and recovered pages nor is it written because it was loaded. The journal of
+  today can get its empty block at the start, because it is opened then
 
 ### 5.7 Journal Pages
 

@@ -982,6 +982,77 @@ mod tests {
         assert!(executor.document.get_page(&page_key).unwrap().dirty);
     }
 
+    /// Which page comes first is random, so most of them are empty.
+    #[test]
+    fn empty_page_files_do_not_discard_the_loaded_pages() {
+        let workspace = tempfile::tempdir().unwrap();
+        let config = AppConfig::default();
+        let pages = workspace.path().join("pages");
+        std::fs::create_dir_all(&pages).unwrap();
+        for number in 0..20 {
+            std::fs::write(pages.join(format!("Empty {number}.md")), "").unwrap();
+        }
+        let mut document = load_document(workspace.path(), &config).unwrap();
+        let page_key = document
+            .get_or_create_page("Unsaved".to_string())
+            .key
+            .clone();
+        let block_id = document.create_block_with_text("only here");
+        assert!(document.add_root_block_to_page(&page_key, block_id));
+        document.mark_page_dirty(&page_key);
+
+        let link_index = Rc::new(RefCell::new(LinkIndex::new()));
+        let mut executor = create_executor_from_document(document, link_index, 1000);
+        initialize_startup_mode(&mut executor, workspace.path(), &config);
+
+        let block = executor.document.get_block(&block_id).unwrap();
+        assert_eq!(block.text_content(), "only here");
+        assert!(executor.document.get_page(&page_key).unwrap().dirty);
+    }
+
+    #[test]
+    fn an_empty_journal_of_today_is_opened_without_a_conflict() {
+        let workspace = tempfile::tempdir().unwrap();
+        let config = AppConfig::default();
+        let journal_name = format_journal_filename(chrono::Local::now().date_naive());
+        for (folder, name, content) in [
+            ("journals", journal_name.as_str(), ""),
+            ("pages", "Other", "- text\n"),
+        ] {
+            let folder = workspace.path().join(folder);
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join(format!("{name}.md")), content).unwrap();
+        }
+        let document = load_document(workspace.path(), &config).unwrap();
+
+        let link_index = Rc::new(RefCell::new(LinkIndex::new()));
+        let mut executor = create_executor_from_document(document, link_index, 1000);
+        initialize_startup_mode(&mut executor, workspace.path(), &config);
+
+        assert_eq!(executor.document.pages().count(), 2);
+        assert_eq!(executor.document.dirty_page_count(), 0);
+        let journals = std::fs::read_dir(workspace.path().join("journals")).unwrap();
+        assert_eq!(journals.count(), 1);
+    }
+
+    #[test]
+    fn a_workspace_of_empty_page_files_keeps_its_pages() {
+        let workspace = tempfile::tempdir().unwrap();
+        let config = AppConfig::default();
+        let pages = workspace.path().join("pages");
+        std::fs::create_dir_all(&pages).unwrap();
+        std::fs::write(pages.join("Empty.md"), "").unwrap();
+        let document = load_document(workspace.path(), &config).unwrap();
+
+        let link_index = Rc::new(RefCell::new(LinkIndex::new()));
+        let mut executor = create_executor_from_document(document, link_index, 1000);
+        initialize_startup_mode(&mut executor, workspace.path(), &config);
+
+        let page = executor.document.get_page(&PageKey::from_name("Empty"));
+        assert!(!page.unwrap().dirty);
+        assert_eq!(std::fs::read(pages.join("Empty.md")).unwrap(), b"");
+    }
+
     fn startup_with_last_opened(workspace: &Path) -> (tempfile::TempDir, PathBuf, Vec<u8>) {
         let state_dir = tempfile::tempdir().unwrap();
         let state_path = state_dir.path().join("workspaces.toml");

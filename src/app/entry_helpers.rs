@@ -167,30 +167,32 @@ pub(crate) fn build_command_list_scrollbar_lines(
     lines
 }
 
+/// The executor keeps every page of `document`, as recovered text may be nowhere
+/// else. The cursor is only a start: opening the journal of today moves it.
 pub(crate) fn create_executor_from_document(
-    document: crate::core::document::Document,
+    mut document: crate::core::document::Document,
     link_index: Rc<RefCell<LinkIndex>>,
     coalesce_window_ms: u64,
 ) -> CommandExecutor {
     use crate::core::document::PageKey;
     use chrono::Local;
 
-    if document.pages().count() == 0 {
-        return CommandExecutor::new(link_index, coalesce_window_ms);
-    }
-
     let today = Local::now();
     let today_name = crate::core::journal::format_journal_filename(today.date_naive());
     let today_key = PageKey::from_name(&today_name);
 
-    let cursor_block = if let Some(page) = document.get_page(&today_key) {
-        document.displayed_root_blocks(page).first().copied()
-    } else {
-        document
-            .pages()
-            .next()
-            .and_then(|p| document.displayed_root_blocks(p).first().copied())
-    };
+    // The file of a page can be empty. Only if that is so for all of them, one
+    // gets a block.
+    let displayed_block = document
+        .get_page(&today_key)
+        .into_iter()
+        .chain(document.pages())
+        .find_map(|page| document.displayed_root_blocks(page).first().copied());
+    let cursor_block = displayed_block.or_else(|| {
+        let page_key = document.pages().next()?.key.clone();
+        let (block_id, _) = document.ensure_displayed_root_block(&page_key)?;
+        Some(block_id)
+    });
 
     match cursor_block {
         Some(block_id) => {
@@ -202,6 +204,7 @@ pub(crate) fn create_executor_from_document(
                 coalesce_window_ms,
             )
         }
+        // There is no page.
         None => CommandExecutor::new(link_index, coalesce_window_ms),
     }
 }
