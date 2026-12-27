@@ -140,17 +140,9 @@ pub fn format_block(block: &SerializedBlock) -> Vec<String> {
 
     // While a snippet is open, the reader takes all following blocks as its code
     // content, so the written file closes it (spec/95-persistence.md §9.4).
-    // Outside a snippet the reader takes a `- ` continuation line as a new block,
-    // so a fence can follow the bullet. Page properties are read without fence
-    // rules.
-    let leaves_fence_open = block.continuation_lines.iter().fold(
-        update_fenced_code_state(false, &block.text),
-        |open, line| match parse_block_line(line) {
-            Some(block_text) if !open => update_fenced_code_state(false, &block_text),
-            _ => update_fenced_code_state(open, line),
-        },
-    );
-    if leaves_fence_open && !block.is_property {
+    // Page properties are read without fence rules.
+    let continuations = block.continuation_lines.iter().map(String::as_str);
+    if leaves_fence_open(&block.text, continuations) && !block.is_property {
         lines.push(format!("{}```", continuation_indent));
     }
 
@@ -166,6 +158,28 @@ pub fn format_block(block: &SerializedBlock) -> Vec<String> {
     }
 
     lines
+}
+
+/// Whether the text of a block, given as its first and further lines, leaves a
+/// fenced snippet open once written. Outside a snippet the reader takes a `- `
+/// continuation line as a new block, so a fence can follow the bullet.
+pub fn leaves_fence_open<'a>(
+    first_line: &str,
+    continuation_lines: impl IntoIterator<Item = &'a str>,
+) -> bool {
+    continuation_lines.into_iter().fold(
+        update_fenced_code_state(false, first_line),
+        |open, line| match parse_block_line(line) {
+            Some(block_text) if !open => update_fenced_code_state(false, &block_text),
+            _ => update_fenced_code_state(open, line),
+        },
+    )
+}
+
+/// Whether `line` opens or closes a fenced snippet
+/// (`spec/60-content-formatting.md` §3.4.2).
+pub fn is_fence_line(line: &str) -> bool {
+    update_fenced_code_state(false, line)
 }
 
 /// Format multiple blocks as Markdown

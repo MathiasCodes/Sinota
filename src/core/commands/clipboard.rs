@@ -5,6 +5,7 @@ use crate::core::commands::{Command, CommandResult, EditorMode, InvalidationSet}
 use crate::core::format::{end_before_numbering_line, single_bare_external_link_target};
 use crate::core::logging::LogLevel;
 use crate::core::markdown::parse_markdown_file;
+use crate::core::markdown::serializer::leaves_fence_open;
 use crate::core::persistence::{PersistenceError, content_root_dir_for_page, disconnected_folder};
 use crate::log_event;
 use rust_i18n::t;
@@ -970,12 +971,17 @@ impl CommandExecutor {
         let first_line = parts.next().unwrap_or_default();
         lines.push(format!("{}- {}", indent, first_line));
 
-        for continuation in parts {
+        for continuation in parts.clone() {
             if continuation.is_empty() {
                 lines.push(continuation_indent.clone());
             } else {
                 lines.push(format!("{}{}", continuation_indent, continuation));
             }
+        }
+
+        // An open snippet would turn the blocks pasted after this one into code.
+        if !block.is_property_block() && leaves_fence_open(first_line, parts) {
+            lines.push(format!("{}```", continuation_indent));
         }
 
         for &child_id in &block.children {

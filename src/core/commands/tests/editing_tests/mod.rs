@@ -14,4 +14,5 @@ mod delete_backward_merge_tests;
 mod delete_forward_tests;
 mod delete_word_backward_tests;
 mod delete_word_forward_tests;
+mod fence_merge_tests;
 mod insert_and_delete_backward_tests;

@@ -1,6 +1,7 @@
 use super::super::executor::CommandExecutor;
 use super::super::transaction::{BlockStructureOp, TransactionDelta};
 use super::super::types::{Command, CommandResult, EditorMode, InvalidationSet};
+use crate::core::commands::fence_line_break;
 use crate::core::config::SmartQuotes;
 use crate::core::document::PageKey;
 use crate::core::format::{end_before_numbering_line, text_to_merge_into};
@@ -1442,9 +1443,12 @@ impl CommandExecutor {
             Some(s) => s,
             None => return CommandResult::failure(),
         };
+        // The texts that remain after the deletion decide on the line break
+        let line_break = fence_line_break(&merged_text[..delete_start], &current_text);
         let merged_text_after = format!(
-            "{}{}",
+            "{}{}{}",
             &merged_text[..delete_start],
+            line_break,
             &merged_text[merge_point..]
         );
 
@@ -1490,7 +1494,7 @@ impl CommandExecutor {
                 Some(b) => b,
                 None => return CommandResult::failure(),
             };
-            prev_block.insert_text(merge_point, &current_text);
+            prev_block.insert_text(merge_point, &format!("{line_break}{current_text}"));
             prev_block.delete_text(delete_start, merge_point);
         }
 
@@ -1583,9 +1587,13 @@ impl CommandExecutor {
             Some(r) => r,
             None => return CommandResult::success(InvalidationSet::new()),
         };
+        // The texts that remain after the deletion decide on the line break,
+        // which puts the merge point, and so the cursor, behind it
+        let line_break = fence_line_break(&merged[..start], &merged[end..]);
         let merged_text_after = format!(
-            "{}{}{}",
+            "{}{}{}{}",
             &merged[..start],
+            line_break,
             &merged[end..],
             &current_text[merge_point..]
         );
@@ -1631,6 +1639,7 @@ impl CommandExecutor {
             };
             current_block.insert_text(merge_point, &next_text);
             current_block.delete_text(start, end);
+            current_block.insert_text(start, line_break);
         }
 
         if self
@@ -1659,7 +1668,7 @@ impl CommandExecutor {
         // Cursor at deletion start (merge boundary)
         let cursor = self.editor_mode.cursor_mut().unwrap();
         cursor.block_id = current_block_id;
-        cursor.byte_offset = start;
+        cursor.byte_offset = start + line_break.len();
         cursor.clear_preferred_visual_x();
         self.editor_mode.clear_char_selection();
         // Record transaction

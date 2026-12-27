@@ -72,6 +72,7 @@ use crate::core::cursor::Cursor;
 use crate::core::document::Document;
 use crate::core::document::{BlockId, PageKey};
 use crate::core::format::{end_before_numbering_line, text_to_merge_into};
+use crate::core::markdown::serializer::is_fence_line;
 #[cfg(test)]
 use crate::core::view_mode::ViewMode;
 
@@ -159,19 +160,20 @@ impl CommandExecutor {
         Some(moved_child_ids)
     }
 
-    /// Where the text of `merged` goes in `target` and what of it moves there:
-    /// it goes before a trailing numbering line
-    /// (`spec/194-numbered-lists.md` §6).
-    fn merge_point_and_incoming(
-        &self,
-        target: BlockId,
-        merged: BlockId,
-    ) -> Option<(usize, String)> {
+    /// Where the text of `merged` goes in `target`, what is inserted there and
+    /// the merge point for the cursor. The text goes before a trailing
+    /// numbering line (`spec/194-numbered-lists.md` §6) and behind the line
+    /// break that a fence line needs (`spec/20-editor-interaction.md` §4.4.2).
+    fn merge_insertion(&self, target: BlockId, merged: BlockId) -> Option<(usize, String, usize)> {
         let target = self.document.get_block(&target)?.text_content();
         let merged = self.document.get_block(&merged)?.text_content();
+        let insert_at = end_before_numbering_line(&target);
+        let incoming = text_to_merge_into(&target, &merged);
+        let line_break = fence_line_break(&target[..insert_at], incoming);
         Some((
-            end_before_numbering_line(&target),
-            text_to_merge_into(&target, &merged).to_string(),
+            insert_at,
+            format!("{line_break}{incoming}"),
+            insert_at + line_break.len(),
         ))
     }
 
@@ -196,8 +198,8 @@ impl CommandExecutor {
         }
 
         let before_mode = self.editor_mode.clone();
-        let Some((merge_point, incoming)) =
-            self.merge_point_and_incoming(prev_block_id, current_block_id)
+        let Some((insert_at, incoming, merge_point)) =
+            self.merge_insertion(prev_block_id, current_block_id)
         else {
             return CommandResult::failure();
         };
@@ -211,7 +213,7 @@ impl CommandExecutor {
                 None => return CommandResult::failure(),
             };
             let mut merged_text_after = prev_block.text_content();
-            merged_text_after.insert_str(merge_point, &incoming);
+            merged_text_after.insert_str(insert_at, &incoming);
             let deleted_index_in_parent = current_block.parent.and_then(|parent_id| {
                 self.document.get_block(&parent_id).and_then(|parent| {
                     parent
@@ -232,7 +234,7 @@ impl CommandExecutor {
                     deleted_block: current_block.clone(),
                     merged_text_before: prev_block.text_content(),
                     merged_text_after,
-                    merged_offset_before: merge_point,
+                    merged_offset_before: insert_at,
                     page_key,
                     deleted_index_in_parent,
                 },
@@ -244,7 +246,7 @@ impl CommandExecutor {
                 Some(b) => b,
                 None => return CommandResult::failure(),
             };
-            prev_block.insert_text(merge_point, &incoming);
+            prev_block.insert_text(insert_at, &incoming);
         }
 
         if self
@@ -323,8 +325,8 @@ impl CommandExecutor {
         };
 
         let before_mode = self.editor_mode.clone();
-        let Some((merge_point, incoming)) =
-            self.merge_point_and_incoming(current_block_id, next_block_id)
+        let Some((insert_at, incoming, merge_point)) =
+            self.merge_insertion(current_block_id, next_block_id)
         else {
             return CommandResult::failure();
         };
@@ -338,7 +340,7 @@ impl CommandExecutor {
                 None => return CommandResult::failure(),
             };
             let mut merged_text_after = current_block.text_content();
-            merged_text_after.insert_str(merge_point, &incoming);
+            merged_text_after.insert_str(insert_at, &incoming);
             let deleted_index_in_parent = next_block.parent.and_then(|parent_id| {
                 self.document
                     .get_block(&parent_id)
@@ -356,7 +358,7 @@ impl CommandExecutor {
                     deleted_block: next_block.clone(),
                     merged_text_before: current_block.text_content(),
                     merged_text_after,
-                    merged_offset_before: merge_point,
+                    merged_offset_before: insert_at,
                     page_key,
                     deleted_index_in_parent,
                 },
@@ -368,7 +370,7 @@ impl CommandExecutor {
                 Some(b) => b,
                 None => return CommandResult::failure(),
             };
-            current_block.insert_text(merge_point, &incoming);
+            current_block.insert_text(insert_at, &incoming);
         }
 
         let reparent_insert_at = if merge_target.is_some() {
@@ -409,6 +411,18 @@ impl CommandExecutor {
 
         CommandResult::success(invalidations)
     }
+}
+
+/// The line break that a merge puts between `first` and `second`, so that no
+/// fence line is joined with other text (`spec/20-editor-interaction.md`
+/// §4.4.2).
+fn fence_line_break(first: &str, second: &str) -> &'static str {
+    let joins_fence_line = !first.is_empty()
+        && !second.is_empty()
+        && !first.ends_with('\n')
+        && (first.rsplit('\n').next().is_some_and(is_fence_line)
+            || second.split('\n').next().is_some_and(is_fence_line));
+    if joins_fence_line { "\n" } else { "" }
 }
 
 // Note: Default impl removed because CommandExecutor now requires a LinkIndex reference

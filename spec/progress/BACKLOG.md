@@ -16,6 +16,10 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Line breaks in table-cell links**: `spec/70` §3.1.
 - **Enter after a task title**: whether Enter at the end of the title should keep
   the task's `due::`, `priority::` and `time::` lines. They move into the new block.
+- **Word deletion beside a fence line**: Ctrl+Delete before a block which begins with a fence,
+  and Ctrl+Backspace behind one which ends with a fence, delete one backtick of it, because
+  each backtick is a word of its own. The rest is no fence line any more, so the texts are
+  joined. This follows `spec/20` §4.4.2; whether the fence should stay whole instead.
 - **Copies which do not get their block ID back**: `spec/95` §10.3 does not settle these
   cases, and the copy keeps a temporary ID in each: the original is moved to another
   workspace; the copy was saved without the line and is then reloaded; the copy is deleted

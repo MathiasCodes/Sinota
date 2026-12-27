@@ -1091,3 +1091,97 @@ fn cut_from_template_then_paste_outside_updates_index_and_undo_redo() {
 
     clear_test_backend();
 }
+
+#[test]
+fn copy_and_cut_close_open_fences_so_pasting_keeps_the_blocks() {
+    const OPEN: &str = "```rust\nlet x = 1;";
+    const CLOSED: &str = "```rust\nlet x = 1;\n```";
+    // Outline of depth and text, and the positions of the selected blocks
+    type Case = (&'static [(usize, &'static str)], &'static [usize]);
+    let cases: [Case; 4] = [
+        (&[(0, OPEN), (1, "Child")], &[0]),
+        (&[(0, "Parent"), (1, OPEN), (1, "Sibling")], &[0]),
+        (
+            &[(0, OPEN), (0, "Plain"), (0, OPEN), (1, "Child")],
+            &[0, 1, 2],
+        ),
+        (&[(0, CLOSED), (1, "Child")], &[0]),
+    ];
+
+    for command in [Command::CopyBlockSelection, Command::CutBlockSelection] {
+        for (outline, selected) in cases {
+            let mut document = Document::new();
+            let page_key = PageKey::from_name("test");
+            document.get_or_create_page("test".to_string());
+            let mut path = Vec::new();
+            let mut ids = Vec::new();
+            for (depth, text) in outline {
+                let id = document.create_block_with_text(text);
+                path.truncate(*depth);
+                match path.last() {
+                    Some(&parent) => {
+                        document.set_parent(&id, Some(parent));
+                    }
+                    None => {
+                        document.add_root_block_to_page(&page_key, id);
+                    }
+                }
+                path.push(id);
+                ids.push(id);
+            }
+            let anchor = document.create_block_with_text("Anchor");
+            document.add_root_block_to_page(&page_key, anchor);
+
+            let mut executor = CommandExecutor::with_document_and_cursor(
+                document,
+                Cursor::new(anchor, 0),
+                Rc::new(RefCell::new(LinkIndex::new())),
+                1000,
+            );
+            let selected_block_ids: Vec<_> = selected.iter().map(|&i| ids[i]).collect();
+            executor.editor_mode = EditorMode::Select {
+                selected_block: Some(selected_block_ids[0]),
+                multi_block_selection: (selected_block_ids.len() > 1).then(|| {
+                    MultiBlockSelection {
+                        anchor_block_id: selected_block_ids[0],
+                        selected_block_ids: selected_block_ids.clone(),
+                    }
+                }),
+                table_row_selection: None,
+            };
+            let state = Rc::new(RefCell::new(ClipboardState::default()));
+            set_test_backend(Box::new(TestClipboard {
+                state: state.clone(),
+            }));
+
+            assert!(executor.execute(command.clone()).success);
+            set_selected_block(&mut executor, Some(anchor));
+            assert!(executor.execute(Command::PasteBlocksFromClipboard).success);
+
+            let page = executor.document.get_page(&page_key).unwrap();
+            let after_anchor = page.root_blocks.iter().position(|&id| id == anchor);
+            let mut pending: Vec<_> = page.root_blocks[after_anchor.unwrap() + 1..]
+                .iter()
+                .rev()
+                .map(|&id| (id, 0))
+                .collect();
+            let mut pasted = Vec::new();
+            while let Some((id, depth)) = pending.pop() {
+                let block = executor.document.get_block(&id).unwrap();
+                pasted.push((depth, block.text_content()));
+                pending.extend(block.children.iter().rev().map(|&child| (child, depth + 1)));
+            }
+            // The closing line becomes part of the text, as after loading a page
+            let expected: Vec<_> = outline
+                .iter()
+                .map(|&(depth, text)| {
+                    let text = if text == OPEN { CLOSED } else { text };
+                    (depth, text.to_string())
+                })
+                .collect();
+            assert_eq!(pasted, expected, "{command:?} {outline:?}");
+
+            clear_test_backend();
+        }
+    }
+}
