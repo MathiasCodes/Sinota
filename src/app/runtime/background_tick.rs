@@ -991,7 +991,7 @@ fn handle_modified_page_event(
                 );
                 return;
             }
-            // A new page whose file holds what a save would write agrees with it.
+            // A page whose file holds what a save would write agrees with it.
             adopt_written_file(
                 &mut executor.document,
                 &page_key,

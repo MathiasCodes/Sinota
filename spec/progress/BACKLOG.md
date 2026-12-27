@@ -156,9 +156,10 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Second conflict copy after a rename**: `conflict_copy_records` keeps the old page
   key. If a copy was written but the external version could not be loaded, renaming the
   page writes another copy, against `spec/96` §4.3 step 6.
-- **Conflict copy after a crash right after a save**: if the crash comes after the page file
-  was written, but before the recovery artifact is updated, the next start takes the own
-  save for an external change. A page's first save is not affected.
+- **Conflict copy after typing, saving and a crash within a second**: the recovery artifact
+  is written at most once a second. If a save stores newer text than the artifact holds and
+  Sinota crashes before the next one, the next start takes the own save for an external
+  change and writes the older text as a conflict copy.
 - **Conflict notice lost behind another alert**: an alert set directly, for example a Git
   error (`background_tick.rs`), replaces a conflict notice which no frame has drawn yet
   (`save_alert.rs`). Failed saves are announced again, conflict notices are not.

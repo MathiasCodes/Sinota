@@ -172,11 +172,14 @@ of the file of a dirty page is also a conflict, but not a disconnected drive
 state cannot be read, Sinota does not write the page: it stays dirty and the
 check is retried later. An alert names the page, once until it has been saved.
 
-A page which was never saved has no agreed base. If a file of its name exists,
+If the file holds exactly what Sinota would write for the dirty page, there is no conflict.
+Its content becomes the agreed base. This also applies at recovery, for example if
+Sinota crashed right after it had saved the page.
+
+A page which was never saved has no agreed base. If another file of its name exists,
 for example one which is not loaded because of `.gitignore` or which appeared
-after the page was created, this is a conflict too. There are two exceptions:
-- The file holds exactly what Sinota would write. It becomes the agreed base.
-- The page has no text. Sinota loads the file without a conflict copy or warning.
+after the page was created, this is a conflict too, unless the page has no text.
+Sinota then loads the file without a conflict copy or warning.
 
 Renaming or deleting such a page leaves a file with other content where it is.
 

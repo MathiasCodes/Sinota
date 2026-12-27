@@ -372,6 +372,30 @@ fn an_artifact_whose_text_is_in_a_conflict_copy_is_removed() {
     assert_eq!(files.count(), 4);
 }
 
+/// The crash comes after the file was written, but before the artifact follows.
+#[test]
+fn an_own_save_right_before_a_crash_is_no_conflict() {
+    let mut session = Session::new();
+    session.tick();
+    let file = session.workspace.join("pages/A.md");
+    let artifact = recovery_artifact_path_for_tests(&session.workspace);
+    let content = fs::read(&artifact).unwrap();
+    assert_eq!(session.shut_down(), None);
+    assert!(fs::read_to_string(&file).unwrap().contains("- my text"));
+    fs::create_dir_all(artifact.parent().unwrap()).unwrap();
+    fs::write(&artifact, content).unwrap();
+
+    let mut session = session.restart();
+
+    assert_eq!(session.text("A"), "my text");
+    assert_eq!(session.alert(), None);
+    let files = fs::read_dir(session.workspace.join("pages")).unwrap();
+    assert_eq!(files.count(), 3);
+    session.edit("A", "all ");
+    assert_eq!(session.shut_down(), None);
+    assert!(fs::read_to_string(&file).unwrap().contains("- all my text"));
+}
+
 /// The name of the copy is too long for a file, that of the page is not.
 #[test]
 fn an_artifact_stays_while_no_conflict_copy_can_be_written() {

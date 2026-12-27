@@ -14,7 +14,7 @@ use crate::core::git::{
 use crate::core::logging::LogLevel;
 use crate::core::mounts::{MountConfigError, load_workspace_mounts};
 use crate::core::persistence::{
-    PersistenceError, RecoveryFallbacks, SaveConflictKind, disconnected_folder,
+    PersistenceError, RecoveryFallbacks, SaveConflictKind, adopt_written_file, disconnected_folder,
     is_new_page_without_text, load_document, recover_pages, settle_never_saved_page,
 };
 
@@ -293,6 +293,10 @@ fn recover_document_state(
     );
     for page_key in &found.never_saved {
         settle_never_saved_page(document, page_key, workspace_dir, &config.persistence);
+    }
+    // After a crash right after a save, the artifact names an older base.
+    for page_key in &found.keys {
+        adopt_written_file(document, page_key, workspace_dir, &config.persistence);
     }
     let conflicts = resolve_recovered_conflicts(document, workspace_dir, config, &found.keys);
     (conflicts, found.fallbacks)

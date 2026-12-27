@@ -29,8 +29,8 @@ pub struct SaveConflict {
     pub kind: SaveConflictKind,
 }
 
-/// Give a page without a base its file as the base, if that file holds exactly
-/// what a save would write.
+/// Make the file of an unsaved page its base if it holds exactly what a save would
+/// write. A saved page is reloaded instead, as its name can have changed too.
 pub fn adopt_written_file(
     document: &mut Document,
     page_key: &PageKey,
@@ -40,7 +40,8 @@ pub fn adopt_written_file(
     let Some(page) = document.get_page(page_key) else {
         return;
     };
-    if page.file_signature.is_some() {
+    let base = page.file_signature;
+    if base.is_some() && !page.dirty {
         return;
     }
     let Ok(path) = page_file_path_for_page(page, workspace_dir, config, false) else {
@@ -55,6 +56,12 @@ pub fn adopt_written_file(
     }) else {
         return;
     };
+    // A running autosave recognises its page by the base, including the time.
+    if base.is_some_and(|base| {
+        base.size_bytes == found.size_bytes && base.content_hash == found.content_hash
+    }) {
+        return;
+    }
     if let Some(page) = document.get_page_mut(page_key) {
         page.mtime = Some(found.modified);
         page.file_signature = Some(found);

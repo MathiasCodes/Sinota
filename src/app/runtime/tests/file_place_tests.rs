@@ -283,6 +283,44 @@ fn a_renaming_in_case_is_followed() {
 }
 
 #[test]
+fn a_file_changed_to_the_unsaved_text_is_no_conflict() {
+    let mut session = Session::new("pages/Foo.md", "foo");
+    type_text(&mut session);
+    write(&session, "pages/Foo.md", "- edited text\n");
+
+    queue(&mut session, CHANGED, &["pages/Foo.md"]);
+    drain(&mut session);
+
+    assert_no_warning(&session);
+    assert_eq!(named_pages(&session), ["foo"]);
+    session.save();
+    assert_eq!(session.file("pages/Foo.md"), "- edited text\n");
+    assert_undo_restores_text(&mut session);
+}
+
+/// The new file holds what a save of the old one would write, but only loading
+/// it brings the new name.
+#[test]
+fn a_file_written_anew_under_another_spelling_is_loaded() {
+    let (from, to) = ("pages/Foo.md", "pages/FOO.md");
+    let mut session = Session::new(from, "foo");
+    std::fs::remove_file(session.root.join(from)).unwrap();
+    write(&session, to, "- text\n");
+    let file = std::fs::File::options()
+        .write(true)
+        .open(session.root.join(to))
+        .unwrap();
+    let later = std::time::SystemTime::now() + Duration::from_secs(10);
+    file.set_modified(later).unwrap();
+
+    report_rename(&mut session, from, to);
+
+    let page = session.executor.document.get_page(&session.key).unwrap();
+    assert_eq!(page.display_name, "FOO");
+    assert_no_warning(&session);
+}
+
+#[test]
 fn the_events_of_an_own_renaming_in_case_change_nothing() {
     let (from, to) = ("pages/Foo.md", "pages/FOO.md");
     let mut session = Session::new(from, "foo");
