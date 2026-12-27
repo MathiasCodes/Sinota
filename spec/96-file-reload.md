@@ -183,6 +183,11 @@ Sinota then loads the file without a conflict copy or warning.
 
 Renaming or deleting such a page leaves a file with other content where it is.
 
+Deleting any other page also deletes its file if the file was changed outside Sinota since
+the agreed base. There is no comparison, conflict copy or warning: the user wants the page
+to be gone, whatever its file holds. The configured strategy applies
+(`95-persistence.md` §7.3).
+
 Moving a page to another workspace fails without any change if the file of the page, or
 of a linked page moved with it, was changed or created outside Sinota since the agreed
 base, or cannot be read. The dialog names the page. This applies to clean pages too. Once

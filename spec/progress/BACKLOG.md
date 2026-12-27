@@ -11,10 +11,6 @@ fixed, decided or moved to a task file; Git history is the archive.
 
 ## Decisions for the user
 
-- **Deleting a page whose file changed outside**: `execute_confirm_delete_page` deletes the
-  file without comparing it with the loaded version. With `system_trash_auto` the external
-  version is in the trash, with `hard_delete` it is gone. Whether deleting should be
-  refused then, as moving is (`spec/96` §4.3), or only with `hard_delete`.
 - **Quotes in table cells**: smart quotes in table editor cells.
 - **Quote folding**: in page-link and tag autocomplete and the property browser.
 - **Line breaks in table-cell links**: `spec/70` §3.1.
