@@ -8,7 +8,7 @@ use crate::ui::page_lifecycle_dialog::{
 use std::path::PathBuf;
 
 #[test]
-fn rename_dialog_prefills_name_and_disables_confirm_for_same_key() {
+fn rename_dialog_prefills_name_and_disables_confirm_for_same_name() {
     let mut document = Document::new();
     let page = document.get_or_create_page("Alpha".to_string()).key.clone();
 
@@ -18,6 +18,22 @@ fn rename_dialog_prefills_name_and_disables_confirm_for_same_key() {
     assert!(state.is_open());
     assert_eq!(state.input(), "Alpha");
     assert!(!state.can_confirm);
+    assert!(state.hint.is_none());
+
+    state.set_input("Alpha ".to_string(), &document);
+    assert_eq!(state.confirm_name(), None);
+}
+
+#[test]
+fn rename_dialog_confirms_a_change_of_case() {
+    let mut document = Document::new();
+    let page = document.get_or_create_page("Alpha".to_string()).key.clone();
+
+    let mut state = RenamePageDialogState::new();
+    state.open(page, "Alpha".to_string(), &document);
+    state.set_input("ALPHA".to_string(), &document);
+
+    assert_eq!(state.confirm_name(), Some("ALPHA".to_string()));
     assert!(state.hint.is_none());
 }
 

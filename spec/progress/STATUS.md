@@ -10,7 +10,7 @@ After the tests by hand, the user decides on the next packages of backlog defect
 
 6. Block IDs and open code fences
 7. Needless conflict copies and lost or repeated alerts
-8. Clicks on query blocks; changing only the case of a page name on Windows
+8. Clicks on query blocks
 9. What is left on disconnected drives
 
 ## Waiting for the user
@@ -84,6 +84,9 @@ After the tests by hand, the user decides on the next packages of backlog defect
 - Test by hand: create a page, type a text and end Sinota with `kill -9` within the first
   seconds. Create a file of that name with another text in `pages/`, then start Sinota.
   The file must stay as it is and a conflict copy must hold your text.
+- Test by hand, if possible on Windows and there also on a network drive: change only the
+  case of a page name in the rename dialog. The file must get the new spelling, and no
+  warning or conflict copy may appear.
 - Run `./check-docker.sh` once; agents have no access to Docker. It has to install
   cargo-deny, and tests which rely on file permissions have to pass or skip as root.
 - Other decisions: see the first section of the backlog.

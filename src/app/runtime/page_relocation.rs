@@ -7,7 +7,7 @@ use crate::core::config::PersistenceConfig;
 use crate::core::document::{Document, Page, PageOrigin};
 use crate::core::mounts::load_workspace_mounts_cached;
 use crate::core::persistence::{
-    PagePlaces, disconnected_folder, page_file_path, page_file_path_for_page,
+    PagePlaces, differs_in_case_only, disconnected_folder, page_file_path, page_file_path_for_page,
 };
 
 /// Origin and local path which `page` gets at `path`.
@@ -45,17 +45,6 @@ pub(crate) fn page_places(workspace_dir: &Path, persistence: &PersistenceConfig)
     // missing.
     let mounts = load_workspace_mounts_cached(workspace_dir).unwrap_or_default();
     PagePlaces::new(workspace_dir, &mounts, persistence)
-}
-
-/// Whether two paths differ only in case and name the same file, as after a
-/// renaming in case on a file system which ignores it.
-pub(crate) fn differs_in_case_only(a: &Path, b: &Path) -> bool {
-    a != b
-        && a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
-        && matches!(
-            (a.canonicalize(), b.canonicalize()),
-            (Ok(a), Ok(b)) if a == b
-        )
 }
 
 /// Whether the file system spells `path` as it is given, from the first part in

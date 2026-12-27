@@ -310,6 +310,86 @@ fn test_confirm_rename_page_reconciles_view_state_and_navigation_history_targets
     assert_eq!(executor.view_mode, ViewMode::single_page(new_key));
 }
 
+/// `Alpha` with a known file, renamed to `ALPHA`. `prepare` gets the path which
+/// the new name leads to. Returns the result and the names of all page files.
+fn rename_alpha_in_case(prepare: impl Fn(&std::path::Path)) -> (bool, Vec<String>) {
+    let workspace = tempdir().unwrap();
+    let pages = workspace.path().join("pages");
+    std::fs::create_dir_all(&pages).unwrap();
+    let (mut executor, page_key, _) = setup_executor_on_page("Alpha");
+    executor.set_persistence_context(
+        workspace.path().to_path_buf(),
+        crate::core::config::PersistenceConfig::default(),
+    );
+    write_known_file(
+        &mut executor,
+        &page_key,
+        &pages.join("Alpha.md"),
+        "- root\n",
+    );
+    prepare(&pages.join("ALPHA.md"));
+
+    let result = executor.execute(Command::ConfirmRenamePage {
+        new_name: "ALPHA".to_string(),
+    });
+
+    let page = executor.document.get_page(&page_key).unwrap();
+    assert_eq!(page.display_name == "ALPHA", result.success);
+    let mut files: Vec<_> = std::fs::read_dir(&pages)
+        .unwrap()
+        .map(|file| file.unwrap().file_name().into_string().unwrap())
+        .collect();
+    files.sort();
+    (result.success, files)
+}
+
+/// On Windows the new path names the file of the page itself.
+#[test]
+fn a_page_can_be_renamed_only_in_case() {
+    let (success, files) = rename_alpha_in_case(|_| {});
+
+    assert!(success);
+    assert_eq!(files, ["ALPHA.md"]);
+}
+
+/// A link stands in for a file system which ignores case.
+#[cfg(unix)]
+#[test]
+fn the_own_file_under_another_spelling_is_no_existing_target() {
+    let (success, files) = rename_alpha_in_case(|new_path| {
+        std::os::unix::fs::symlink("Alpha.md", new_path).unwrap();
+    });
+
+    assert!(success);
+    assert_eq!(files, ["ALPHA.md"]);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn another_file_which_differs_only_in_case_is_an_existing_target() {
+    let (success, files) = rename_alpha_in_case(|new_path| {
+        std::fs::write(new_path, "- other\n").unwrap();
+    });
+
+    assert!(!success);
+    assert_eq!(files, ["ALPHA.md", "Alpha.md"]);
+}
+
+/// Renaming the link would replace the only file with the text by a link to
+/// itself.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_link_does_not_replace_the_file_it_leads_to() {
+    let (success, files) = rename_alpha_in_case(|new_path| {
+        let link = new_path.with_file_name("Alpha.md");
+        std::fs::rename(&link, new_path).unwrap();
+        std::os::unix::fs::symlink("ALPHA.md", link).unwrap();
+    });
+
+    assert!(!success);
+    assert_eq!(files, ["ALPHA.md", "Alpha.md"]);
+}
+
 #[test]
 fn test_confirm_rename_page_rejects_existing_unloaded_local_target_file() {
     let workspace = tempdir().unwrap();

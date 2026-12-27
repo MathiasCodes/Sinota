@@ -1894,7 +1894,8 @@ from §11.4.
 - For journal pages, rename action is disabled or no-op with localized hint.
 - Validation runs on each input change:
   - New name must pass page-name character rules (`spec/95-persistence.md` §7.1).
-  - Canonical target key must not collide with an existing page key.
+  - Canonical target key must not collide with the key of another page.
+- An unchanged name cannot be confirmed. A change of case only can.
 - If validation fails:
   - Confirm action is disabled.
   - Dialog remains open.

@@ -15,9 +15,9 @@ use crate::core::git::{GitOperation, GitStatus, GitWorker};
 use crate::core::index::LinkIndex;
 use crate::core::logging::LogLevel;
 use crate::core::persistence::{
-    PagePlaces, SaveConflictKind, adopt_written_file, detect_page_conflict, disconnected_folder,
-    file_signature_from_path, is_externally_modified, is_new_page_without_text,
-    page_file_path_for_page, read_external_modification,
+    PagePlaces, SaveConflictKind, adopt_written_file, detect_page_conflict, differs_in_case_only,
+    disconnected_folder, file_signature_from_path, is_externally_modified,
+    is_new_page_without_text, page_file_path_for_page, read_external_modification,
 };
 use crate::core::reload::{ConflictCopy, ReloadError, handle_deleted_page, import_new_page};
 use crate::core::syntax::SyntaxHighlighter;
@@ -31,8 +31,7 @@ use super::conflict_resolution::{
 use super::page_excerpt::settle_excerpts;
 use super::page_reload::{PageReloadContext, reload_loaded_pages};
 use super::page_relocation::{
-    PageLocation, differs_in_case_only, location_at, other_file_of_page, page_places,
-    takeover_location,
+    PageLocation, location_at, other_file_of_page, page_places, takeover_location,
 };
 use super::page_takeover::{MemberCopy, TakeoverContext, prepare_takeover};
 use super::state::AppRuntimeState;

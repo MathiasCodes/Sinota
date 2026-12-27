@@ -457,6 +457,7 @@ pub use disconnected::{disconnected_folder, is_workspace_disconnected};
 pub(crate) use duplicate_ids::{log_within_file_duplicates, make_cross_page_duplicates_temporary};
 pub use gitignore::WorkspaceGitignore;
 pub use page_places::PagePlaces;
+pub(crate) use pathing::differs_in_case_only;
 pub(crate) use validation_log::log_validation_report;
 
 #[cfg(test)]

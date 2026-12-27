@@ -282,6 +282,31 @@ fn a_renaming_in_case_is_followed() {
     }
 }
 
+#[test]
+fn the_events_of_an_own_renaming_in_case_change_nothing() {
+    let (from, to) = ("pages/Foo.md", "pages/FOO.md");
+    let mut session = Session::new(from, "foo");
+    type_text(&mut session);
+    let command = Command::ConfirmRenamePage {
+        new_name: "FOO".to_string(),
+    };
+    assert!(session.executor.execute(command).success);
+
+    // Unsaved, then saved.
+    for dirty_pages in [1, 0] {
+        assert_eq!(session.executor.document.dirty_page_count(), dirty_pages);
+        report_rename(&mut session, from, to);
+
+        assert_eq!(mounted_path(&session), Path::new(to));
+        assert_eq!(session.page_text(), "edited text");
+        assert_no_warning(&session);
+        let files = std::fs::read_dir(session.root.join("pages")).unwrap();
+        let names: Vec<_> = files.map(|file| file.unwrap().file_name()).collect();
+        assert_eq!(names, ["FOO.md"]);
+        session.save();
+    }
+}
+
 /// A link under the old name stands in for a file system which ignores case.
 #[cfg(unix)]
 #[test]

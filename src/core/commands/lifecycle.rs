@@ -15,8 +15,8 @@ use crate::core::page_link_rewrite::rewrite_page_link_targets;
 use crate::core::page_name_validation::validate_rename_target;
 use crate::core::persistence::{
     PageFile, PersistenceError, SaveConflictKind, adopt_written_file, detect_page_conflict,
-    disconnected_folder, page_file_path, page_file_path_for_page, read_unchanged_page_file,
-    write_markdown_file_atomically, written_file_signature,
+    differs_in_case_only, disconnected_folder, page_file_path, page_file_path_for_page,
+    read_unchanged_page_file, write_markdown_file_atomically, written_file_signature,
 };
 use crate::core::view_mode::{StreamCursorContext, ViewMode, parse_journal_date};
 use crate::core::view_state::ViewTarget;
@@ -199,7 +199,11 @@ impl CommandExecutor {
             };
 
             if old_path != new_path && old_path.exists() {
-                if new_path.exists() {
+                // Where case is ignored, a new spelling names the page's own
+                // file. A link would replace the file it leads to.
+                let is_own_file =
+                    !old_path.is_symlink() && differs_in_case_only(&old_path, &new_path);
+                if new_path.exists() && !is_own_file {
                     return CommandResult::failure();
                 }
                 // The file keeps its content and modification time, so the

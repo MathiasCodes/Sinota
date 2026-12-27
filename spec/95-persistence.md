@@ -830,6 +830,9 @@ When loading the workspace:
   - In-memory page key and display name.
   - File name of the page. The file stays in its folder.
   - All page-link targets that resolve to the old page key across the entire document.
+- A rename is refused if another file exists at the new path. Changing only the case of the
+  name is possible: where the file system ignores case, the new path names the page's own
+  file.
 - The renamed page counts as changed.
 - Rename keeps the agreed base of the page (`96-file-reload.md` §4.3). If the file
   was changed outside Sinota and that version is not loaded yet, the file gets the

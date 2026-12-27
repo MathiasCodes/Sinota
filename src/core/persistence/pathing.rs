@@ -200,6 +200,17 @@ pub(super) fn file_metadata_from_path(path: &Path) -> Option<(std::time::SystemT
     Some((modified, metadata.len()))
 }
 
+/// Whether two paths differ only in case and name the same file, as after a
+/// renaming in case on a file system which ignores it.
+pub(crate) fn differs_in_case_only(a: &Path, b: &Path) -> bool {
+    a != b
+        && a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+        && matches!(
+            (a.canonicalize(), b.canonicalize()),
+            (Ok(a), Ok(b)) if a == b
+        )
+}
+
 /// Signature of `content` just written to `path`. Only the time is read from
 /// the file: another program may have replaced it already.
 pub(super) fn written_file_signature(path: &Path, content: &[u8]) -> FileSignature {

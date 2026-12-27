@@ -129,8 +129,9 @@ impl RenamePageDialogState {
         };
 
         match validate_rename_target(document, current_key, self.input.value()) {
-            Ok(validation) => {
-                self.can_confirm = validation.canonical_key != *current_key;
+            Ok(_) => {
+                // Changing only the case keeps the key, but renames the page.
+                self.can_confirm = self.input.value().trim() != self.current_display_name.trim();
                 self.hint = None;
             }
             Err(PageNameValidationError::EmptyCanonicalName) => {

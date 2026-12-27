@@ -74,9 +74,6 @@ fixed, decided or moved to a task file; Git history is the archive.
 
 ## Wrong index, navigation or interaction
 
-- **Changing only the case of a page name on Windows**: the rename fails, because
-  the page's own file counts as an existing target (`new_path.exists()` in
-  `execute_confirm_rename_page`).
 - **Disconnected drive as a target**: moving a page into a subfolder of a disconnected
   mount, or switching to the mount's folder as a workspace, still creates folders in the
   empty folder left behind; reconnecting the drive hides them. `lifecycle.rs` compares
@@ -103,10 +100,14 @@ fixed, decided or moved to a task file; Git history is the archive.
   unmounted and `file_watcher.rs` never sets it up again. After reconnecting, changes made
   there outside Sinota are noticed only when the page is saved, until a restart.
 - **Rename only in case on a FAT drive under Linux**: `differs_in_case_only`
-  (`page_relocation.rs`) relies on the canonical path, which keeps the given spelling
-  there. After a folder or file is renamed only in case outside Sinota, a false duplicate
-  warning appears and the page keeps the old spelling. No text is lost. Comparing device
-  and inode would recognise the file.
+  (`pathing.rs`) relies on the canonical path, which keeps the given spelling there. After
+  a folder or file is renamed only in case outside Sinota, a false duplicate warning
+  appears and the page keeps the old spelling. Such a rename in Sinota is refused. No text
+  is lost. Comparing device and inode would recognise the file.
+- **New spelling beside a foreign file**: on Linux, if a new page is renamed only in case
+  before its first save, and another program has just created a file under the old
+  spelling, the save creates a second file. Both have the same page key, so the next start
+  reports a duplicate (`validate_global_uniqueness` in `load.rs`). No text is lost.
 - **Save below a folder replaced by a file**: on Linux such a path fails with
   `NotADirectory`, which `detect_disk_conflict` (`conflict.rs`) takes for an unreadable
   file instead of a deleted one. If a save notices it before the folder event, the user
