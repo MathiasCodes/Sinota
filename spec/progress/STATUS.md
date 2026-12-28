@@ -8,7 +8,12 @@ left on disconnected drives. The user has passed the tests of all fixes before.
 
 ## Next
 
-Nothing is planned. The next defects come from the backlog.
+A subfolder which cannot be read, such as `lost+found` in the root of an ext4 drive, keeps
+Sinota from opening a workspace or from noticing changes. The tasks in `spec/tasks/` are
+implemented one after the other:
+
+1. `FIX-open-unreadable-folder`
+2. `FIX-watch-unreadable-folder`
 
 ## Waiting for the user
 

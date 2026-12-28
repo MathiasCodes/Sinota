@@ -193,6 +193,10 @@ keeps the block IDs and aliases in the file. Links to the old name are not rewri
 
 Renaming, moving or deleting a folder counts as the same change of every page file in it.
 
+**Folders which cannot be watched:** a subfolder which the user has no permission to read
+is not watched. This affects no other folder of the workspace or of a mount. If the
+workspace or a mount cannot be watched at all, the others are watched all the same.
+
 ### 4.3 File Conflicts
 A **conflict** exists when a page is dirty and its file content has changed on
 disk since the agreed base: the last on-disk signature Sinota loaded or wrote
@@ -419,6 +423,8 @@ Additional runtime rules:
   copy only if the page was edited since (§4.3)
 - Conflict with a file which cannot be loaded: no copy and one error until it can be, and
   one copy when quitting or switching the workspace (§4.3)
+- Start with a subfolder which cannot be read, in the workspace and in a mount: changes of
+  all other files are loaded (§4.2)
 - Reject a file because of an alias: one warning until its content or the cause changes, or
   the file is created again (§4.1)
 

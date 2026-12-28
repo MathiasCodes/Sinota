@@ -84,11 +84,10 @@ fixed, decided or moved to a task file; Git history is the archive.
   path, or a bind mount leaves a used folder behind, its pages without unsaved text disappear
   until the former folder is back; one with unsaved text becomes a conflict copy in the other
   folder. Decide whether the comparison should apply to mounts too. Found by reading.
-- **No watching with an unreadable folder**: on Linux, one subfolder which the user cannot read
-  makes `notify` fail for the whole root, and at the start the watcher then does not run at
-  all (`create_watcher_with_debouncing` in `file_watcher.rs`). This affects a workspace or
-  mount in the root of an ext4 drive, where `lost+found` belongs to root. Changes outside
-  Sinota are not loaded then. Found by reading.
+- **Unreadable folder in a folder which appears**: on Linux, if a folder with a subfolder which
+  the user cannot read is moved or copied into the workspace or a mount while Sinota runs,
+  `notify` stops at that one (`add_watch` in its `inotify.rs`). Folders behind it are not
+  watched until a restart. Found by reading.
 - **Folder replaced within two seconds**: if a drive is unmounted and mounted again, or the
   folder of a root is deleted and created again, between two checks of the watcher, device and
   inode can be the same. The folder is then no longer watched until a restart

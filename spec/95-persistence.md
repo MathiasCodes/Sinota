@@ -159,6 +159,14 @@ pub struct PersistenceConfig {
   place is removed (`96-file-reload.md` §4.2)
 - Files and directories matching the workspace-root `.gitignore` are excluded
   when `respect_gitignore` is enabled (see §2.1.1)
+- A subfolder which the user has no permission to read is left out, and everything else is
+  loaded. When the workspace is opened, one warning names all such folders which would be
+  scanned, and says that their pages are not loaded until the permissions are corrected
+  and the workspace is opened again. Folders of the operating system, in which no pages
+  lie, are left out without a warning: `lost+found`, `System Volume Information` and
+  `$RECYCLE.BIN`, with everything below them. This does not apply to the journals, pages
+  or workspace directory itself or to the root of a mount: if one of these cannot be read,
+  opening fails with an error. Nor does it apply to other errors than a missing permission.
 - Workspace-local Markdown directory mounts extend this discovery model with
   additional read-write content roots (see
   `spec/147-mountable-markdown-directories.md`).

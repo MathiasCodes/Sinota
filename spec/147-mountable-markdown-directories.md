@@ -119,7 +119,9 @@ Local workspace discovery remains unchanged:
 
 ### 4.2 Mounted Files
 
-Each mount is scanned recursively for `.md` files.
+Each mount is scanned recursively for `.md` files. Subfolders which the user has no
+permission to read are left out, for example `lost+found` if the mount is the root of a
+drive (`95-persistence.md` §2.1).
 
 Mounted files are loaded as normal pages. They are not journal pages even when
 their filename looks date-like.
