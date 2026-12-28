@@ -116,6 +116,12 @@ fixed, decided or moved to a task file; Git history is the archive.
   more until the workspace is opened again. The files are skipped later, but thousands of
   changes in an ignored folder of a mount delay others, as each counts for the limit of
   `process_background_tick`.
+- **Change dropped while a failed reload waits**: after a failed reload the event is queued
+  again, but the next tick drops it, because the waiting time of `retry_manager` (1 to 60
+  seconds) still runs (`handle_modified_page_event`). There is then no retry, and a further
+  change within that time is dropped too. A clean page stays out of date until the next event
+  for its file, against `spec/96` §4.1. Found by reading; not reproduced. Parking the event
+  until the time is over could fix it.
 - **Index rebuilt for every removed page**: each page removed because its file is gone
   rebuilds the whole link index (`handle_deleted_page_event`). A large folder moved away
   can therefore block the interface for a while.

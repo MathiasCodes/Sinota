@@ -866,6 +866,47 @@ fn handle_modified_page_event(
         return;
     }
 
+    // While a save of the page is running, its file is judged only afterwards,
+    // against the base which the save sets (spec/96-file-reload.md §4.3): the
+    // worker may replace it between two reads. An event for the file which
+    // already holds what is being written needs no second look.
+    if runtime_state.pending_local_saves.contains_key(&page_key) {
+        let holds_save = executor
+            .document
+            .get_page(&page_key)
+            .and_then(|page| {
+                page_file_path_for_page(page, workspace_dir, &config.persistence, false).ok()
+            })
+            .is_some_and(|own| {
+                own == event_file_path && matches_pending_local_save(runtime_state, &page_key, &own)
+            });
+        if holds_save {
+            crate::log_event!(
+                LogLevel::Debug,
+                "EXTERNAL_EVENT_SUPPRESSED",
+                "event" => "modify",
+                "page" => page_key.as_str(),
+                "reason" => "matches_pending_local_save"
+            );
+            return;
+        }
+        let event = crate::core::file_watcher::FileEvent::Modified(
+            page_key.as_str().to_string(),
+            event_file_path.to_path_buf(),
+        );
+        if !runtime_state.pending_file_events.contains(&event) {
+            runtime_state.pending_file_events.push_back(event);
+        }
+        crate::log_event!(
+            LogLevel::Debug,
+            "EXTERNAL_EVENT_DEFERRED",
+            "event" => "modify",
+            "page" => page_key.as_str(),
+            "reason" => "save_pending"
+        );
+        return;
+    }
+
     runtime_state.pending_delete_checks.remove(&page_key);
 
     // The page's own file is gone. The deletion handler confirms this, also
@@ -997,16 +1038,6 @@ fn handle_modified_page_event(
             &config.persistence,
             false,
         ) {
-            if matches_pending_local_save(runtime_state, &page_key, &disk_path) {
-                crate::log_event!(
-                    LogLevel::Debug,
-                    "EXTERNAL_EVENT_SUPPRESSED",
-                    "event" => "modify",
-                    "page" => page_key.as_str(),
-                    "reason" => "matches_pending_local_save"
-                );
-                return;
-            }
             // A page whose file holds what a save would write agrees with it.
             adopt_written_file(
                 &mut executor.document,

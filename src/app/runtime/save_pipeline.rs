@@ -257,12 +257,15 @@ fn prepare_autosave_request(
     pending_file_events: &VecDeque<FileEvent>,
 ) -> Option<PreparedAutosaveRequest> {
     // A held-back page is not written: a conflicted one never, a failed one not
-    // before its next attempt. Neither is one with a waiting deletion: a save
-    // pending again before every tick would defer it without end.
-    let deletion_waiting: HashSet<&str> = pending_file_events
+    // before its next attempt. Neither is one with a waiting change or deletion
+    // of its file, which is judged only while no save is running: a save pending
+    // again before every tick would defer it without end. Every waiting change
+    // of the file holds the page back, so a backlog of events delays its
+    // autosave; shutdown, workspace switch and Git commands save regardless.
+    let event_waiting: HashSet<&str> = pending_file_events
         .iter()
         .filter_map(|event| match event {
-            FileEvent::Deleted(key) => Some(key.as_str()),
+            FileEvent::Deleted(key) | FileEvent::Modified(key, _) => Some(key.as_str()),
             _ => None,
         })
         .collect();
@@ -270,7 +273,7 @@ fn prepare_autosave_request(
         .get_dirty_pages()
         .into_iter()
         .filter(|page| !held_back.contains_key(&page.key))
-        .filter(|page| !deletion_waiting.contains(page.key.as_str()))
+        .filter(|page| !event_waiting.contains(page.key.as_str()))
         .map(|page| (page.key.clone(), page.dirty_generation))
         .collect();
 
@@ -451,3 +454,7 @@ mod tests;
 #[cfg(test)]
 #[path = "tests/save_failure_tests.rs"]
 mod failure_tests;
+
+#[cfg(test)]
+#[path = "tests/running_save_tests.rs"]
+mod running_save_tests;

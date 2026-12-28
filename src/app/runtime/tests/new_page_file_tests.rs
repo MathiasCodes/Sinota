@@ -376,7 +376,7 @@ fn typing_during_an_autosave_is_saved_without_a_copy() {
 }
 
 #[test]
-fn completion_of_a_save_keeps_the_base_of_a_reload_since_it_was_prepared() {
+fn file_replaced_before_the_completion_is_loaded_without_a_copy() {
     let mut fixture = Fixture::new("first");
     fixture.autosave();
     fixture.edit("second");
@@ -394,10 +394,11 @@ fn completion_of_a_save_keeps_the_base_of_a_reload_since_it_was_prepared() {
     // Another program replaces the file before the completion is applied.
     fixture.write_file(FOREIGN);
     fixture.modified_event();
-    assert_eq!(fixture.page_text(), "foreign");
+    assert_eq!(fixture.page_text(), "second");
     fixture.finish_autosave();
-    let copies = fixture.copies();
-    assert_eq!(copies, ["- second\n"]);
+    fixture.background_tick();
+    assert_eq!(fixture.page_text(), "foreign");
+    assert!(fixture.copies().is_empty());
 
     // The reload has replaced the blocks of the page.
     fixture.block = fixture
@@ -411,7 +412,7 @@ fn completion_of_a_save_keeps_the_base_of_a_reload_since_it_was_prepared() {
     fixture.background_tick();
 
     assert_eq!(fixture.file(), "- third\n");
-    assert_eq!(fixture.copies(), copies);
+    assert!(fixture.copies().is_empty());
     assert!(!fixture.dirty());
 }
 

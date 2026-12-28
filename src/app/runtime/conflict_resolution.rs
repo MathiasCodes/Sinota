@@ -81,10 +81,12 @@ pub(crate) fn has_open_conflict(runtime_state: &AppRuntimeState, page_key: &Page
     runtime_state.conflict_blocked_pages.contains_key(page_key)
         || runtime_state.parked_events.contains_key(page_key)
         || runtime_state.rejected_takeovers.contains_key(page_key)
-        || runtime_state
-            .pending_file_events
-            .iter()
-            .any(|event| matches!(event, FileEvent::Deleted(key) if key == page_key.as_str()))
+        || runtime_state.pending_file_events.iter().any(|event| {
+            matches!(
+                event,
+                FileEvent::Deleted(key) | FileEvent::Modified(key, _) if key == page_key.as_str()
+            )
+        })
 }
 
 /// Set the changed file of `page_key` aside until the next retry, because a

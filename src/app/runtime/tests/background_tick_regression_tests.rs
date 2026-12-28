@@ -536,15 +536,11 @@ fn process_background_tick_suppresses_matching_pending_local_save_event() {
             size_bytes: pending_signature.size_bytes,
         },
     );
-    // PathBuf::new() is safe here: the page already exists in memory so the
-    // tick handler resolves its file path via `page_file_path(...)` and never
-    // reads the event's file path directly (that field is only used in the
-    // `PageNotFound` / import branch).
     runtime_state
         .pending_file_events
         .push_back(FileEvent::Modified(
             page_key.as_str().to_string(),
-            PathBuf::new(),
+            file_path.clone(),
         ));
 
     let mut tick_config = config.clone();
@@ -557,6 +553,7 @@ fn process_background_tick_suppresses_matching_pending_local_save_event() {
         None,
     );
 
+    assert!(runtime_state.pending_file_events.is_empty());
     let block = executor.document.get_block(&block_id).unwrap();
     assert_eq!(block.text_content(), "hello");
     assert_eq!(

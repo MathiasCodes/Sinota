@@ -103,6 +103,40 @@ fn deletion_of_a_failed_page_waiting_for_confirmation_holds_back_the_sync() {
 }
 
 #[test]
+fn waiting_change_of_a_failed_page_holds_back_the_sync_until_handled() {
+    let mut fixture = good_and_bad();
+    fixture.autosave();
+
+    fixture.restore_mount_of(BAD);
+    fs::write(fixture.path(BAD), "- external\n").unwrap();
+    let event = FileEvent::Modified(key(BAD).as_str().to_string(), fixture.path(BAD));
+    fixture.runtime_state.pending_file_events.push_back(event);
+
+    assert!(!save_good_again(&mut fixture));
+    assert!(fixture.dirty(BAD));
+
+    tick(&mut fixture);
+    assert!(!fixture.dirty(BAD));
+    // A running Git batch keeps the request pending.
+    git2::Repository::init(fixture.workspace.path()).unwrap();
+    let worker = GitWorker::new(fixture.workspace.path().to_path_buf(), 3600).unwrap();
+    worker
+        .get_running_flag()
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    process_persistence_tick(
+        &fixture.config,
+        fixture.workspace.path(),
+        &mut fixture.executor,
+        &mut fixture.runtime_state,
+        Some(&worker),
+    );
+    let requested = fixture.runtime_state.pending_autosave_git_sync;
+    worker.shutdown();
+
+    assert!(requested);
+}
+
+#[test]
 fn shutdown_keeps_only_the_failed_page_next_to_conflicted_and_copied_ones() {
     const CHANGED: &str = "Changed";
     const COPIED: &str = "Copied";
