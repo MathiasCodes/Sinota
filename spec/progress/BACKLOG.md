@@ -52,6 +52,10 @@ fixed, decided or moved to a task file; Git history is the archive.
   as connected, and any entry a mount (`disconnected.rs`), because the identity of a folder
   is not known there. The same applies on Linux to a bind mount within one file system, for
   the workspace only if half of its page files exist there by name.
+- **Drive disconnected during a save**: `write_prepared_page_save_checked` (`save.rs`) does not
+  check again whether the drive is there. If it goes away between preparing and writing, and
+  the folder left behind holds the file as it was loaded, the text is written there and the
+  page counts as saved. The window is a few milliseconds. Found by reading.
 - **Temporary save files in an auto-stash**: `create_scoped_auto_stash` (`stash.rs`) also
   takes `.sinota-save-*.tmp`. If a page is written just then, its save fails and is retried,
   and the temporary file comes back with the stash and is never deleted. Leaving these
@@ -158,6 +162,9 @@ fixed, decided or moved to a task file; Git history is the archive.
     update of the Git worker, whose own first status can arrive before the error of the test.
   - `process_background_tick_refreshes_git_status_after_external_page_reload`: it waits only
     two seconds for the Git worker.
+- **Failing performance tests**: the three tests of `tests/perf_journal_stream.rs` fail with the
+  feature `perf`, because they look for `2025-01-07` while journal names use underscores.
+  `check.sh` does not run them.
 - **Test logs left in the temporary folder**: `init_test_logging` (`logging.rs`)
   keeps its folder in a static, which is never dropped. Every test run leaves a
   `test.log` of about 6 MB in `/tmp`, which many systems hold in memory.

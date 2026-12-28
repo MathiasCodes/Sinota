@@ -10,9 +10,9 @@ use super::page_file_path_for_page;
 
 /// The folder of the content root of `page`, if that root is disconnected.
 ///
-/// An unmounted drive leaves an empty folder or none. It only counts while
-/// `document` holds a page with a known file there: a new mount or workspace
-/// can be written to.
+/// It is if the mount point noted for it is gone. Otherwise an unmounted drive
+/// leaves an empty folder or none. That only counts while `document` holds a
+/// page with a known file there: a new mount or workspace can be written to.
 pub fn disconnected_folder(
     document: &Document,
     page: &Page,
@@ -25,12 +25,19 @@ pub fn disconnected_folder(
                 .then(|| workspace_dir.to_path_buf());
         }
         PageOrigin::Mounted { mount_alias, .. } => {
-            let mounts = load_workspace_mounts_cached(workspace_dir).ok()?;
-            let mount = mounts.into_iter().find(|m| m.alias == *mount_alias)?;
+            // The configuration is unreadable if it is on the same drive.
+            let path = load_workspace_mounts_cached(workspace_dir)
+                .ok()
+                .and_then(|mounts| mounts.into_iter().find(|m| m.alias == *mount_alias))
+                .map(|mount| mount.path);
+            if let Some(folder) = gone_folder(document, Some(mount_alias), path.as_deref()) {
+                return Some(folder);
+            }
+            let path = path?;
             // Missing, not listable or without any entry.
-            let has_entry = std::fs::read_dir(&mount.path)
+            let has_entry = std::fs::read_dir(&path)
                 .is_ok_and(|mut entries| matches!(entries.next(), Some(Ok(_))));
-            (!has_entry).then_some(mount.path)?
+            (!has_entry).then_some(path)?
         }
     };
     document
@@ -46,6 +53,9 @@ pub fn is_workspace_disconnected(
     workspace_dir: &Path,
     config: &PersistenceConfig,
 ) -> bool {
+    if gone_folder(document, None, Some(workspace_dir)).is_some() {
+        return true;
+    }
     let known = document.pages().any(|page| {
         page.file_signature.is_some() && !matches!(page.origin, PageOrigin::Mounted { .. })
     });
@@ -75,6 +85,26 @@ pub fn is_workspace_disconnected(
         }
     }
     !most_exist(&files, workspace_dir)
+}
+
+/// The noted folder of the workspace or of the mount `alias`, if its mount point
+/// is gone. A mount which is at another `path` by now was not noted, nor was a
+/// workspace whose `path` leads to a folder outside that mount point.
+fn gone_folder(document: &Document, alias: Option<&str>, path: Option<&Path>) -> Option<PathBuf> {
+    let noted = document
+        .loaded_workspace
+        .as_ref()?
+        .mount_points
+        .iter()
+        .find(|noted| noted.alias.as_deref() == alias)?;
+    let applies = match alias {
+        Some(_) => path.is_none_or(|path| path == noted.folder),
+        // Unresolved, for example as the folder is missing, it still applies.
+        None => path
+            .and_then(|path| path.canonicalize().ok())
+            .is_none_or(|resolved| resolved.starts_with(&noted.mount_point)),
+    };
+    (applies && noted.is_gone()).then(|| noted.folder.clone())
 }
 
 /// How many journals a workspace without other pages must have to be recognised.

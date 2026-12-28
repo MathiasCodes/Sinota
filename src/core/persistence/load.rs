@@ -5,7 +5,9 @@ use crate::core::document::{Block, BlockId, Document, LoadedWorkspace, Page, Pag
 use crate::core::logging::LogLevel;
 use crate::core::mounts::{load_workspace_mounts, load_workspace_mounts_into_cache};
 
-use super::{PageFile, PersistenceError, WorkspaceGitignore, journal_date_from_filename};
+use super::{
+    NotedMountPoint, PageFile, PersistenceError, WorkspaceGitignore, journal_date_from_filename,
+};
 
 #[derive(Debug)]
 struct LoadedPage {
@@ -27,7 +29,11 @@ pub(super) fn load_document(
     if !workspace_dir.exists() {
         return Ok(document);
     }
-    document.loaded_workspace = Some(LoadedWorkspace::at(workspace_dir));
+    let mut loaded_workspace = LoadedWorkspace::at(workspace_dir);
+    loaded_workspace
+        .mount_points
+        .extend(NotedMountPoint::of(None, workspace_dir));
+    document.loaded_workspace = Some(loaded_workspace);
 
     let mut loaded_pages = Vec::new();
     let workspace_gitignore =
@@ -85,6 +91,13 @@ pub(super) fn load_document(
     let mounts = load_workspace_mounts_into_cache(workspace_dir).map_err(|err| {
         PersistenceError::LoadConflict(format!("invalid mount configuration: {}", err))
     })?;
+    if let Some(loaded_workspace) = document.loaded_workspace.as_mut() {
+        loaded_workspace.mount_points.extend(
+            mounts
+                .iter()
+                .filter_map(|mount| NotedMountPoint::of(Some(mount.alias.clone()), &mount.path)),
+        );
+    }
 
     for (mount_offset, mount) in mounts.into_iter().enumerate() {
         let mount_path = mount.path.clone();

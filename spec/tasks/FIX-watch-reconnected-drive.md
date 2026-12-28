@@ -31,7 +31,10 @@ notices further changes, without a restart.
    that no change is missed between the two. If watching fails, the next check tries again.
 3. After the reproduction, a file changed in the meantime is loaded, a new one is imported,
    and later changes are reported again. This applies to a mount and to the workspace.
-4. While the drive is disconnected, no page is removed and nothing is written.
+4. While the drive is disconnected, no page is removed and nothing is written. No page is
+   loaded again or imported from the folder left behind either, whatever it holds, and no
+   file there becomes the base of a page with unsaved text (`handle_modified_page_event` in
+   `background_tick.rs` does not check this yet). Once the drive is back, criterion 3 holds.
 5. If nothing changes, the check reports nothing and sets up no watch.
 6. `shutdown` and dropping the watcher end the thread at once, not only at the next check.
 7. The other roots and the configuration directory stay watched throughout.

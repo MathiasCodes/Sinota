@@ -17,6 +17,8 @@ use crate::core::config::AppConfig;
 use crate::core::document::{PageKey, PageOrigin};
 use crate::core::file_watcher::FileEvent;
 use crate::core::index::LinkIndex;
+#[cfg(unix)]
+use crate::core::persistence::{NotedMountPoint, disconnected_folder, is_workspace_disconnected};
 use crate::core::persistence::{ensure_workspace_dir, load_document, save_dirty_pages};
 
 const ID: &str = "11111111-1111-4111-8111-111111111111";
@@ -134,6 +136,40 @@ impl Fixture {
         self.runtime_state
             .pending_file_events
             .push_back(FileEvent::Deleted(key(name).as_str().to_string()));
+    }
+
+    /// Note the folder of the mount `alias` or of the workspace as its mount
+    /// point. An ordinary folder counts as gone.
+    #[cfg(unix)]
+    fn note_mount_point(&mut self, alias: Option<&str>) {
+        let folder = match alias {
+            Some(_) => self.drive.clone(),
+            None => self.workspace.clone(),
+        };
+        self.note(alias, folder.clone(), folder);
+    }
+
+    /// Something is mounted at every noted mount point again, on another
+    /// device than its parent.
+    #[cfg(unix)]
+    fn mount_again(&mut self) {
+        let loaded = self.executor.document.loaded_workspace.as_mut().unwrap();
+        for noted in &mut loaded.mount_points {
+            noted.mount_point = PathBuf::from("/dev");
+        }
+    }
+
+    #[cfg(unix)]
+    fn note(&mut self, alias: Option<&str>, folder: PathBuf, mount_point: PathBuf) {
+        let loaded = self.executor.document.loaded_workspace.as_mut().unwrap();
+        loaded
+            .mount_points
+            .retain(|noted| noted.alias.as_deref() != alias);
+        loaded.mount_points.push(NotedMountPoint {
+            alias: alias.map(str::to_string),
+            folder,
+            mount_point,
+        });
     }
 
     fn modified(&mut self, name: &str, path: &Path) {
@@ -344,6 +380,174 @@ fn disconnected_workspace_keeps_its_pages_until_it_is_back() {
             );
         }
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn gone_mount_point_protects_a_mount_folder_left_with_files() {
+    let mut fixture = Fixture::new(&MOUNTED);
+    let drive = fixture.drive.clone();
+    fixture.edit("Dirty");
+    fixture.note_mount_point(Some("kb"));
+    disconnect(&drive, true);
+    fs::write(drive.join(".directory"), "").unwrap();
+
+    fixture.autosave();
+    fixture.deleted("Dirty");
+    fixture.deleted("Clean");
+    fixture.ticks();
+    fixture.autosave();
+    fixture.ticks();
+
+    assert_eq!(names(&drive), [".directory"]);
+    assert_eq!(fixture.text("Dirty").as_deref(), Some("my dirty"));
+    assert_eq!(fixture.text("Clean").as_deref(), Some("clean"));
+    assert!(fixture.dirty("Dirty"));
+    let alert = fixture.alert();
+    assert!(alert.contains(&drive.display().to_string()), "{alert}");
+
+    reconnect(&drive);
+    fixture.mount_again();
+    fixture.autosave();
+    fixture.ticks();
+
+    let file = fs::read_to_string(drive.join("Dirty.md")).unwrap();
+    assert_eq!(file, "- my dirty\n");
+    assert_eq!(conflict_copies(&drive), 0);
+    assert!(!fixture.dirty("Dirty"));
+}
+
+#[cfg(unix)]
+#[test]
+fn gone_mount_point_protects_a_workspace_folder_left_with_files() {
+    let mut fixture = Fixture::new(&[
+        ("ws/pages/Dirty.md", "- dirty\n"),
+        ("ws/pages/Other.md", "- other\n"),
+    ]);
+    let workspace = fixture.workspace.clone();
+    let left = workspace.join("pages/Dirty.md");
+    fixture.edit("Dirty");
+    fixture.note_mount_point(None);
+    disconnect(&workspace, true);
+    // One of the two pages is enough for the folder to pass as the workspace.
+    fs::create_dir(workspace.join("pages")).unwrap();
+    fs::write(&left, "- dirty\n").unwrap();
+
+    fixture.autosave();
+    fixture.deleted("Other");
+    fixture.ticks();
+    fixture.autosave();
+    fixture.ticks();
+
+    assert_eq!(names(&workspace), ["pages"]);
+    assert_eq!(names(&workspace.join("pages")), ["Dirty.md"]);
+    assert_eq!(fs::read_to_string(&left).unwrap(), "- dirty\n");
+    assert_eq!(fixture.text("Dirty").as_deref(), Some("my dirty"));
+    assert_eq!(fixture.text("Other").as_deref(), Some("other"));
+    assert!(fixture.dirty("Dirty"));
+    let alert = fixture.alert();
+    assert!(alert.contains(&workspace.display().to_string()), "{alert}");
+
+    reconnect(&workspace);
+    fixture.mount_again();
+    fixture.autosave();
+    fixture.ticks();
+
+    assert_eq!(fs::read_to_string(&left).unwrap(), "- my dirty\n");
+    assert!(!fixture.dirty("Dirty"));
+}
+
+#[cfg(unix)]
+#[test]
+fn noted_mount_point_decides_without_a_known_page_and_only_once_it_is_gone() {
+    let mut fixture = Fixture::new(&[]);
+    for name in ["Mounted", "Local"] {
+        let open = Command::OpenPageByName { query: name.into() };
+        assert!(fixture.executor.execute(open).success);
+    }
+    let page = fixture.executor.document.get_page_mut(&key("Mounted"));
+    page.unwrap().origin = PageOrigin::Mounted {
+        mount_alias: "kb".to_string(),
+        relative_path: "Mounted.md".into(),
+    };
+    fixture.note_mount_point(Some("kb"));
+    fixture.note_mount_point(None);
+    let folders = |fixture: &Fixture| {
+        ["Mounted", "Local"].map(|name| {
+            let document = &fixture.executor.document;
+            let page = document.get_page(&key(name)).unwrap();
+            disconnected_folder(
+                document,
+                page,
+                &fixture.workspace,
+                &fixture.config.persistence,
+            )
+        })
+    };
+    let expected = [Some(fixture.drive.clone()), Some(fixture.workspace.clone())];
+    assert_eq!(folders(&fixture), expected);
+    // The mount stays known without its configuration.
+    fs::remove_file(fixture.workspace.join(".sinota/mounts.toml")).unwrap();
+    assert_eq!(folders(&fixture), expected);
+
+    fixture.mount_again();
+
+    assert_eq!(folders(&fixture), [None, None]);
+    assert!(!is_workspace_disconnected(
+        &fixture.executor.document,
+        &fixture.workspace,
+        &fixture.config.persistence,
+    ));
+}
+
+#[cfg(unix)]
+#[test]
+fn changed_link_to_the_workspace_leaves_it_to_the_present_rules() {
+    use std::os::unix::fs::symlink;
+
+    let mut fixture = Fixture::new(&[("ws/pages/Page.md", "- page\n")]);
+    let link = fixture.workspace.clone();
+    let stick = link.with_file_name("stick");
+    let other = link.with_file_name("other");
+    fs::create_dir(&stick).unwrap();
+    fs::rename(&link, &other).unwrap();
+    symlink(stick.join("ws"), &link).unwrap();
+    fixture.note(None, link.clone(), stick);
+    fixture.edit("Page");
+    let disconnected = |fixture: &Fixture| {
+        is_workspace_disconnected(
+            &fixture.executor.document,
+            &fixture.workspace,
+            &fixture.config.persistence,
+        )
+    };
+    // Unresolved, the gone mount point decides.
+    assert!(disconnected(&fixture));
+
+    fs::remove_file(&link).unwrap();
+    symlink(&other, &link).unwrap();
+    assert!(!disconnected(&fixture));
+    fixture.autosave();
+
+    let file = fs::read_to_string(other.join("pages/Page.md")).unwrap();
+    assert_eq!(file, "- my page\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn loading_notes_the_mount_points_of_the_workspace_and_its_mounts() {
+    let fixture = Fixture::new(&[]);
+    let loaded = fixture.executor.document.loaded_workspace.as_ref().unwrap();
+    // The temporary folder may be in the root file system.
+    let expected: Vec<NotedMountPoint> = [
+        NotedMountPoint::of(None, &fixture.workspace),
+        NotedMountPoint::of(Some("kb".to_string()), &fixture.drive),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+
+    assert_eq!(loaded.mount_points, expected);
 }
 
 #[test]

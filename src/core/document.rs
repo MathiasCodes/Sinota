@@ -19,6 +19,7 @@ use std::path::PathBuf;
 use uuid::Uuid;
 
 use crate::core::config::LinkSchemeTable;
+use crate::core::persistence::NotedMountPoint;
 use crate::core::query_block::QueryResultTable;
 use crate::core::text::TextBuffer;
 
@@ -490,6 +491,8 @@ pub(crate) struct LoadedWorkspace {
     pub(crate) resolved: Option<std::path::PathBuf>,
     /// Which folder was at its path, see [`LoadedWorkspace::folder_id_of`].
     pub(crate) folder_id: Option<(u64, u64)>,
+    /// The mount points below which its folder and those of its mounts lay.
+    pub(crate) mount_points: Vec<NotedMountPoint>,
     /// The unsaved text of earlier sessions which this one has recovered.
     pub(crate) recovered: Vec<StoredText>,
     /// When it was loaded, for [`LoadedWorkspace::now`].
@@ -509,6 +512,7 @@ impl LoadedWorkspace {
             session: Uuid::new_v4(),
             resolved: folder.canonicalize().ok(),
             folder_id: Self::folder_id_of(folder),
+            mount_points: Vec::new(),
             recovered: Vec::new(),
             loaded_at: (std::time::SystemTime::now(), std::time::Instant::now()),
         }

@@ -18,6 +18,7 @@ mod frontmatter;
 mod gitignore;
 mod load;
 mod markdown_io;
+mod mount_point;
 mod page_places;
 mod pathing;
 mod recovery;
@@ -460,6 +461,7 @@ pub(crate) use duplicate_ids::{
     return_released_block_ids,
 };
 pub use gitignore::WorkspaceGitignore;
+pub(crate) use mount_point::NotedMountPoint;
 pub use page_places::PagePlaces;
 pub(crate) use pathing::differs_in_case_only;
 pub(crate) use validation_log::log_validation_report;

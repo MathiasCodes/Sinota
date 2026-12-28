@@ -8,21 +8,24 @@ before.
 
 ## Next
 
-Package 9 of the backlog defects, what is left on disconnected drives, is specified. Its
-tasks in `spec/tasks/` are implemented one after the other in this order, as they touch the
-same files:
+Package 9 of the backlog defects, what is left on disconnected drives, is being implemented.
+The user has agreed to it. Its tasks in `spec/tasks/` follow one after the other in this
+order, as they touch the same files:
 
-1. `FIX-mount-point`
-2. `FIX-disconnected-target`
-3. `FIX-ask-missing-workspace`
-4. `FIX-recovery-other-path`
-5. `FIX-watch-reconnected-drive`, which requires the first one
-6. `FIX-no-folder-for-log`
-7. `FIX-paste-without-workspace`
+1. `FIX-disconnected-target`
+2. `FIX-ask-missing-workspace`
+3. `FIX-recovery-other-path`
+4. `FIX-watch-reconnected-drive`
+5. `FIX-no-folder-for-log`
+6. `FIX-paste-without-workspace`
 
 ## Waiting for the user
 
-- Agree to the implementation of package 9.
+- Test by hand with a USB drive on Linux: mount it, open a workspace on it, edit a page and
+  unmount the drive before the autosave. Then put any page file of the workspace into the
+  folder left behind (`pages/`). An alert must name the folder, and the file there must stay
+  as it is. After the drive is mounted again, the page must be saved on it. If the desktop
+  removes the folder on unmounting, mount the drive by hand to a folder of your own.
 - Set `jobs = 4` under `[build]` in `~/.cargo/config.toml`, so that builds cannot
   exhaust the memory even if an agent forgets the limit in `AGENTS.md`.
 - Before the next push, run the full `./check.sh` outside the agent sandbox.

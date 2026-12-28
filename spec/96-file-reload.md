@@ -143,8 +143,11 @@ again, and leaves the page as it is.
 disconnected, its files are not deleted. On Linux and macOS, Sinota notes on which mount
 point of the system the folder lay when it was loaded. If that mount point is gone, cannot
 be read or is an ordinary folder now, the drive is disconnected, whatever the folder left
-behind holds. Otherwise, as for a drive letter on Windows, Sinota recognises it while pages
-with a known file are loaded from there:
+behind holds. This does not apply if the path of the workspace leads through a symbolic
+link to a folder outside that mount point now. An automount which was unmounted while idle
+is mounted again by this check and does not count as disconnected. Otherwise, as for a
+drive letter on Windows, Sinota recognises it while pages with a known file are loaded
+from there:
 - For a mount, its folder is missing, cannot be listed or is completely empty.
 - For the workspace, both the pages and the journals directory are missing. On Linux and
   macOS also if another folder is at its path than the one loaded, and fewer than half of
