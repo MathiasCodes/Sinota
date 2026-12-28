@@ -16,8 +16,6 @@ After the tests by hand, the user decides on the next packages of backlog defect
 
 - Set `jobs = 4` under `[build]` in `~/.cargo/config.toml`, so that builds cannot
   exhaust the memory even if an agent forgets the limit in `AGENTS.md`.
-- Before the tests by hand, build the release again (`cargo build --release --locked -j 4`):
-  the present `target/release/sinota` lacks the fixes of package 6.
 - Before the next push, run the full `./check.sh` outside the agent sandbox.
 - Test by hand: add `pages/Hidden.md` to `.gitignore` of the workspace, create that file
   with a text and start Sinota. Follow a link `[[Hidden]]` and type at once. The file must
