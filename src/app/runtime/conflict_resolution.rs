@@ -21,7 +21,8 @@ use crate::core::reload::{ConflictCopy, ResolvedConflict, write_conflict_copy};
 
 use super::conflict_report::report_reload_failed_after_copy;
 use super::save_alert::{
-    end_conflict, end_settled_conflicts, rename_conflict, show_conflict_error, show_notice,
+    end_conflict, end_settled_conflicts, keep_opening_alert, rename_conflict, show_conflict_error,
+    show_notice,
 };
 use super::save_failure::{SaveBoundary, report_save_failures};
 use super::state::AppRuntimeState;
@@ -394,6 +395,7 @@ pub(crate) fn show_resolved_conflicts(
     runtime_state: &mut AppRuntimeState,
     resolved: Vec<ResolvedConflict>,
 ) {
+    keep_opening_alert(executor, runtime_state);
     for outcome in resolved {
         let pending_page = outcome
             .reload_pending

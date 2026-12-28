@@ -7,6 +7,7 @@ use crate::core::mounts::{load_workspace_mounts, load_workspace_mounts_into_cach
 
 use super::{
     NotedMountPoint, PageFile, PersistenceError, WorkspaceGitignore, journal_date_from_filename,
+    unreadable_folders,
 };
 
 #[derive(Debug)]
@@ -36,6 +37,7 @@ pub(super) fn load_document(
     document.loaded_workspace = Some(loaded_workspace);
 
     let mut loaded_pages = Vec::new();
+    let mut unreadable = Vec::new();
     let workspace_gitignore =
         WorkspaceGitignore::load(workspace_dir, config.persistence.respect_gitignore);
 
@@ -53,6 +55,7 @@ pub(super) fn load_document(
             excluded_subtree: None,
             origin: LoadOrigin::LocalJournal,
         },
+        &mut unreadable,
     )?;
 
     load_from_dir(
@@ -69,6 +72,7 @@ pub(super) fn load_document(
             excluded_subtree: None,
             origin: LoadOrigin::LocalNormal,
         },
+        &mut unreadable,
     )?;
 
     load_from_dir(
@@ -85,6 +89,7 @@ pub(super) fn load_document(
             excluded_subtree: None,
             origin: LoadOrigin::LocalNormal,
         },
+        &mut unreadable,
     )?;
 
     // Remembered, so that the folder of a mount stays known once it has vanished.
@@ -123,7 +128,13 @@ pub(super) fn load_document(
                     mount_root: mount_root_for_origin,
                 },
             },
+            &mut unreadable,
         )?;
+    }
+    if let Some(loaded_workspace) = document.loaded_workspace.as_mut() {
+        unreadable.sort();
+        unreadable.dedup();
+        loaded_workspace.unreadable_folders = unreadable;
     }
 
     validate_global_uniqueness(&loaded_pages)?;
@@ -251,12 +262,22 @@ fn load_from_dir(
     dir: &Path,
     loaded_pages: &mut Vec<LoadedPage>,
     root: LoadRoot<'_>,
+    unreadable: &mut Vec<PathBuf>,
 ) -> Result<(), PersistenceError> {
     if !dir.exists() {
         return Ok(());
     }
 
-    for entry in std::fs::read_dir(dir)? {
+    // Without its root there is nothing to open; a subfolder is left out.
+    let entries = match unreadable_folders::read_folder(dir) {
+        Err(error) if dir != root.root_dir && unreadable_folders::is_missing_permission(&error) => {
+            unreadable_folders::leave_out(dir, &root.root_dir, unreadable);
+            return Ok(());
+        }
+        entries => entries?,
+    };
+
+    for entry in entries {
         let entry = entry?;
         let path = entry.path();
 
@@ -266,7 +287,17 @@ fn load_from_dir(
             continue;
         }
 
-        if path.is_dir() {
+        let metadata = match std::fs::metadata(&path) {
+            Ok(metadata) => metadata,
+            Err(error) => {
+                if unreadable_folders::is_missing_permission(&error) {
+                    leave_out_entry(&path, &root, unreadable);
+                }
+                continue;
+            }
+        };
+
+        if metadata.is_dir() {
             if root.gitignore.is_ignored(&path, true) {
                 continue;
             }
@@ -285,12 +316,13 @@ fn load_from_dir(
                         excluded_subtree: root.excluded_subtree.clone(),
                         origin: clone_load_origin(&root.origin),
                     },
+                    unreadable,
                 )?;
             }
             continue;
         }
 
-        if !path.is_file() {
+        if !metadata.is_file() {
             continue;
         }
 
@@ -312,6 +344,19 @@ fn load_from_dir(
     }
 
     Ok(())
+}
+
+/// An entry which cannot be examined, so it may be a file or a folder.
+fn leave_out_entry(path: &Path, root: &LoadRoot<'_>, unreadable: &mut Vec<PathBuf>) {
+    if root.gitignore.is_ignored(path, false) || root.gitignore.is_ignored(path, true) {
+        return;
+    }
+    // Without subfolders, the entry is not known to concern any page.
+    if root.recursive {
+        unreadable_folders::leave_out(path, &root.root_dir, unreadable);
+    } else {
+        unreadable_folders::log_left_out(path);
+    }
 }
 
 fn clone_load_origin(origin: &LoadOrigin) -> LoadOrigin {

@@ -9,7 +9,7 @@ use crate::core::document::{Document, PageKey};
 use crate::core::file_watcher::{FileEvent, FileWatcher, FileWatcherConfig};
 use crate::core::persistence::write_recovery_artifact;
 
-fn init_repo(path: &Path) -> Repository {
+pub(super) fn init_repo(path: &Path) -> Repository {
     let repo = Repository::init(path).unwrap();
     let mut config = repo.config().unwrap();
     config.set_str("user.name", "Sinota Test").unwrap();
@@ -81,7 +81,7 @@ fn page_text(document: &Document, page_name: &str) -> String {
         .text_content()
 }
 
-fn retain_auto_stash(repo: &mut Repository) {
+pub(super) fn retain_auto_stash(repo: &mut Repository) {
     fs::write(repo.workdir().unwrap().join("retained.md"), "retained\n").unwrap();
     let signature = repo.signature().unwrap();
     repo.stash_save(

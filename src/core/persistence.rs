@@ -24,6 +24,7 @@ mod pathing;
 mod recovery;
 mod recovery_fallback;
 mod save;
+mod unreadable_folders;
 mod validation_log;
 
 /// Validation warning types for data integrity checks.
@@ -482,6 +483,9 @@ mod tests;
 
 #[cfg(test)]
 mod file_location_tests;
+
+#[cfg(test)]
+mod load_unreadable_tests;
 
 #[cfg(test)]
 mod page_places_tests;

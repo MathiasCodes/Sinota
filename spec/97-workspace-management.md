@@ -292,7 +292,9 @@ Restore guarantee after switch:
   applies to a recent item, to the same path in the path input and at startup.
   - A page file is a Markdown file which loading would read as a local page or
     journal. Empty `pages/`, `journals/` and `.sinota/` directories alone, as an
-    earlier start without the drive leaves them, are no page file.
+    earlier start without the drive leaves them, are no page file. A subfolder of the
+    journals directory which cannot be read counts as holding one, unless it belongs to
+    the operating system (`95-persistence.md` §2.1).
   - The message names the path and says that its drive may be disconnected. It is
     shown like the confirmation for a non-empty directory below, with the same
     actions.

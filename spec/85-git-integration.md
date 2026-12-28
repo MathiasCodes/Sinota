@@ -277,7 +277,8 @@ serially blocking the UI on slow repositories.
 ### 5.3 Status Check Operations
 
 Each root status check performs:
-1. Count uncommitted files via `git2::Repository::statuses()`.
+1. Count uncommitted files via `git2::Repository::statuses()`. Tracked files in a folder
+   which cannot be read do not count as deleted (§6.2).
 2. Count commits ahead and behind the upstream branch.
 3. Check repository state (`merge`, `rebase`, `cherry-pick`, `revert`).
 4. Check index conflicts.
@@ -321,7 +322,9 @@ mode the command was invoked from.
 Behavior per participating root:
 1. Check for conflict/in-progress repository state.
 2. If blocked, skip commit for that root and report conflict.
-3. Stage all path-scoped changes under the root's `content_root_path`.
+3. Stage all path-scoped changes under the root's `content_root_path`. A tracked file is
+   staged as deleted only if it is certain that it is gone. If its folder, or one above it,
+   cannot be read, for example for a missing permission, the committed version stays.
 4. If there are no staged changes, mark the root as `skipped_clean`.
 5. Commit with the configured message.
 6. Push to the default remote.

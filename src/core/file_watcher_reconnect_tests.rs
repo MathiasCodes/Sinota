@@ -4,6 +4,8 @@
 use std::fs;
 
 use super::*;
+#[cfg(unix)]
+use crate::core::permission_test_support::Unreadable;
 
 /// How long an expected event may take.
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -255,32 +257,6 @@ fn folders_in_each_other_report_a_change_once() {
     fs::write(inner.join(".gitignore"), "Ignored.md\n").unwrap();
     let changed = FileEvent::IgnoreRulesChanged(inner.clone());
     assert_eq!(until_quiet(&receiver), [changed]);
-}
-
-/// The permission to read a folder, taken away until this is dropped.
-#[cfg(unix)]
-struct Unreadable(PathBuf);
-
-#[cfg(unix)]
-impl Unreadable {
-    fn set(folder: &Path, mode: u32) {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
-    }
-
-    /// `None` if the folder can be read all the same, as by root.
-    fn new(folder: PathBuf) -> Option<Self> {
-        Self::set(&folder, 0o000);
-        let guard = Self(folder);
-        fs::read_dir(&guard.0).is_err().then_some(guard)
-    }
-}
-
-#[cfg(unix)]
-impl Drop for Unreadable {
-    fn drop(&mut self) {
-        Self::set(&self.0, 0o700);
-    }
 }
 
 #[cfg(unix)]

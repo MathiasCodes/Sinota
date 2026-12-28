@@ -7,7 +7,7 @@ use crate::core::config::PersistenceConfig;
 use crate::core::document::PageOrigin;
 use crate::core::mounts::WorkspaceMount;
 
-use super::{WorkspaceGitignore, journal_date_from_filename};
+use super::{WorkspaceGitignore, journal_date_from_filename, unreadable_folders};
 
 /// The page places of a workspace and its mounts, with their `.gitignore`.
 #[derive(Clone)]
@@ -191,16 +191,28 @@ impl PagePlaces {
             || self.holds_page_file_in(&self.journals_dir, true)
     }
 
+    /// What lies below the journals directory and cannot be read for lack of
+    /// permission may hold one, apart from the folders of the operating system.
+    /// A scanned place which cannot be read itself shows none.
     fn holds_page_file_in(&self, folder: &Path, recursive: bool) -> bool {
-        let Ok(entries) = std::fs::read_dir(folder) else {
-            return false;
+        let may_hold_one = |path: &Path, error: &std::io::Error| {
+            unreadable_folders::is_missing_permission(error)
+                && path.strip_prefix(&self.journals_dir).is_ok_and(|below| {
+                    !below.as_os_str().is_empty() && !unreadable_folders::is_in_system_folder(below)
+                })
+        };
+        let entries = match unreadable_folders::read_folder(folder) {
+            Ok(entries) => entries,
+            Err(error) => return may_hold_one(folder, &error),
         };
         entries.filter_map(Result::ok).any(|entry| {
             let path = entry.path();
-            if path.is_dir() {
-                recursive && !self.is_pruned(&path) && self.holds_page_file_in(&path, true)
-            } else {
-                path.is_file() && self.page_origin(&path).is_some()
+            match std::fs::metadata(&path) {
+                Ok(metadata) if metadata.is_dir() => {
+                    recursive && !self.is_pruned(&path) && self.holds_page_file_in(&path, true)
+                }
+                Ok(metadata) => metadata.is_file() && self.page_origin(&path).is_some(),
+                Err(error) => recursive && !self.is_pruned(&path) && may_hold_one(&path, &error),
             }
         })
     }

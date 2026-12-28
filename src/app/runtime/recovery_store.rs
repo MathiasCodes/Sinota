@@ -17,8 +17,9 @@ use crate::core::persistence::{
     write_recovery_fallback,
 };
 
-use super::save_alert::show_notice;
+use super::save_alert::{keep_opening_alert, show_notice};
 use super::state::AppRuntimeState;
+use super::unreadable_folders::report_unreadable_folders;
 
 /// What is known about the stored text of this session.
 #[derive(Debug, Default)]
@@ -324,8 +325,9 @@ pub(super) fn report_recovery(
 }
 
 /// Take over the stored text found when the workspace was opened, and name what
-/// is not recovered. The recovered artifacts outside the workspace are removed
-/// as soon as their text is stored or saved.
+/// is not recovered, after the folders which are not loaded. The recovered
+/// artifacts outside the workspace are removed as soon as their text is stored
+/// or saved.
 pub(crate) fn take_over_fallbacks(
     executor: &mut CommandExecutor,
     runtime_state: &mut AppRuntimeState,
@@ -337,6 +339,8 @@ pub(crate) fn take_over_fallbacks(
         foreign_in_workspace: found.unreadable.as_ref().is_some_and(|kept| kept.in_place),
         ..Default::default()
     };
+    keep_opening_alert(executor, runtime_state);
+    report_unreadable_folders(executor, runtime_state);
     if let Some(kept) = found.unreadable {
         crate::log_event!(
             LogLevel::Warn,

@@ -23,4 +23,5 @@ pub(crate) mod shutdown;
 pub(crate) mod skipped_events;
 pub(crate) mod state;
 pub(crate) mod terminal;
+pub(crate) mod unreadable_folders;
 pub(crate) mod workspace_switch;

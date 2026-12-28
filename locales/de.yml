@@ -76,6 +76,8 @@ persistence:
     recovery_moved: "Ungespeicherter Text, der für %{former} gesichert wurde, wird in diesem Arbeitsbereich wiederhergestellt, denn er enthält die Dateien dieses Ordners."
     recovery_unreadable: "Ungespeicherter Text einer früheren Sitzung kann nicht gelesen werden (%{error}). Er bleibt, wo er ist. Prüfe die Datei und öffne den Arbeitsbereich erneut: %{path}"
     recovery_damaged: "Ungespeicherter Text einer früheren Sitzung kann nicht wiederhergestellt werden, weil seine Datei beschädigt ist (%{error}). Die Datei bleibt erhalten als %{path}"
+    unreadable_folders: "Ordner können nicht gelesen werden. Ihre Seiten werden erst geladen, wenn du die Berechtigungen korrigiert und den Arbeitsbereich erneut geöffnet hast: %{folders}"
+    unreadable_folders_more: "Ordner können nicht gelesen werden. Ihre Seiten werden erst geladen, wenn du die Berechtigungen korrigiert und den Arbeitsbereich erneut geöffnet hast: %{folders} und weitere (Anzahl: %{count})"
   exit:
     kept_outside_workspace: "Sinota konnte nicht alles im Arbeitsbereich speichern. Dein Text wird wiederhergestellt, wenn du den Arbeitsbereich mit verbundenem Laufwerk erneut öffnest. Seiten: %{count}, gesichert in %{path}"
     lost: "Sinota konnte deine letzten Änderungen weder speichern noch für die Wiederherstellung sichern (%{error}). Sie sind möglicherweise verloren."

@@ -1166,6 +1166,45 @@ mod tests {
     }
 
     #[cfg(unix)]
+    #[test]
+    fn startup_opens_a_workspace_whose_pages_lie_in_unreadable_journal_folders() {
+        let workspace = tempfile::tempdir().unwrap();
+        let year = workspace.path().join("journals/2025");
+        std::fs::create_dir_all(&year).unwrap();
+        std::fs::write(year.join("2025_01_01.md"), "- a\n").unwrap();
+        let (_state_dir, state_path, _) = startup_with_last_opened(workspace.path());
+        let Some(_locked) = crate::core::permission_test_support::Unreadable::new(year) else {
+            return;
+        };
+
+        let startup = prepare_startup_workspace(&AppConfig::default(), state_path);
+
+        assert!(startup.ready);
+        assert_eq!(startup.missing, None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn startup_asks_for_a_workspace_which_can_be_entered_but_not_listed() {
+        let parent = tempfile::tempdir().unwrap();
+        let left_behind = parent.path().join("left-behind");
+        std::fs::create_dir(&left_behind).unwrap();
+        let (_state_dir, state_path, state_bytes) = startup_with_last_opened(&left_behind);
+        let Some(_locked) =
+            crate::core::permission_test_support::Unreadable::not_listable(left_behind.clone())
+        else {
+            return;
+        };
+
+        let startup = prepare_startup_workspace(&AppConfig::default(), state_path.clone());
+
+        assert!(!startup.ready);
+        assert_eq!(startup.missing.as_deref(), Some(left_behind.as_path()));
+        assert_eq!(startup.state.last_opened.as_deref(), Some(&*left_behind));
+        assert_eq!(std::fs::read(&state_path).unwrap(), state_bytes);
+    }
+
+    #[cfg(unix)]
     fn read_only(path: &Path) -> bool {
         use std::os::unix::fs::PermissionsExt;
         let mut permissions = std::fs::metadata(path).unwrap().permissions();

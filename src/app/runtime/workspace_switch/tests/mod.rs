@@ -95,4 +95,5 @@ mod lifecycle_tests;
 mod recovered_new_page_tests;
 mod recovered_page_tests;
 mod recovery_fallback_switch_tests;
+mod unreadable_folder_switch_tests;
 mod workspace_open_consistency_tests;

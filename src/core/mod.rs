@@ -32,6 +32,8 @@ pub mod page_name_validation;
 pub mod page_query;
 pub mod page_stats;
 pub mod perf;
+#[cfg(all(test, unix))]
+pub(crate) mod permission_test_support;
 pub mod persistence;
 pub mod query_block;
 pub mod reload;

@@ -24,7 +24,10 @@ fixed, decided or moved to a task file; Git history is the archive.
   be read makes opening the workspace fail (`load.rs`), and so does an alias which is the name
   of another page (`validate_global_uniqueness`). Unsaved text in the recovery artifact cannot
   be reached until the file is repaired. No spec settles this; whether Sinota should open the
-  other pages and name the file. Found by reading; not reproduced.
+  other pages and name the file. Found by reading; not reproduced. Two files with the same
+  page key do the same. This can follow from a folder left out for lack of permission: if a
+  page of a name used there is created meanwhile, the workspace does not open once the
+  permissions are corrected, until one of both files is moved.
 - **Copies which do not get their block ID back**: `spec/95` §10.3 does not settle these
   cases, and the copy keeps a temporary ID in each: the original is moved to another
   workspace; the copy was saved without the line and is then reloaded; the copy is deleted
@@ -44,6 +47,15 @@ fixed, decided or moved to a task file; Git history is the archive.
   `parse_lines_into_blocks`, `structure.rs`). After that the text is stable.
 - **Unreadable artifact in the state directory**: only the log names it (`read_fallbacks` in
   `recovery_fallback.rs`), because the workspace it belongs to is not known. It is kept.
+- **Text withheld because of unreadable journals**: if unsaved text is kept in the state
+  directory, and more than half of the known journals lie in folders which cannot be read, the
+  text is withheld and the alert asks to connect the drive (`most_exist` in
+  `disconnected.rs` takes a denied file for a missing one). It is recovered once the folders
+  can be read. Found by reading.
+- **Image used in an unreadable folder**: moving a page to another workspace deletes its images
+  which no other loaded page uses (`build_move_workspace_asset_plan` in `lifecycle.rs`).
+  Pages in folders left out for lack of permission do not count, so their image links can
+  break. The image itself is in the target workspace. Found by reading.
 - **Foreign file removed by an aborted move**: `undo_move` (`lifecycle.rs`) removes every
   planned target, also one which was not written yet. If a sync client creates a file there
   after the check for existing targets and the move fails, that file is deleted.
@@ -159,10 +171,10 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Old syntax colours after a reload**: `highlight_cache` is keyed by block ID and revision,
   and loaded blocks start at revision 0. A code block with an `id::` line whose text changed
   outside Sinota can probably keep its old colours until it is edited.
-- **Other alert lost behind a notice**: an alert set directly, for example a Git error on
-  startup, is replaced if a notice about a save or conflict follows before the next frame and
-  none was waiting (`take_replacement` in `save_alert.rs`). The other way round, both are
-  shown.
+- **Other alert lost behind a notice**: while a workspace is open, an alert set directly, for
+  example a Git error, is replaced if a notice about a save or conflict follows before the
+  next frame and none was waiting (`take_replacement` in `save_alert.rs`). The other way
+  round, and while a workspace is opened, both are shown.
 - **Language label width**: the borderless `[lang]` label is not reserved in the
   wrap width.
 - **Line-number width**: several snippets in one block share the line-number width

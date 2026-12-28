@@ -82,6 +82,22 @@ pub(crate) fn show_notice(
     add_notice(executor, runtime_state, level, message, None);
 }
 
+/// Let the next notice join the status alert which another part of Sinota has
+/// set. Only for the opening of a workspace: no frame has drawn that alert yet,
+/// whereas later one which the user has seen would come back.
+pub(crate) fn keep_opening_alert(executor: &CommandExecutor, runtime_state: &mut AppRuntimeState) {
+    let unseen = &mut runtime_state.unseen_alert;
+    let Some(alert) = executor.status_alert() else {
+        return;
+    };
+    if alert.message == unseen.message {
+        return;
+    }
+    unseen.drop_seen();
+    unseen.message = alert.message.clone();
+    unseen.other = Some(alert.clone());
+}
+
 /// Show the error of an open conflict, unless a frame has shown this page and
 /// cause before. Returns whether it was shown.
 pub(crate) fn show_conflict_error(

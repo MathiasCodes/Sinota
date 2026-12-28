@@ -493,6 +493,9 @@ pub(crate) struct LoadedWorkspace {
     pub(crate) folder_id: Option<(u64, u64)>,
     /// The mount points below which its folder and those of its mounts lay.
     pub(crate) mount_points: Vec<NotedMountPoint>,
+    /// Subfolders whose pages are not loaded for lack of permission, of which
+    /// the user has to know.
+    pub(crate) unreadable_folders: Vec<std::path::PathBuf>,
     /// The unsaved text of earlier sessions which this one has recovered.
     pub(crate) recovered: Vec<StoredText>,
     /// When it was loaded, for [`LoadedWorkspace::now`].
@@ -513,6 +516,7 @@ impl LoadedWorkspace {
             resolved: folder.canonicalize().ok(),
             folder_id: Self::folder_id_of(folder),
             mount_points: Vec::new(),
+            unreadable_folders: Vec::new(),
             recovered: Vec::new(),
             loaded_at: (std::time::SystemTime::now(), std::time::Instant::now()),
         }

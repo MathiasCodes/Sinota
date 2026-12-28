@@ -76,6 +76,8 @@ persistence:
     recovery_moved: "Unsaved text stored for %{former} is recovered in this workspace, which holds the files of that folder."
     recovery_unreadable: "Unsaved text of an earlier session cannot be read (%{error}). It stays where it is. Check the file and open the workspace again: %{path}"
     recovery_damaged: "Unsaved text of an earlier session cannot be recovered, because its file is damaged (%{error}). The file is kept as %{path}"
+    unreadable_folders: "Folders cannot be read, so their pages are not loaded until you correct the permissions and open the workspace again: %{folders}"
+    unreadable_folders_more: "Folders cannot be read, so their pages are not loaded until you correct the permissions and open the workspace again: %{folders} and others (%{count} more)"
   exit:
     kept_outside_workspace: "Sinota could not save everything in the workspace. Your text is recovered when you open the workspace again with its drive connected. Pages: %{count}, stored in %{path}"
     lost: "Sinota could neither save your last changes nor keep them for recovery (%{error}). They may be lost."

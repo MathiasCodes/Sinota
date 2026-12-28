@@ -12,11 +12,17 @@ A subfolder which cannot be read, such as `lost+found` in the root of an ext4 dr
 Sinota from opening a workspace or from noticing changes. The tasks in `spec/tasks/` are
 implemented one after the other:
 
-1. `FIX-open-unreadable-folder`
+1. `FIX-git-unreadable-folder`, before the next release build: such a workspace opens now, so
+   that this defect is easier to reach
 2. `FIX-watch-unreadable-folder`
 
 ## Waiting for the user
 
+- Test by hand on Linux, with a mount which has two folders with pages: take the read
+  permission from one of them (`chmod 000`) and start Sinota. The workspace must open with
+  the pages of the other one, and a warning must name the folder. Read the English and German
+  text. Give the permission back (`chmod 755`) and start again: all pages must be there. If
+  you have an ext4 drive, mount its root: it must open without a warning about `lost+found`.
 - Test by hand with a USB drive on Linux: mount it, open a workspace on it, edit a page and
   unmount the drive before the autosave. Then put any page file of the workspace into the
   folder left behind (`pages/`). An alert must name the folder, and the file there must stay
