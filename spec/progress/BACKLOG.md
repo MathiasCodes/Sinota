@@ -79,6 +79,14 @@ fixed, decided or moved to a task file; Git history is the archive.
   the drive counts as disconnected (`is_workspace_disconnected`). Saving fails with an
   alert, and the text in the state directory is recovered only without the drive. Reproduced
   with folders. Without such pages, Sinota asks at the start (`spec/97` §5.4).
+- **Fallback workspace created without asking**: if `last_opened` holds pages but its folders
+  cannot be created, a start creates `./sinota`, also if that one is in `recent` and its drive
+  is disconnected (`prepare_startup_workspace_with_fallback` in `bootstrap.rs`). Found by
+  reading.
+- **Question for a workspace with ignored journals**: if `.gitignore` hides every local page and
+  journal as a file (`*.md`), for example because all pages are in mounts, Sinota asks at each
+  start whether to create the workspace anew (`holds_page_file`). `Enter` opens it, and
+  nothing is lost. Decide whether a `mounts.toml` counts like a page file. Found by reading.
 - **Mount of a disconnected workspace**: `mounts.toml` is gone with the workspace, so pages of
   a mount on another, connected drive cannot be saved either (`page_file_path_for_page` in
   `pathing.rs`). They stay unsaved until the workspace is back. Found by reading.

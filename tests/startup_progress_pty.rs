@@ -40,6 +40,18 @@ impl PtyRun {
         create_repo: bool,
         args: &[&str],
     ) -> Self {
+        Self::spawn_prepared(first_run, language, git_enabled, create_repo, args, |_| {})
+    }
+
+    /// `prepare` changes the test home before the binary starts.
+    fn spawn_prepared(
+        first_run: bool,
+        language: &str,
+        git_enabled: bool,
+        create_repo: bool,
+        args: &[&str],
+        prepare: impl FnOnce(&std::path::Path),
+    ) -> Self {
         let temp = tempfile::tempdir().expect("isolated test home");
         let home = temp.path().join("home");
         let config_home = temp.path().join("config");
@@ -49,6 +61,10 @@ impl PtyRun {
         std::fs::create_dir_all(config_home.join("sinota")).unwrap();
         std::fs::create_dir_all(&workspace).unwrap();
         std::fs::create_dir_all(&second_workspace).unwrap();
+        // A known workspace without page files is asked about, not opened.
+        for known in [&workspace, &second_workspace] {
+            std::fs::write(known.join("Page.md"), "- text\n").unwrap();
+        }
         std::fs::write(
             config_home.join("sinota/config.toml"),
             format!(
@@ -79,6 +95,7 @@ impl PtyRun {
             )
             .unwrap();
         }
+        prepare(temp.path());
 
         let system = native_pty_system();
         let pair = system
@@ -417,6 +434,28 @@ fn real_binary_resolved_german_workspace_shows_git_and_document_before_tui() {
     );
     assert_no_progress(&after_switch[boundary..]);
     run.stop();
+}
+
+#[test]
+fn real_binary_asks_before_creating_a_missing_workspace_anew() {
+    let mut state = Vec::new();
+    let mut run = PtyRun::spawn_prepared(false, "en", false, false, &[], |home| {
+        std::fs::remove_dir_all(home.join("workspace")).unwrap();
+        state = std::fs::read(home.join("config/sinota/workspaces.toml")).unwrap();
+    });
+    run.until(b"Create a new workspace?");
+    run.send(b"\x1b");
+    // The help text shows that the dialog is back. Sent together, both keys
+    // would be read as one.
+    run.until(b"Enter the path to an existing");
+    run.send(b"\x1b");
+    run.wait_exit();
+
+    assert!(!run.temp.path().join("workspace").exists());
+    assert_eq!(
+        std::fs::read(run.temp.path().join("config/sinota/workspaces.toml")).unwrap(),
+        state
+    );
 }
 
 #[test]

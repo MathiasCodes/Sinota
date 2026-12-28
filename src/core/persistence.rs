@@ -259,6 +259,15 @@ pub fn ensure_workspace_dir(
     pathing::ensure_workspace_dir(workspace_dir, config)
 }
 
+/// Whether `workspace_dir` holds a page or journal file. A known workspace
+/// without one probably lies on a disconnected drive (spec 97 section 5.4).
+pub fn holds_page_file(
+    workspace_dir: &Path,
+    config: &crate::core::config::PersistenceConfig,
+) -> bool {
+    PagePlaces::new(workspace_dir, &[], config).holds_local_page_file()
+}
+
 pub fn validate_and_repair_page(
     page: &mut Page,
     blocks: &mut HashMap<BlockId, Block>,

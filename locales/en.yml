@@ -233,6 +233,8 @@ dialogs:
     hint_close: "Cancel"
     confirm_non_empty_title: "Use directory as workspace?"
     confirm_non_empty_message: "The selected directory is not empty and does not appear to be a Sinota workspace."
+    confirm_missing_title: "Create a new workspace?"
+    confirm_missing_message: "No page files were found in \"%{path}\". The drive which holds it may be disconnected. If you continue while there are none, a new workspace is created there."
     confirm_accept_hint: "Use anyway"
     confirm_cancel_hint: "Back"
     remove_failed: "Could not update recent workspaces"

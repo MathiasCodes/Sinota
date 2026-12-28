@@ -183,6 +183,28 @@ impl PagePlaces {
         }
     }
 
+    /// Whether loading would read a file of the workspace itself, leaving its
+    /// mounts aside. The search ends at the first one.
+    pub(super) fn holds_local_page_file(&self) -> bool {
+        self.holds_page_file_in(&self.workspace_dir, false)
+            || self.holds_page_file_in(&self.pages_dir, false)
+            || self.holds_page_file_in(&self.journals_dir, true)
+    }
+
+    fn holds_page_file_in(&self, folder: &Path, recursive: bool) -> bool {
+        let Ok(entries) = std::fs::read_dir(folder) else {
+            return false;
+        };
+        entries.filter_map(Result::ok).any(|entry| {
+            let path = entry.path();
+            if path.is_dir() {
+                recursive && !self.is_pruned(&path) && self.holds_page_file_in(&path, true)
+            } else {
+                path.is_file() && self.page_origin(&path).is_some()
+            }
+        })
+    }
+
     fn mount_of(&self, path: &Path) -> Option<&MountPlace> {
         self.mounts
             .iter()

@@ -12,11 +12,10 @@ Package 9 of the backlog defects, what is left on disconnected drives, is being 
 The user has agreed to it. Its tasks in `spec/tasks/` follow one after the other in this
 order, as they touch the same files:
 
-1. `FIX-ask-missing-workspace`
-2. `FIX-recovery-other-path`
-3. `FIX-watch-reconnected-drive`
-4. `FIX-no-folder-for-log`
-5. `FIX-paste-without-workspace`
+1. `FIX-recovery-other-path`
+2. `FIX-watch-reconnected-drive`
+3. `FIX-no-folder-for-log`
+4. `FIX-paste-without-workspace`
 
 ## Waiting for the user
 
@@ -25,6 +24,9 @@ order, as they touch the same files:
   folder left behind (`pages/`). An alert must name the folder, and the file there must stay
   as it is. After the drive is mounted again, the page must be saved on it. If the desktop
   removes the folder on unmounting, mount the drive by hand to a folder of your own.
+- Test by hand: quit Sinota with a workspace on a USB drive open, remove the drive and start
+  again. Sinota must ask before it creates a workspace there. Connect the drive and press
+  `Enter`: the workspace must open with its pages. Read the English and German text.
 - Test by hand on Windows: remove a drive which holds the folder of a mount, then move a page
   into a folder on it and switch to that folder. Both dialogs must name the disconnected
   folder. Switching between connected workspaces must work as before.

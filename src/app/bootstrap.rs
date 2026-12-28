@@ -14,7 +14,7 @@ use crate::core::i18n;
 use crate::core::index::LinkIndex;
 use crate::core::journal::format_journal_filename;
 use crate::core::logging::{LogLevel, delete_log_file, init_log_level, init_log_path};
-use crate::core::persistence::{ensure_workspace_dir, save_page};
+use crate::core::persistence::{ensure_workspace_dir, holds_page_file, save_page};
 use crate::core::workspace_state::{
     WorkspaceState, default_workspace_dir, get_workspace_state_path, resolve_workspace_dir,
     workspace_name,
@@ -30,6 +30,9 @@ pub(crate) struct StartupContext {
     /// Refusal message of a workspace with a newer or unreadable format
     /// marker; shown inline in the startup workspace switcher.
     pub(crate) format_refusal_message: Option<String>,
+    /// `last_opened` without page files; the startup workspace switcher asks
+    /// before it is created anew.
+    pub(crate) missing_workspace: Option<PathBuf>,
     pub(crate) link_index: Rc<RefCell<LinkIndex>>,
     pub(crate) executor: CommandExecutor,
     pub(crate) git_startup_state: crate::app::workspace_open::StartupGitState,
@@ -93,6 +96,7 @@ pub(crate) fn initialize_startup_context(
         state_path: workspace_state_path,
         ready: mut workspace_ready,
         refusal: mut format_refusal,
+        missing: missing_workspace,
     } = resolve_and_prepare_workspace_dir(&config);
     let base_visual_config = config.visual.clone();
 
@@ -205,6 +209,7 @@ pub(crate) fn initialize_startup_context(
         workspace_dir,
         workspace_ready,
         format_refusal_message: format_refusal.map(|refusal| refusal.message()),
+        missing_workspace,
         link_index,
         executor,
         git_startup_state: workspace_open.git_startup_state,
@@ -453,6 +458,8 @@ struct StartupWorkspace {
     ready: bool,
     /// Set when the `last_opened` workspace was refused by its format marker.
     refusal: Option<crate::core::workspace_format::FormatRefusal>,
+    /// Set when the `last_opened` workspace holds no page file.
+    missing: Option<PathBuf>,
 }
 
 fn resolve_and_prepare_workspace_dir(config: &AppConfig) -> StartupWorkspace {
@@ -479,6 +486,7 @@ fn prepare_startup_workspace_with_fallback(
             state_path: workspace_state_path,
             ready: false,
             refusal: None,
+            missing: None,
         };
     }
 
@@ -491,6 +499,18 @@ fn prepare_startup_workspace_with_fallback(
             state_path: workspace_state_path,
             ready: false,
             refusal: Some(refusal),
+            missing: None,
+        };
+    }
+    // Its drive is probably disconnected (spec 97 section 4 step 5).
+    if !holds_page_file(&resolved_workspace_dir, &config.persistence) {
+        return StartupWorkspace {
+            state: workspace_state,
+            dir: placeholder_workspace_dir(),
+            state_path: workspace_state_path,
+            ready: false,
+            refusal: None,
+            missing: Some(resolved_workspace_dir),
         };
     }
     let workspace_dir = match ensure_workspace_dir(&resolved_workspace_dir, config) {
@@ -508,6 +528,7 @@ fn prepare_startup_workspace_with_fallback(
                     state_path: workspace_state_path,
                     ready: false,
                     refusal: Some(refusal),
+                    missing: None,
                 };
             }
             match ensure_workspace_dir(&fallback, config) {
@@ -535,6 +556,7 @@ fn prepare_startup_workspace_with_fallback(
         state_path: workspace_state_path,
         ready: true,
         refusal: None,
+        missing: None,
     }
 }
 
@@ -1102,6 +1124,7 @@ mod tests {
     fn startup_opens_missing_and_current_markers() {
         for text in [None, Some("format_version = 1\n")] {
             let workspace = tempfile::tempdir().unwrap();
+            std::fs::write(workspace.path().join("a.md"), "- a\n").unwrap();
             if let Some(text) = text {
                 write_marker(workspace.path(), text);
             }
@@ -1117,6 +1140,28 @@ mod tests {
                 text.is_some(),
                 "{text:?}"
             );
+        }
+    }
+
+    #[test]
+    fn startup_asks_for_a_workspace_without_page_files_and_creates_nothing() {
+        let parent = tempfile::tempdir().unwrap();
+        let left_behind = parent.path().join("left-behind");
+        for folder in ["pages", "journals", ".sinota"] {
+            std::fs::create_dir_all(left_behind.join(folder)).unwrap();
+        }
+        for workspace in [parent.path().join("missing"), left_behind] {
+            let (_state_dir, state_path, state_bytes) = startup_with_last_opened(&workspace);
+            let before = snapshot_tree(parent.path());
+
+            let startup = prepare_startup_workspace(&AppConfig::default(), state_path.clone());
+
+            assert!(!startup.ready);
+            assert!(startup.refusal.is_none());
+            assert_eq!(startup.missing.as_deref(), Some(workspace.as_path()));
+            assert_eq!(startup.state.last_opened.as_deref(), Some(&*workspace));
+            assert_eq!(snapshot_tree(parent.path()), before);
+            assert_eq!(std::fs::read(&state_path).unwrap(), state_bytes);
         }
     }
 
@@ -1147,10 +1192,11 @@ mod tests {
         let parent = tempfile::tempdir().unwrap();
         let blocked = parent.path().join("blocked");
         std::fs::create_dir(&blocked).unwrap();
+        // It holds a page file, but its folders cannot be created.
+        std::fs::write(blocked.join("a.md"), "- a\n").unwrap();
         let fallback = tempfile::tempdir().unwrap();
         write_marker(fallback.path(), "format_version = 2\n");
-        let (_state_dir, state_path, state_bytes) =
-            startup_with_last_opened(&blocked.join("workspace"));
+        let (_state_dir, state_path, state_bytes) = startup_with_last_opened(&blocked);
         let before = snapshot_tree(fallback.path());
         if !read_only(&blocked) {
             return;

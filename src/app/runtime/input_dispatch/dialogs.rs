@@ -710,7 +710,11 @@ pub(crate) fn dispatch_dialog_key_event_with_keymap(
                 context.workspace_switcher.move_focus_up();
             }
             (NormalizedKeyCode::Enter, m) if !m.shift && !m.ctrl && !m.alt => {
-                if let Some(submit) = context.workspace_switcher.submit(context.config) {
+                let last_opened = context.workspace_state.last_opened.as_deref();
+                if let Some(submit) = context
+                    .workspace_switcher
+                    .submit(context.config, last_opened)
+                {
                     match submit {
                         WorkspaceSwitchSubmit::Switch(path) => {
                             *context.pending_workspace_switch = Some(path);
@@ -1152,7 +1156,7 @@ mod tests {
 
         workspace_switcher.open(Vec::new());
         workspace_switcher.set_input(temp_dir.path().display().to_string());
-        let _ = workspace_switcher.submit(&config);
+        let _ = workspace_switcher.submit(&config, None);
 
         let mut context = DialogDispatchContext {
             executor: &mut executor,
@@ -1259,6 +1263,72 @@ mod tests {
         assert!(should_quit);
         assert!(workspace_switcher.is_open());
         assert!(pending_workspace_switch.is_none());
+    }
+
+    #[test]
+    fn test_dispatch_workspace_switch_missing_workspace_asks_before_switching() {
+        let (mut executor, mut runtime_state) = test_runtime_state_and_executor();
+        let temp_dir = tempfile::tempdir().unwrap();
+        let target = temp_dir.path().join("on-the-drive");
+        let mut workspace_state = WorkspaceState {
+            recent: vec![target.clone()],
+            ..WorkspaceState::default()
+        };
+        let mut rename_page_dialog = RenamePageDialogState::new();
+        let mut delete_page_dialog = DeletePageDialogState::new();
+        let mut move_page_dialog = MovePageToWorkspaceDialogState::new();
+        let mut quick_open = QuickOpenState::new(20);
+        let mut workspace_switcher = WorkspaceSwitcherState::new();
+        let mut pending_workspace_switch = None;
+        let mut should_quit = false;
+        let workspace_state_path = temp_dir.path().join("workspaces.toml");
+        let config = AppConfig::default();
+        workspace_switcher.open_for_startup(workspace_state.recent.clone());
+        workspace_switcher.move_focus_up();
+        let mut context = DialogDispatchContext {
+            executor: &mut executor,
+            config: &config,
+            runtime_state: &mut runtime_state,
+            workspace_state: &mut workspace_state,
+            quick_open: &mut quick_open,
+            workspace_dir: temp_dir.path(),
+            workspace_state_path: &workspace_state_path,
+            rename_page_dialog: &mut rename_page_dialog,
+            delete_page_dialog: &mut delete_page_dialog,
+            move_page_dialog: &mut move_page_dialog,
+            workspace_switcher: &mut workspace_switcher,
+            pending_workspace_switch: &mut pending_workspace_switch,
+            should_quit: &mut should_quit,
+        };
+        let press = |code, context: &mut DialogDispatchContext| {
+            assert!(dispatch_dialog_key_event(
+                &NormalizedKey::bare(code),
+                context
+            ));
+        };
+
+        press(NormalizedKeyCode::Enter, &mut context);
+        assert!(context.workspace_switcher.is_confirmation_open());
+        press(NormalizedKeyCode::Escape, &mut context);
+        assert!(!context.workspace_switcher.is_confirmation_open());
+        assert_eq!(
+            context.workspace_switcher.recent,
+            std::slice::from_ref(&target)
+        );
+        assert!(!*context.should_quit);
+
+        press(NormalizedKeyCode::Enter, &mut context);
+        assert!(context.pending_workspace_switch.is_none());
+        press(NormalizedKeyCode::Enter, &mut context);
+        assert_eq!(
+            context.pending_workspace_switch.take(),
+            Some(target.clone())
+        );
+
+        press(NormalizedKeyCode::Escape, &mut context);
+        assert!(*context.should_quit);
+        assert!(!target.exists());
+        assert!(!workspace_state_path.exists());
     }
 
     #[test]

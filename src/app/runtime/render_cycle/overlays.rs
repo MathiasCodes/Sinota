@@ -23,7 +23,9 @@ use crate::ui::quick_open::{
 use crate::ui::table_editor::{
     TableEditorState, render_table_editor_overlay, table_editor_overlay_area,
 };
-use crate::ui::workspace_switcher::{WorkspaceSwitcherFocus, WorkspaceSwitcherState};
+use crate::ui::workspace_switcher::{
+    WorkspaceConfirmation, WorkspaceSwitcherFocus, WorkspaceSwitcherState,
+};
 
 const MOVE_PAGE_DIALOG_WIDTH_PERCENT: u16 = 60;
 const MOVE_PAGE_DIALOG_HEIGHT_PERCENT: u16 = 60;
@@ -1190,18 +1192,31 @@ fn workspace_switcher_overlay_area(
 }
 
 fn workspace_switcher_info_title(workspace_switcher: &WorkspaceSwitcherState) -> String {
-    if workspace_switcher.is_confirmation_open() {
-        rust_i18n::t!("dialogs.workspace_switcher.confirm_non_empty_title").to_string()
-    } else {
-        String::new()
+    match workspace_switcher.confirmation() {
+        Some(WorkspaceConfirmation::NonEmptyDirectory) => {
+            rust_i18n::t!("dialogs.workspace_switcher.confirm_non_empty_title").to_string()
+        }
+        Some(WorkspaceConfirmation::MissingWorkspace) => {
+            rust_i18n::t!("dialogs.workspace_switcher.confirm_missing_title").to_string()
+        }
+        None => String::new(),
     }
 }
 
 fn workspace_switcher_info_text(workspace_switcher: &WorkspaceSwitcherState) -> String {
-    if workspace_switcher.is_confirmation_open() {
-        rust_i18n::t!("dialogs.workspace_switcher.confirm_non_empty_message").to_string()
-    } else {
-        workspace_switcher_help_text(workspace_switcher)
+    match workspace_switcher.confirmation() {
+        Some(WorkspaceConfirmation::NonEmptyDirectory) => {
+            rust_i18n::t!("dialogs.workspace_switcher.confirm_non_empty_message").to_string()
+        }
+        Some(WorkspaceConfirmation::MissingWorkspace) => rust_i18n::t!(
+            "dialogs.workspace_switcher.confirm_missing_message",
+            path = workspace_switcher
+                .confirmation_path()
+                .map(|path| path.display().to_string())
+                .unwrap_or_default()
+        )
+        .to_string(),
+        None => workspace_switcher_help_text(workspace_switcher),
     }
 }
 
@@ -1221,7 +1236,12 @@ fn workspace_switcher_help_text(workspace_switcher: &WorkspaceSwitcherState) -> 
 
 fn workspace_switcher_info_height(overlay_width: u16, title: &str, help_text: &str) -> u16 {
     let inner_width = overlay_width.saturating_sub(2) as usize;
-    let wrapped_lines = wrapped_line_count(help_text, inner_width);
+    // A word wider than the box, such as a path, is split over further lines.
+    let split_lines: usize = help_text
+        .split_whitespace()
+        .map(|word| word.chars().count().saturating_sub(1) / inner_width.max(1))
+        .sum();
+    let wrapped_lines = wrapped_line_count(help_text, inner_width) + split_lines;
     let title_lines = usize::from(!title.is_empty());
     ((wrapped_lines + title_lines) as u16)
         .saturating_add(2)
@@ -1768,7 +1788,7 @@ mod tests {
         let move_page_dialog = MovePageToWorkspaceDialogState::new();
         workspace_switcher.open(Vec::new());
         workspace_switcher.set_input(temp_dir.path().display().to_string());
-        let _ = workspace_switcher.submit(&config);
+        let _ = workspace_switcher.submit(&config, None);
 
         terminal
             .draw(|frame| {
@@ -1822,7 +1842,7 @@ mod tests {
         let move_page_dialog = MovePageToWorkspaceDialogState::new();
         workspace_switcher.open_for_startup(Vec::new());
         workspace_switcher.set_input(temp_dir.path().display().to_string());
-        let _ = workspace_switcher.submit(&config);
+        let _ = workspace_switcher.submit(&config, None);
 
         terminal
             .draw(|frame| {
@@ -1857,6 +1877,52 @@ mod tests {
         assert!(rendered.contains("The selected directory is not empty"));
         assert!(rendered.contains("appear"));
         assert!(rendered.contains("Sinota workspace."));
+    }
+
+    #[test]
+    fn workspace_switcher_confirmation_for_a_missing_workspace_names_path_and_drive() {
+        let config = AppConfig::default();
+        let area = Rect::new(0, 0, 70, 24);
+        let backend = TestBackend::new(area.width, area.height);
+        let mut terminal = Terminal::new(backend).expect("terminal should initialize");
+        let mut quick_open = QuickOpenState::default();
+        let mut command_list = CommandListState::new();
+        let mut workspace_switcher = WorkspaceSwitcherState::new();
+        let rename_page_dialog = RenamePageDialogState::new();
+        let delete_page_dialog = DeletePageDialogState::new();
+        let move_page_dialog = MovePageToWorkspaceDialogState::new();
+        workspace_switcher.open_for_startup(Vec::new());
+        // Longer than the box, so it wraps within the word.
+        workspace_switcher.ask_for_missing_workspace(PathBuf::from(format!(
+            "/media/{}/notes-end",
+            "x".repeat(90)
+        )));
+
+        terminal
+            .draw(|frame| {
+                render_runtime_overlays(
+                    frame,
+                    area,
+                    OverlayRenderContext {
+                        config: &config,
+                        quick_open: &mut quick_open,
+                        command_list: &mut command_list,
+                        table_editor: None,
+                        workspace_switcher: &workspace_switcher,
+                        rename_page_dialog: &rename_page_dialog,
+                        delete_page_dialog: &delete_page_dialog,
+                        move_page_dialog: &move_page_dialog,
+                    },
+                );
+            })
+            .expect("draw should succeed");
+
+        let rendered = buffer_text(&terminal);
+        assert!(rendered.contains("Create a new workspace?"));
+        assert!(rendered.contains("/media/xxx"));
+        assert!(rendered.contains("notes-end"));
+        assert!(rendered.contains("disconnected"));
+        assert!(rendered.contains("created there."));
     }
 
     #[test]

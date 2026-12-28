@@ -398,7 +398,7 @@ fn workspace_confirmation_status_bar_shows_confirm_and_cancel_hints() {
     let mut workspace_switcher = WorkspaceSwitcherState::new();
     workspace_switcher.open_for_startup(Vec::new());
     workspace_switcher.set_input(temp_dir.path().display().to_string());
-    let _ = workspace_switcher.submit(&config);
+    let _ = workspace_switcher.submit(&config, None);
 
     let backend = TestBackend::new(120, 24);
     let mut terminal = Terminal::new(backend).expect("terminal should initialize");

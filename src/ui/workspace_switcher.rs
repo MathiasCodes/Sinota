@@ -2,6 +2,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::core::config::AppConfig;
+use crate::core::persistence::holds_page_file;
+use crate::core::workspace_format::check_marker;
 use crate::core::workspace_state::normalize_workspace_path;
 use crate::ui::text_input::SingleLineTextInputState;
 
@@ -23,9 +25,18 @@ pub enum WorkspaceSwitchSubmit {
     AwaitingConfirmation,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkspaceConfirmation {
+    /// An unknown, non-empty directory which does not look like a workspace.
+    NonEmptyDirectory,
+    /// A known workspace without page files, probably on a disconnected drive.
+    MissingWorkspace,
+}
+
 #[derive(Debug, Clone)]
 struct PendingDirectoryConfirmation {
     path: PathBuf,
+    kind: WorkspaceConfirmation,
 }
 
 #[derive(Debug, Clone)]
@@ -84,6 +95,21 @@ impl WorkspaceSwitcherState {
         self.pending_confirmation
             .as_ref()
             .map(|state| state.path.as_path())
+    }
+
+    pub fn confirmation(&self) -> Option<WorkspaceConfirmation> {
+        self.pending_confirmation.as_ref().map(|state| state.kind)
+    }
+
+    /// Ask before the known workspace at `path`, which holds no page file, is
+    /// created anew.
+    pub fn ask_for_missing_workspace(&mut self, path: PathBuf) {
+        self.ask(path, WorkspaceConfirmation::MissingWorkspace);
+    }
+
+    fn ask(&mut self, path: PathBuf, kind: WorkspaceConfirmation) {
+        self.pending_confirmation = Some(PendingDirectoryConfirmation { path, kind });
+        self.error = None;
     }
 
     pub fn error(&self) -> Option<&str> {
@@ -246,34 +272,61 @@ impl WorkspaceSwitcherState {
         }
     }
 
-    pub fn submit(&mut self, config: &AppConfig) -> Option<WorkspaceSwitchSubmit> {
+    pub fn submit(
+        &mut self,
+        config: &AppConfig,
+        last_opened: Option<&Path>,
+    ) -> Option<WorkspaceSwitchSubmit> {
         match self.focus {
-            WorkspaceSwitcherFocus::RecentList => self
-                .recent
-                .get(self.selected)
-                .cloned()
-                .map(WorkspaceSwitchSubmit::Switch),
+            WorkspaceSwitcherFocus::RecentList => {
+                let path = self.recent.get(self.selected).cloned()?;
+                Some(if lacks_page_files(&path, config) {
+                    self.ask_for_missing_workspace(path);
+                    WorkspaceSwitchSubmit::AwaitingConfirmation
+                } else {
+                    WorkspaceSwitchSubmit::Switch(path)
+                })
+            }
             WorkspaceSwitcherFocus::PathInput => {
                 let trimmed = self.input.value().trim();
                 if trimmed.is_empty() {
                     self.error = Some(rust_i18n::t!("errors.path_required").to_string());
-                    None
+                    return None;
+                }
+                let normalized = normalize_workspace_path(Path::new(trimmed));
+                let known = self
+                    .recent
+                    .iter()
+                    .map(PathBuf::as_path)
+                    .chain(last_opened)
+                    .any(|path| normalize_workspace_path(path) == normalized);
+                let question = if known && lacks_page_files(&normalized, config) {
+                    Some(WorkspaceConfirmation::MissingWorkspace)
+                } else if requires_directory_confirmation(&normalized, config) {
+                    Some(WorkspaceConfirmation::NonEmptyDirectory)
                 } else {
-                    let normalized = normalize_workspace_path(Path::new(trimmed));
-                    if requires_directory_confirmation(&normalized, config) {
-                        self.pending_confirmation =
-                            Some(PendingDirectoryConfirmation { path: normalized });
-                        self.error = None;
-                        Some(WorkspaceSwitchSubmit::AwaitingConfirmation)
-                    } else {
+                    None
+                };
+                Some(match question {
+                    Some(kind) => {
+                        self.ask(normalized, kind);
+                        WorkspaceSwitchSubmit::AwaitingConfirmation
+                    }
+                    None => {
                         self.pending_confirmation = None;
                         self.error = None;
-                        Some(WorkspaceSwitchSubmit::Switch(normalized))
+                        WorkspaceSwitchSubmit::Switch(normalized)
                     }
-                }
+                })
             }
         }
     }
+}
+
+/// Whether opening `path`, a known workspace, would create it anew. A refused
+/// format marker comes first: the switch itself reports it.
+fn lacks_page_files(path: &Path, config: &AppConfig) -> bool {
+    check_marker(path).is_none() && !holds_page_file(path, &config.persistence)
 }
 
 pub fn requires_directory_confirmation(path: &Path, config: &AppConfig) -> bool {
@@ -429,10 +482,110 @@ mod tests {
         state.open(Vec::new());
         state.set_input(dir.path().display().to_string());
 
-        let submit = state.submit(&test_config());
+        let submit = state.submit(&test_config(), None);
 
         assert_eq!(submit, Some(WorkspaceSwitchSubmit::AwaitingConfirmation));
-        assert!(state.is_confirmation_open());
+        assert_eq!(
+            state.confirmation(),
+            Some(WorkspaceConfirmation::NonEmptyDirectory)
+        );
+    }
+
+    fn submit_recent(path: &Path) -> WorkspaceSwitcherState {
+        let mut state = WorkspaceSwitcherState::new();
+        state.open(vec![path.to_path_buf()]);
+        state.submit(&test_config(), None);
+        state
+    }
+
+    fn assert_asks_for_missing(state: &WorkspaceSwitcherState, path: &Path) {
+        assert_eq!(
+            state.confirmation(),
+            Some(WorkspaceConfirmation::MissingWorkspace)
+        );
+        assert_eq!(state.confirmation_path(), Some(path));
+    }
+
+    #[test]
+    fn a_recent_item_without_page_files_asks_and_creates_nothing() {
+        let dir = tempdir().unwrap();
+        let missing = dir.path().join("missing");
+
+        assert_asks_for_missing(&submit_recent(&missing), &missing);
+        assert!(!missing.exists());
+
+        // Empty folders of an earlier start, and files which loading skips.
+        for folder in ["pages", "journals/2026", ".sinota"] {
+            std::fs::create_dir_all(dir.path().join(folder)).unwrap();
+        }
+        std::fs::write(dir.path().join("journals/notes.md"), "- a\n").unwrap();
+        std::fs::write(dir.path().join("pages/notes.txt"), "a").unwrap();
+        std::fs::write(dir.path().join(".gitignore"), "ignored.md\n").unwrap();
+        std::fs::write(dir.path().join("pages/ignored.md"), "- a\n").unwrap();
+
+        assert_asks_for_missing(&submit_recent(dir.path()), dir.path());
+
+        // The configured pages directory counts instead of `pages/`.
+        let mut config = test_config();
+        config.persistence.pages_directory = "notes".to_string();
+        assert!(!holds_page_file(dir.path(), &config.persistence));
+        std::fs::create_dir(dir.path().join("notes")).unwrap();
+        std::fs::write(dir.path().join("notes/a.md"), "- a\n").unwrap();
+        assert!(holds_page_file(dir.path(), &config.persistence));
+        assert!(!holds_page_file(dir.path(), &test_config().persistence));
+    }
+
+    #[test]
+    fn a_recent_item_with_a_page_file_opens_without_asking() {
+        for file in [
+            "pages/a.md",
+            "a.md",
+            "journals/2026_12_28.md",
+            "journals/2026/2026_12_28.md",
+        ] {
+            let dir = tempdir().unwrap();
+            let path = dir.path().join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "- a\n").unwrap();
+
+            assert!(!submit_recent(dir.path()).is_confirmation_open(), "{file}");
+        }
+    }
+
+    #[test]
+    fn a_refused_marker_comes_before_the_question() {
+        let dir = tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(".sinota")).unwrap();
+        std::fs::write(
+            crate::core::workspace_format::marker_path(dir.path()),
+            "format_version = 2\n",
+        )
+        .unwrap();
+
+        assert!(!submit_recent(dir.path()).is_confirmation_open());
+    }
+
+    #[test]
+    fn a_known_path_in_the_input_without_page_files_asks() {
+        let dir = tempdir().unwrap();
+        let target = dir.path().join("workspace");
+
+        for (recent, last_opened) in [
+            (vec![target.clone()], None),
+            (Vec::new(), Some(target.as_path())),
+        ] {
+            let mut state = WorkspaceSwitcherState::new();
+            state.open(recent);
+            state.set_focus(WorkspaceSwitcherFocus::PathInput);
+            state.set_input(target.display().to_string());
+
+            let submit = state.submit(&test_config(), last_opened);
+
+            assert_eq!(submit, Some(WorkspaceSwitchSubmit::AwaitingConfirmation));
+            assert_asks_for_missing(&state, &target);
+            state.cancel_confirmation();
+            assert_eq!(state.input(), target.display().to_string());
+        }
     }
 
     #[test]
@@ -445,7 +598,7 @@ mod tests {
         state.open(Vec::new());
         state.set_input(dir.path().display().to_string());
 
-        let submit = state.submit(&test_config());
+        let submit = state.submit(&test_config(), None);
 
         assert_eq!(
             submit,
@@ -463,7 +616,7 @@ mod tests {
         state.open(Vec::new());
         state.set_input(target.display().to_string());
 
-        let submit = state.submit(&test_config());
+        let submit = state.submit(&test_config(), None);
 
         assert_eq!(submit, Some(WorkspaceSwitchSubmit::Switch(target)));
         assert!(!state.is_confirmation_open());

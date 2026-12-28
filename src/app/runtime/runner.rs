@@ -549,6 +549,7 @@ pub(crate) fn run_app(
     let mut workspace_dir = startup.workspace_dir;
     let startup_workspace_ready = startup.workspace_ready;
     let format_refusal_message = startup.format_refusal_message;
+    let missing_workspace = startup.missing_workspace;
     let mut link_index = startup.link_index;
     let mut executor = startup.executor;
     let git_startup_state = startup.git_startup_state;
@@ -622,6 +623,9 @@ pub(crate) fn run_app(
         workspace_switcher.open_for_startup(workspace_state.recent.clone());
         if let Some(message) = format_refusal_message {
             workspace_switcher.set_error(message);
+        }
+        if let Some(path) = missing_workspace {
+            workspace_switcher.ask_for_missing_workspace(path);
         }
     }
 

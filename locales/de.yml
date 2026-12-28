@@ -233,6 +233,8 @@ dialogs:
     hint_close: "Abbrechen"
     confirm_non_empty_title: "Verzeichnis als Arbeitsbereich verwenden?"
     confirm_non_empty_message: "Das gewählte Verzeichnis ist nicht leer und scheint kein Sinota-Arbeitsbereich zu sein."
+    confirm_missing_title: "Neuen Arbeitsbereich anlegen?"
+    confirm_missing_message: "In \"%{path}\" wurden keine Seitendateien gefunden. Das Laufwerk mit diesem Ordner ist möglicherweise nicht verbunden. Wird fortgefahren, solange dort keine sind, wird ein neuer Arbeitsbereich angelegt."
     confirm_accept_hint: "Trotzdem nutzen"
     confirm_cancel_hint: "Zurück"
     remove_failed: "Zuletzt verwendete Arbeitsbereiche konnten nicht aktualisiert werden"
