@@ -18,6 +18,7 @@ use crate::core::view_mode::ViewMode;
 
 use super::conflict_resolution::register_save_conflict;
 use super::persistence_tick::request_due_git_sync;
+use super::recovery_store::store_before_save;
 use super::save_alert::show_notice;
 use super::save_failure::{
     SaveBoundary, forget_settled_save_failures, is_waiting_for_retry, report_save_failures,
@@ -175,6 +176,9 @@ pub(crate) fn maybe_schedule_autosave(
     ) else {
         return;
     };
+
+    let saves: Vec<_> = request.pages.iter().map(|page| &page.prepared).collect();
+    store_before_save(config, workspace_dir, executor, runtime_state, &saves);
 
     if let Err(error) = start_autosave_request(runtime_state, request) {
         crate::log_event!(

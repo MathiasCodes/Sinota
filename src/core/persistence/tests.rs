@@ -3721,3 +3721,62 @@ fn test_recovery_artifact_keeps_id_and_collapsed_state_before_dash_line() {
 
     assert_dash_line_split(&recovered, &key, block_id);
 }
+
+#[test]
+fn test_recovery_reads_an_artifact_of_an_older_version() {
+    let workspace = tempfile::tempdir().unwrap();
+    let path = recovery_artifact_path_for_tests(workspace.path());
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(
+        &path,
+        r#"{"version":1,"pages":[{"key":"page","display_name":"Page","markdown":"- old\n"}]}"#,
+    )
+    .unwrap();
+    let mut document = Document::new();
+
+    let keys = recover_dirty_pages(&mut document, workspace.path()).unwrap();
+
+    assert_eq!(keys, vec![PageKey::from_name("Page")]);
+    let page = document.get_page(&keys[0]).unwrap();
+    let block = document.get_block(&page.root_blocks[0]).unwrap();
+    assert_eq!(block.text_content(), "old");
+}
+
+#[test]
+fn test_recovery_finds_the_file_in_a_directory_configured_with_parent() {
+    let temp = tempfile::tempdir().unwrap();
+    let workspace = temp.path().join("ws");
+    std::fs::create_dir_all(&workspace).unwrap();
+    let config = crate::core::config::PersistenceConfig {
+        pages_directory: "../notes".to_string(),
+        journal_directory: "../daily".to_string(),
+        ..Default::default()
+    };
+    let cases = [
+        ("100%", "../notes/100%.md", true),
+        ("2026_01_02", "../daily/2026/2026_01_02.md", true),
+        ("out", "../other/out.md", false),
+        ("up", "../notes/../up.md", false),
+    ];
+    for (name, recorded, accepted) in cases {
+        let path = recovery_artifact_path_for_tests(&workspace);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let artifact = serde_json::json!({
+            "version": 1,
+            "pages": [{
+                "key": name,
+                "display_name": name,
+                "markdown": "- text\n",
+                "local_path": recorded,
+            }],
+        });
+        std::fs::write(&path, artifact.to_string()).unwrap();
+        let mut document = Document::new();
+
+        let recovered = recover_pages(&mut document, &workspace, &config);
+
+        let page = document.get_page(&recovered.keys[0]).unwrap();
+        let expected = accepted.then(|| PathBuf::from(recorded));
+        assert_eq!(page.local_path, expected, "{recorded}");
+    }
+}

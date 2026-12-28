@@ -90,7 +90,21 @@ pub(super) struct RecoveryPageSnapshot {
     /// versions.
     #[serde(default)]
     line_ending: Option<LineEnding>,
+    /// What a save running while the snapshot was taken writes. A file with this
+    /// content is Sinota's own save.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    saving: Option<SavedContent>,
 }
+
+/// Size and hash of the content which a save writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedContent {
+    pub size_bytes: u64,
+    pub content_hash: u64,
+}
+
+/// The saves which are running or about to run.
+pub type RunningSaves = HashMap<PageKey, SavedContent>;
 
 /// Tell an entry which says `null` from a missing one.
 fn present_base<'de, D: serde::Deserializer<'de>>(
@@ -152,11 +166,10 @@ fn local_origin_at(
     workspace_dir: &Path,
     places: &PagePlaces,
 ) -> Option<PageOrigin> {
-    let climbs = path
-        .components()
-        .any(|component| matches!(component, Component::ParentDir));
     let name = path.file_name()?.to_str()?;
-    if climbs || PageKey::from_name(&display_name_from_filename(name)) != *key {
+    if !places.climbs_as_configured(path)
+        || PageKey::from_name(&display_name_from_filename(name)) != *key
+    {
         return None;
     }
     places
@@ -171,7 +184,13 @@ pub fn write_recovery_artifact(
     document: &Document,
     workspace_dir: &Path,
 ) -> Result<usize, PersistenceError> {
-    write_recovery_artifact_impl(document, workspace_dir, None, &HashSet::new())
+    write_recovery_artifact_impl(
+        document,
+        workspace_dir,
+        None,
+        &HashSet::new(),
+        &RunningSaves::new(),
+    )
 }
 
 /// Like [`write_recovery_artifact`], leaving out pages whose local version is
@@ -180,8 +199,9 @@ pub fn write_recovery_artifact_excluding(
     document: &Document,
     workspace_dir: &Path,
     excluded: &HashSet<PageKey>,
+    saving: &RunningSaves,
 ) -> Result<usize, PersistenceError> {
-    write_recovery_artifact_impl(document, workspace_dir, None, excluded)
+    write_recovery_artifact_impl(document, workspace_dir, None, excluded, saving)
 }
 
 #[cfg(test)]
@@ -190,7 +210,13 @@ pub(crate) fn write_recovery_artifact_with_failpoint(
     workspace_dir: &Path,
     failpoint: AtomicWriteFailpoint,
 ) -> Result<usize, PersistenceError> {
-    write_recovery_artifact_impl(document, workspace_dir, Some(failpoint), &HashSet::new())
+    write_recovery_artifact_impl(
+        document,
+        workspace_dir,
+        Some(failpoint),
+        &HashSet::new(),
+        &RunningSaves::new(),
+    )
 }
 
 fn write_recovery_artifact_impl(
@@ -199,8 +225,9 @@ fn write_recovery_artifact_impl(
     #[cfg(test)] failpoint: Option<AtomicWriteFailpoint>,
     #[cfg(not(test))] _failpoint: Option<()>,
     excluded: &HashSet<PageKey>,
+    saving: &RunningSaves,
 ) -> Result<usize, PersistenceError> {
-    let pages = snapshot_dirty_pages(document, excluded);
+    let pages = snapshot_dirty_pages(document, excluded, saving);
     if pages.is_empty() {
         clear_recovery_artifact(workspace_dir)?;
         return Ok(0);
@@ -223,6 +250,7 @@ fn write_recovery_artifact_impl(
 pub(super) fn snapshot_dirty_pages(
     document: &Document,
     excluded: &HashSet<PageKey>,
+    saving: &RunningSaves,
 ) -> Vec<RecoveryPageSnapshot> {
     let mut snapshots = Vec::new();
     for page in document.get_dirty_pages() {
@@ -252,6 +280,7 @@ pub(super) fn snapshot_dirty_pages(
                 .clone()
                 .filter(|path| path.to_str().is_some()),
             line_ending: Some(page.line_ending),
+            saving: saving.get(&page.key).copied(),
         });
     }
 
@@ -491,6 +520,15 @@ pub fn recover_pages(
 
         let page_key = recovered_page.key.clone();
         let recorded_base = snapshot.base;
+        // A save of the recorded text writes exactly this. Parsed and rendered
+        // again, some texts differ from it.
+        let recorded_text = snapshot.line_ending.map(|line_ending| {
+            let content = line_ending.apply(&snapshot.markdown);
+            SavedContent {
+                size_bytes: content.len() as u64,
+                content_hash: super::pathing::content_hash(content.as_bytes()),
+            }
+        });
         // Without its mount configured, the page is recovered as a local one.
         if let Some(mount) = snapshot
             .mount
@@ -580,7 +618,21 @@ pub fn recover_pages(
             document.insert_block(block);
         }
 
-        if matches!(recorded_base, Some(None)) {
+        // A save of the recorded text, or the running one, may have completed,
+        // the latter also if the page was edited after it had started.
+        let is_saved = [recorded_text, snapshot.saving]
+            .into_iter()
+            .flatten()
+            .any(|saved| {
+                super::conflict::adopt_saved_content(
+                    document,
+                    &page_key,
+                    workspace_dir,
+                    config,
+                    saved,
+                )
+            });
+        if !is_saved && matches!(recorded_base, Some(None)) {
             recovered.never_saved.push(page_key.clone());
         }
         recovered.keys.push(page_key);

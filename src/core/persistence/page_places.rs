@@ -1,7 +1,7 @@
 //! The places a restart loads pages from (`spec/95-persistence.md` §2.1), so
 //! that what happens while Sinota runs follows the same rules.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::core::config::PersistenceConfig;
 use crate::core::document::PageOrigin;
@@ -48,6 +48,24 @@ impl PagePlaces {
                 })
                 .collect(),
         }
+    }
+
+    /// Whether the `..` components of `path`, relative to the workspace, are
+    /// none but those of the configured pages or journals directory.
+    pub(super) fn climbs_as_configured(&self, path: &Path) -> bool {
+        let climbs = |path: &Path| {
+            path.components()
+                .any(|component| component == Component::ParentDir)
+        };
+        !climbs(path)
+            || [&self.pages_dir, &self.journals_dir]
+                .into_iter()
+                .any(|directory| {
+                    self.workspace_dir
+                        .join(path)
+                        .strip_prefix(directory)
+                        .is_ok_and(|rest| !climbs(rest))
+                })
     }
 
     /// The origin of the page which loading reads from a file at `path`, if it

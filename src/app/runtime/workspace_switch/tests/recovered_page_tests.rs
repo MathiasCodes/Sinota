@@ -341,3 +341,48 @@ fn journal_page_whose_first_save_failed_is_saved_after_the_idle_time() {
     assert_eq!(context.executor.document.dirty_page_count(), 0);
     assert_eq!(fs::read_dir(&journals).unwrap().count(), 1);
 }
+
+/// The switch saves "Page" and is then aborted by another page, so the artifact
+/// from before the save stays.
+#[test]
+fn save_before_a_switch_is_no_conflict_after_a_crash() {
+    for external in [false, true] {
+        let workspace = workspace_with_page();
+        let target = tempfile::tempdir().unwrap();
+        fs::write(workspace.path().join("pages/Bad.md"), "- bad\n").unwrap();
+        let mut context = start(workspace.path());
+        let bad = PageKey::from_name("Bad");
+        let edit = |context: &mut SwitchContext, key: &PageKey, text: &str| {
+            let document = &mut context.executor.document;
+            let block = document.get_page(key).unwrap().root_blocks[0];
+            document.get_block_mut(&block).unwrap().insert_text(0, text);
+            document.mark_page_dirty(key);
+        };
+        edit(&mut context, &key(), "one ");
+        edit(&mut context, &bad, "my ");
+        context.executor.document.get_page_mut(&bad).unwrap().origin = PageOrigin::Mounted {
+            mount_alias: "gone".to_string(),
+            relative_path: "Bad.md".into(),
+        };
+        tick(&mut context);
+        edit(&mut context, &key(), "two ");
+
+        context.switch_to(target.path());
+
+        assert_eq!(context.workspace_dir, workspace.path());
+        assert_eq!(file(workspace.path()), "- two one base\n");
+        drop(context);
+        if external {
+            fs::write(workspace.path().join("pages/Page.md"), "- external\n").unwrap();
+        }
+
+        let preparation = prepare_workspace_open(workspace.path(), &config()).unwrap();
+
+        assert_eq!(preparation.recovered_conflicts.len(), usize::from(external));
+        if !external {
+            let page = preparation.document.get_page(&key()).unwrap();
+            let block = preparation.document.get_block(&page.root_blocks[0]);
+            assert_eq!(block.unwrap().text_content(), "two one base");
+        }
+    }
+}

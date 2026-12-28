@@ -66,6 +66,7 @@ impl Fixture {
             &self.config.persistence,
             &HashSet::new(),
             own,
+            &Default::default(),
         )
         .unwrap()
     }

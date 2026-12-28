@@ -26,7 +26,14 @@ fn workspace_with_fallback() -> (tempfile::TempDir, PathBuf) {
     block.insert_text(0, "my ");
     document.mark_page_dirty(&key);
     let excluded = HashSet::new();
-    let written = write_recovery_fallback(&document, path, &config.persistence, &excluded, None);
+    let written = write_recovery_fallback(
+        &document,
+        path,
+        &config.persistence,
+        &excluded,
+        None,
+        &Default::default(),
+    );
     let (fallback, _) = written.unwrap().unwrap();
     (workspace, fallback)
 }

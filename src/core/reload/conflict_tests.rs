@@ -522,7 +522,9 @@ fn recovery_artifact_leaves_out_pages_already_kept_in_a_conflict_copy() {
     edit_first_block(&mut document, &other, "local two");
 
     let excluded = std::collections::HashSet::from([copied.clone()]);
-    let written = write_recovery_artifact_excluding(&document, dir.path(), &excluded).unwrap();
+    let written =
+        write_recovery_artifact_excluding(&document, dir.path(), &excluded, &Default::default())
+            .unwrap();
 
     assert_eq!(written, 1);
     let json = fs::read_to_string(artifact_path(dir.path())).unwrap();
@@ -531,7 +533,13 @@ fn recovery_artifact_leaves_out_pages_already_kept_in_a_conflict_copy() {
 
     let all_excluded = std::collections::HashSet::from([copied, other]);
     assert_eq!(
-        write_recovery_artifact_excluding(&document, dir.path(), &all_excluded).unwrap(),
+        write_recovery_artifact_excluding(
+            &document,
+            dir.path(),
+            &all_excluded,
+            &Default::default()
+        )
+        .unwrap(),
         0
     );
     assert!(!artifact_path(dir.path()).exists());

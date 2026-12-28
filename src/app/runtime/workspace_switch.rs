@@ -35,7 +35,9 @@ use crate::ui::stream_cache::StreamBlockCache;
 use crate::ui::workspace_switcher::WorkspaceSwitcherState;
 
 use super::conflict_resolution::{register_save_conflict, write_copy_or_block};
-use super::recovery_store::{clear_recovery, may_be_stored, take_over_fallbacks};
+use super::recovery_store::{
+    clear_recovery, may_be_stored, store_before_saving_all, take_over_fallbacks,
+};
 use super::save_failure::{SaveBoundary, report_save_failures};
 use super::save_pipeline::{SavePipeline, flush_autosave_pipeline};
 use super::state::{AppRuntimeState, PaneRenderState};
@@ -84,6 +86,7 @@ pub(crate) fn process_pending_workspace_switch(
     let mut resolved_conflicts = Vec::new();
     let has_unsaved = executor.document.dirty_page_count() > 0;
     if has_unsaved {
+        let warnings = store_before_saving_all(config, workspace_dir, executor, runtime_state);
         match save_dirty_pages(&mut executor.document, workspace_dir, config) {
             Err(e) => {
                 runtime_state.flash_message =
@@ -93,7 +96,8 @@ pub(crate) fn process_pending_workspace_switch(
                     .set_error(format!("Workspace switch failed to save: {}", e));
                 return;
             }
-            Ok(report) => {
+            Ok(mut report) => {
+                report.extend_warnings(warnings);
                 // Keep both versions of pages that changed on disk before the
                 // document is replaced (spec/96-file-reload.md section 4.3).
                 // Only the copies are written here, because the switch can

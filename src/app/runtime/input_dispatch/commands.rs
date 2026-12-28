@@ -26,6 +26,7 @@ use crate::ui::workspace_switcher::WorkspaceSwitcherState;
 use std::path::{Path, PathBuf};
 
 use super::autocomplete::record_recent_target_if_eligible;
+use crate::app::runtime::recovery_store::store_before_saving_all;
 use crate::app::runtime::save_alert::show_notice;
 use crate::app::runtime::save_failure::{SaveBoundary, report_save_failures};
 use crate::app::runtime::save_pipeline::flush_autosave_pipeline;
@@ -846,6 +847,8 @@ fn dispatch_command_action(
         match cmd {
             Command::GitCommit | Command::GitFetch | Command::GitPullRebase => {
                 flush_autosave_pipeline(config, executor, runtime_state, git_worker);
+                let warnings =
+                    store_before_saving_all(config, workspace_dir, executor, runtime_state);
                 match save_dirty_pages(&mut executor.document, workspace_dir, config) {
                     Err(e) => {
                         crate::log_event!(
@@ -854,7 +857,8 @@ fn dispatch_command_action(
                             "error" => format!("{}", e)
                         );
                     }
-                    Ok(report) => {
+                    Ok(mut report) => {
+                        report.extend_warnings(warnings);
                         runtime_state.last_change_time = None;
                         for conflict in &report.conflicts {
                             crate::app::runtime::conflict_resolution::register_save_conflict(

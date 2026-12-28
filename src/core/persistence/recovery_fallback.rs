@@ -10,7 +10,9 @@ use serde::{Deserialize, Serialize};
 
 use super::PersistenceError;
 use super::disconnected::{known_files, most_exist};
-use super::recovery::{RecoveryArtifact, read_artifact, snapshot_dirty_pages, write_artifact};
+use super::recovery::{
+    RecoveryArtifact, RunningSaves, read_artifact, snapshot_dirty_pages, write_artifact,
+};
 use crate::core::config::PersistenceConfig;
 use crate::core::document::{Document, PageKey};
 use crate::core::logging::LogLevel;
@@ -80,8 +82,9 @@ pub fn write_recovery_fallback(
     config: &PersistenceConfig,
     excluded: &HashSet<PageKey>,
     own: Option<&Path>,
+    saving: &RunningSaves,
 ) -> Result<Option<(PathBuf, usize)>, PersistenceError> {
-    let pages = snapshot_dirty_pages(document, excluded);
+    let pages = snapshot_dirty_pages(document, excluded, saving);
     if pages.is_empty() {
         return Ok(None);
     }

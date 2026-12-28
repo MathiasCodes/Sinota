@@ -8,7 +8,7 @@ use std::path::Path;
 use crate::core::config::PersistenceConfig;
 use crate::core::document::{Document, FileSignature, Page, PageKey};
 
-use super::{PageFile, file_signature_from_path, page_file_path_for_page, pathing};
+use super::{PageFile, SavedContent, file_signature_from_path, page_file_path_for_page, pathing};
 
 /// How a page's file diverged from the agreed base.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,6 +66,33 @@ pub fn adopt_written_file(
         page.mtime = Some(found.modified);
         page.file_signature = Some(found);
     }
+}
+
+/// Make the file of a recovered page its base if it holds what a save of Sinota
+/// was writing. Returns whether it does.
+pub(super) fn adopt_saved_content(
+    document: &mut Document,
+    page_key: &PageKey,
+    workspace_dir: &Path,
+    config: &PersistenceConfig,
+    saved: SavedContent,
+) -> bool {
+    let Some(page) = document.get_page(page_key) else {
+        return false;
+    };
+    let Ok(path) = page_file_path_for_page(page, workspace_dir, config, false) else {
+        return false;
+    };
+    let Some(found) = file_signature_from_path(&path).filter(|found| {
+        found.size_bytes == saved.size_bytes && found.content_hash == saved.content_hash
+    }) else {
+        return false;
+    };
+    if let Some(page) = document.get_page_mut(page_key) {
+        page.mtime = Some(found.modified);
+        page.file_signature = Some(found);
+    }
+    true
 }
 
 /// Whether the page was never saved and no block of it has text. Its file, if

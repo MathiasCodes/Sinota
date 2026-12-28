@@ -6,10 +6,11 @@ use crate::core::config::AppConfig;
 use crate::core::document::Document;
 use crate::core::logging::LogLevel;
 use crate::core::persistence::{
-    PersistenceError, SaveConflictKind, SaveReport, is_new_page_without_text, save_dirty_pages,
+    PersistenceError, RunningSaves, SaveConflictKind, SaveReport, is_new_page_without_text,
+    save_dirty_pages,
 };
 
-use super::recovery_store::{exit_message, store_recovery};
+use super::recovery_store::{exit_message, prepare_dirty_saves, saved_contents, store_recovery};
 use super::save_pipeline::flush_autosave_pipeline;
 
 type ShutdownSaveDirtyPagesFn =
@@ -56,19 +57,25 @@ fn process_shutdown_with_save_dirty_pages(
         runtime_state,
     );
     let mut message = None;
+    let mut repairs = Vec::new();
     if executor.document.dirty_page_count() > 0 {
+        // The repairs of the save are part of the stored text.
+        let saves = prepare_dirty_saves(config, workspace_dir, &mut executor.document);
         message = exit_message(&store_recovery(
             config,
             workspace_dir,
             &executor.document,
             &mut runtime_state.recovery,
             &excluded,
+            &saved_contents(&saves),
         ));
+        repairs = saves.into_iter().flat_map(|save| save.warnings).collect();
     }
 
     // Shutdown: Save dirty pages before exiting (spec 4.1)
     match save_dirty_pages_fn(&mut executor.document, workspace_dir, config) {
-        Ok(report) => {
+        Ok(mut report) => {
+            report.extend_warnings(repairs);
             // Pages whose file changed on disk keep both versions: the local
             // edits become a conflict copy (spec/96-file-reload.md section 4.3).
             // The recovery artifact leaves out `settled_pages`.
@@ -149,6 +156,7 @@ fn process_shutdown_with_save_dirty_pages(
                 &executor.document,
                 &mut runtime_state.recovery,
                 &settled_pages,
+                &RunningSaves::new(),
             ));
         }
         Err(e) => {
@@ -285,6 +293,56 @@ mod tests {
             executor.document.get_page(&page_key).unwrap().dirty,
             "failed shutdown save must leave the in-memory page dirty"
         );
+    }
+
+    /// Keep a copy of the artifact as it is when the pages are saved.
+    fn keep_artifact_and_save(
+        document: &mut Document,
+        workspace_dir: &Path,
+        config: &AppConfig,
+    ) -> Result<SaveReport, PersistenceError> {
+        std::fs::copy(
+            recovery_artifact_path_for_tests(workspace_dir),
+            workspace_dir.join("artifact-before-save.json"),
+        )?;
+        save_dirty_pages(document, workspace_dir, config)
+    }
+
+    #[test]
+    fn shutdown_stores_the_repaired_text_which_it_saves() {
+        let (workspace, config, mut executor, mut runtime_state, page_key) =
+            setup_dirty_runtime("Page", "title:: Page");
+        let document = &mut executor.document;
+        let property = document.get_page(&page_key).unwrap().root_blocks[0];
+        let child = document.create_block_with_text("child");
+        document.get_block_mut(&child).unwrap().parent = Some(property);
+        let property = document.get_block_mut(&property).unwrap();
+        property.block_type = crate::core::document::BlockType::Property;
+        property.children.push(child);
+
+        process_shutdown_with_save_dirty_pages(
+            &config,
+            workspace.path(),
+            &mut executor,
+            &mut runtime_state,
+            keep_artifact_and_save,
+        );
+
+        let stored = std::fs::read(workspace.path().join("artifact-before-save.json")).unwrap();
+        let stored: serde_json::Value = serde_json::from_slice(&stored).unwrap();
+        let file = std::fs::read_to_string(
+            workspace
+                .path()
+                .join(&config.persistence.pages_directory)
+                .join("Page.md"),
+        )
+        .unwrap();
+        let page = &stored["pages"][0];
+        assert_eq!(
+            page["markdown"].as_str().unwrap(),
+            file.replace("\r\n", "\n")
+        );
+        assert_eq!(page["saving"]["size_bytes"], file.len() as u64);
     }
 
     #[test]

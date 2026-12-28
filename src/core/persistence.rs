@@ -378,8 +378,9 @@ pub fn write_recovery_artifact_excluding(
     document: &Document,
     workspace_dir: &Path,
     excluded: &std::collections::HashSet<PageKey>,
+    saving: &RunningSaves,
 ) -> Result<usize, PersistenceError> {
-    recovery::write_recovery_artifact_excluding(document, workspace_dir, excluded)
+    recovery::write_recovery_artifact_excluding(document, workspace_dir, excluded, saving)
 }
 
 pub fn write_recovery_artifact(
@@ -414,7 +415,7 @@ pub fn recover_dirty_pages(
     recovery::recover_dirty_pages(document, workspace_dir)
 }
 
-pub use recovery::{recover_pages, settle_never_saved_page};
+pub use recovery::{RunningSaves, SavedContent, recover_pages, settle_never_saved_page};
 pub use recovery_fallback::{
     RecoveryFallbacks, WithheldReason, remove_recovery_fallback, write_recovery_fallback,
 };

@@ -7,7 +7,9 @@ use crate::core::git::{GitBatchStartOutcome, GitWorker, execute_commit_with_time
 use crate::core::logging::LogLevel;
 
 use super::conflict_resolution::has_open_conflict;
-use super::recovery_store::{clear_recovery, may_be_stored, report_recovery, store_recovery};
+use super::recovery_store::{
+    clear_recovery, may_be_stored, report_recovery, running_saves, store_recovery,
+};
 use super::save_pipeline::{maybe_schedule_autosave, process_autosave_pipeline};
 use super::state::AppRuntimeState;
 
@@ -38,12 +40,14 @@ pub(crate) fn process_persistence_tick(
                 executor,
                 runtime_state,
             );
+            let saving = running_saves(runtime_state);
             let stored = store_recovery(
                 config,
                 workspace_dir,
                 &executor.document,
                 &mut runtime_state.recovery,
                 &excluded,
+                &saving,
             );
             report_recovery(executor, runtime_state, &stored);
         }

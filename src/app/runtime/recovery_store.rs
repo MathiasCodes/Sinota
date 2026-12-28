@@ -2,17 +2,18 @@
 //! is not possible, in the state folder of the user
 //! (`spec/95-persistence.md` §10.4).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use crate::core::commands::{CommandExecutor, StatusAlertLevel};
 use crate::core::config::AppConfig;
-use crate::core::document::{Document, PageKey};
+use crate::core::document::{Document, FileSignature, PageKey};
 use crate::core::logging::LogLevel;
 use crate::core::persistence::{
-    PersistenceError, RecoveryFallbacks, WithheldReason, clear_recovery_artifact,
-    is_workspace_disconnected, remove_recovery_fallback, write_recovery_artifact_excluding,
+    PageFile, PersistenceError, PreparedPageSave, RecoveryFallbacks, RunningSaves, SaveWarning,
+    SavedContent, WithheldReason, clear_recovery_artifact, is_workspace_disconnected,
+    prepare_page_save, remove_recovery_fallback, write_recovery_artifact_excluding,
     write_recovery_fallback,
 };
 
@@ -37,6 +38,9 @@ pub(crate) struct RecoveryState {
     foreign_in_workspace: bool,
     /// The user knows that the text can be stored nowhere.
     failure_shown: bool,
+    /// The base and the text of each page in the stored artifact of this
+    /// session.
+    held: HashMap<PageKey, (Option<FileSignature>, String)>,
 }
 
 /// Where the text of the unsaved pages is.
@@ -55,6 +59,149 @@ pub(super) fn store_recovery(
     document: &Document,
     recovery: &mut RecoveryState,
     excluded: &HashSet<PageKey>,
+    saving: &RunningSaves,
+) -> Result<StoredRecovery, PersistenceError> {
+    let stored = write_recovery(config, workspace_dir, document, recovery, excluded, saving);
+    recovery.held = match stored {
+        Ok(_) => held_texts(document, excluded),
+        Err(_) => HashMap::new(),
+    };
+    stored
+}
+
+/// The saves of the running autosave.
+pub(super) fn running_saves(runtime_state: &AppRuntimeState) -> RunningSaves {
+    runtime_state
+        .pending_local_saves
+        .iter()
+        .map(|(key, pending)| {
+            let saved = SavedContent {
+                size_bytes: pending.size_bytes,
+                content_hash: pending.content_hash,
+            };
+            (key.clone(), saved)
+        })
+        .collect()
+}
+
+/// Before `saves` write their pages, store the unsaved text unless the artifact
+/// holds what they write. A crash after a save then finds its text there.
+pub(super) fn store_before_save(
+    config: &AppConfig,
+    workspace_dir: &Path,
+    executor: &mut CommandExecutor,
+    runtime_state: &mut AppRuntimeState,
+    saves: &[&PreparedPageSave],
+) {
+    let excluded = super::conflict_resolution::pages_covered_by_conflict_copy(
+        config,
+        workspace_dir,
+        executor,
+        runtime_state,
+    );
+    let is_held = saves
+        .iter()
+        .filter(|save| !excluded.contains(&save.page_key))
+        .all(|save| {
+            runtime_state
+                .recovery
+                .held
+                .get(&save.page_key)
+                .is_some_and(|(base, text)| {
+                    *base == save.base_signature && *text == save.rendered_markdown
+                })
+        });
+    if is_held {
+        return;
+    }
+    let mut saving = running_saves(runtime_state);
+    saving.extend(saved_contents(saves.iter().copied()));
+    let stored = store_recovery(
+        config,
+        workspace_dir,
+        &executor.document,
+        &mut runtime_state.recovery,
+        &excluded,
+        &saving,
+    );
+    report_recovery(executor, runtime_state, &stored);
+}
+
+/// [`store_before_save`] for a save of all dirty pages at once. Preparing the
+/// saves repairs pages; the caller reports the returned warnings.
+pub(super) fn store_before_saving_all(
+    config: &AppConfig,
+    workspace_dir: &Path,
+    executor: &mut CommandExecutor,
+    runtime_state: &mut AppRuntimeState,
+) -> Vec<SaveWarning> {
+    let saves = prepare_dirty_saves(config, workspace_dir, &mut executor.document);
+    store_before_save(
+        config,
+        workspace_dir,
+        executor,
+        runtime_state,
+        &saves.iter().collect::<Vec<_>>(),
+    );
+    saves.into_iter().flat_map(|save| save.warnings).collect()
+}
+
+/// Prepare the saves of all dirty pages, which repairs pages as saving them
+/// does. The save itself reports the pages which cannot be prepared.
+pub(super) fn prepare_dirty_saves(
+    config: &AppConfig,
+    workspace_dir: &Path,
+    document: &mut Document,
+) -> Vec<PreparedPageSave> {
+    let dirty: Vec<PageKey> = document
+        .get_dirty_pages()
+        .iter()
+        .map(|page| page.key.clone())
+        .collect();
+    dirty
+        .iter()
+        .filter_map(|key| prepare_page_save(document, key, workspace_dir, config).ok())
+        .collect()
+}
+
+/// What `saves` write.
+pub(super) fn saved_contents<'a>(
+    saves: impl IntoIterator<Item = &'a PreparedPageSave>,
+) -> RunningSaves {
+    saves
+        .into_iter()
+        .map(|save| {
+            let saved = SavedContent {
+                size_bytes: save.expected_size_bytes,
+                content_hash: save.expected_content_hash,
+            };
+            (save.page_key.clone(), saved)
+        })
+        .collect()
+}
+
+fn held_texts(
+    document: &Document,
+    excluded: &HashSet<PageKey>,
+) -> HashMap<PageKey, (Option<FileSignature>, String)> {
+    document
+        .get_dirty_pages()
+        .into_iter()
+        .filter(|page| !excluded.contains(&page.key))
+        .map(|page| {
+            let text = PageFile::from_page_in_document(page, document).to_file_content();
+            (page.key.clone(), (page.file_signature, text))
+        })
+        .collect()
+}
+
+fn write_recovery(
+    config: &AppConfig,
+    workspace_dir: &Path,
+    document: &Document,
+    recovery: &mut RecoveryState,
+    excluded: &HashSet<PageKey>,
+    saving: &RunningSaves,
 ) -> Result<StoredRecovery, PersistenceError> {
     recovery.last_snapshot = Some(Instant::now());
     // The folder a disconnected drive leaves behind would hide the artifact
@@ -64,7 +211,7 @@ pub(super) fn store_recovery(
         && !is_workspace_disconnected(document, workspace_dir, &config.persistence)
     {
         recovery.may_be_in_workspace = true;
-        match write_recovery_artifact_excluding(document, workspace_dir, excluded) {
+        match write_recovery_artifact_excluding(document, workspace_dir, excluded, saving) {
             Ok(pages) => {
                 remove_own_fallback(recovery);
                 remove_recovered_fallbacks(recovery);
@@ -86,6 +233,7 @@ pub(super) fn store_recovery(
         &config.persistence,
         excluded,
         recovery.own_fallback.as_deref(),
+        saving,
     ) {
         Ok(Some((path, pages))) => {
             if recovery.own_fallback.is_none() {
@@ -135,6 +283,7 @@ pub(super) fn clear_recovery(
     remove_own_fallback(recovery);
     remove_recovered_fallbacks(recovery);
     recovery.failure_shown = false;
+    recovery.held.clear();
     if recovery.foreign_in_workspace {
         return;
     }
