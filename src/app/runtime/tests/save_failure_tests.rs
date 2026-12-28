@@ -188,7 +188,7 @@ impl Fixture {
     /// The alert of a frame drawn now, unless it has been drawn before.
     fn take_alert(&mut self) -> Option<String> {
         let status = self.executor.status_alert().map(|a| a.message.as_str());
-        alert_frame_drawn(&mut self.runtime_state, status, true);
+        alert_frame_drawn(&mut self.runtime_state, status, usize::MAX);
         self.runtime_state.flash_message.take()
     }
 }

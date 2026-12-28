@@ -74,7 +74,7 @@ pub(crate) fn integrate_command_result(
     let result = &execution.result;
 
     if result.success && matches!(command, Command::DismissAlerts) {
-        runtime_state.unseen_alert = Default::default();
+        crate::app::runtime::save_alert::alerts_dismissed(executor, runtime_state);
     }
 
     if !result.success

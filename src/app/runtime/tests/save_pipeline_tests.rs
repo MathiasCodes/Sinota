@@ -908,7 +908,7 @@ mod save_conflicts {
         crate::app::runtime::save_alert::alert_frame_drawn(
             &mut fixture.runtime_state,
             Some(&message),
-            true,
+            usize::MAX,
         );
         fixture.runtime_state.flash_message = None;
         fixture

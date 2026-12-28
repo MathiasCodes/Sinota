@@ -40,7 +40,7 @@ fn edit(session: &mut Session, name: &str, text: &str) {
 /// Draw a frame with the status alert and return what a later alert says.
 fn draw(session: &mut Session) -> Option<String> {
     let message = session.executor.status_alert().unwrap().message.clone();
-    alert_frame_drawn(&mut session.runtime_state, Some(&message), true);
+    alert_frame_drawn(&mut session.runtime_state, Some(&message), usize::MAX);
     session.runtime_state.flash_message = None;
     for _ in 0..3 {
         retry(session);
@@ -304,7 +304,7 @@ fn an_error_which_no_frame_has_drawn_ends_with_its_conflict() {
         );
         // A frame records nothing for the conflict which is over.
         if let Some(message) = alert.map(|alert| alert.message.clone()) {
-            alert_frame_drawn(&mut session.runtime_state, Some(&message), true);
+            alert_frame_drawn(&mut session.runtime_state, Some(&message), usize::MAX);
         }
         assert!(session.runtime_state.announced_conflicts.is_empty());
 

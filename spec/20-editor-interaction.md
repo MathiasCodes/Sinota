@@ -1082,7 +1082,8 @@ grouping and the session-scoped completed toggle.
     and may also be mirrored as short flash messages.
   - An alert about a save, a conflict (`spec/96-file-reload.md` §4.3) or recovery
     is never lost behind another one: if another alert replaces it before a frame
-    has shown it, both are shown together.
+    has shown it, both are shown together. If the box has no room for all alerts,
+    dismissing it removes the shown ones, and the others appear.
 
 ### 4.14 View Search
 - **Scope:** Available in `SinglePage`, `BlockExcerpt`, and `JournalStream`.

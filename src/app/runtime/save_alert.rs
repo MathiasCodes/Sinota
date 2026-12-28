@@ -1,8 +1,9 @@
 //! Alerts of saves and save conflicts. They can arise while the user is idle
 //! and several in one go, so each one asks for a frame and stays part of the
-//! status alert until a frame has drawn it.
+//! status alert until a frame has drawn it. This also holds if another part of
+//! Sinota replaces the status alert.
 
-use crate::core::commands::{CommandExecutor, StatusAlertLevel};
+use crate::core::commands::{CommandExecutor, StatusAlert, StatusAlertLevel};
 use crate::core::document::PageKey;
 
 use super::state::AppRuntimeState;
@@ -28,13 +29,47 @@ struct Notice {
     conflict: Option<(PageKey, String)>,
 }
 
-/// What the status alert says and no frame has drawn yet.
+/// What the status alert says and no frame has drawn yet. Its parts are the
+/// replacing alert, the failures as one and each notice, in this order.
 #[derive(Debug, Default)]
 pub(crate) struct UnseenAlert {
-    notices: Vec<Notice>,
+    /// An alert which replaced the composed one while others were waiting.
+    other: Option<StatusAlert>,
     failures: Vec<UnseenFailure>,
-    /// The status alert composed of both.
+    notices: Vec<Notice>,
+    /// The status alert composed of them.
     message: String,
+    /// The flash message which goes with it.
+    flash: String,
+    /// The number of leading parts which a frame has drawn completely.
+    shown: usize,
+    /// The last frame had no room for all parts.
+    cut_off: bool,
+}
+
+impl UnseenAlert {
+    /// The parts before the first notice.
+    fn leading_parts(&self) -> usize {
+        usize::from(self.other.is_some()) + usize::from(!self.failures.is_empty())
+    }
+
+    fn parts(&self) -> usize {
+        self.leading_parts() + self.notices.len()
+    }
+
+    /// Forget the parts which have been seen. The status alert has to be
+    /// composed again afterwards.
+    fn drop_seen(&mut self) {
+        let mut seen = std::mem::take(&mut self.shown);
+        if seen > 0 && self.other.take().is_some() {
+            seen -= 1;
+        }
+        if seen > 0 && !self.failures.is_empty() {
+            self.failures.clear();
+            seen -= 1;
+        }
+        self.notices.drain(..seen.min(self.notices.len()));
+    }
 }
 
 /// Show `message` together with the alerts not drawn yet.
@@ -79,25 +114,24 @@ pub(crate) fn end_conflict(
     page_key: &PageKey,
 ) {
     runtime_state.announced_conflicts.remove(page_key);
-    let unseen = &mut runtime_state.unseen_alert;
-    let waiting = unseen.notices.len();
-    unseen
-        .notices
-        .retain(|notice| !matches!(&notice.conflict, Some((key, _)) if key == page_key));
-    if unseen.notices.len() == waiting {
+    let of_page = |notice: &Notice| matches!(&notice.conflict, Some((key, _)) if key == page_key);
+    let unseen = &runtime_state.unseen_alert;
+    let seen_notices = unseen.shown.saturating_sub(unseen.leading_parts());
+    if !unseen.notices.iter().skip(seen_notices).any(of_page) {
         return;
     }
-    // Another alert may have replaced the composed one.
-    let shown = std::mem::take(&mut unseen.message);
-    if executor
-        .status_alert()
-        .is_none_or(|alert| alert.message != shown)
-    {
+    take_replacement(executor, runtime_state);
+    let unseen = &mut runtime_state.unseen_alert;
+    unseen.drop_seen();
+    unseen.notices.retain(|notice| !of_page(notice));
+    if executor.status_alert().is_none() {
         return;
     }
     executor.clear_status_alert();
-    runtime_state.flash_message = None;
-    show(executor, runtime_state);
+    if runtime_state.flash_message.as_ref() == Some(&unseen.flash) {
+        runtime_state.flash_message = None;
+    }
+    compose(executor, runtime_state, false);
 }
 
 /// End the conflicts of pages which have been saved, loaded or removed.
@@ -147,6 +181,8 @@ fn add_notice(
     message: String,
     conflict: Option<(PageKey, String)>,
 ) {
+    take_replacement(executor, runtime_state);
+    runtime_state.unseen_alert.drop_seen();
     let notices = &mut runtime_state.unseen_alert.notices;
     if !notices
         .iter()
@@ -158,7 +194,7 @@ fn add_notice(
             conflict,
         });
     }
-    show(executor, runtime_state);
+    compose(executor, runtime_state, true);
 }
 
 /// Show the failed pages together with the alerts not drawn yet. Returns the
@@ -171,12 +207,14 @@ pub(crate) fn show_failures(
     if failures.is_empty() {
         return None;
     }
+    take_replacement(executor, runtime_state);
+    runtime_state.unseen_alert.drop_seen();
     let unseen = &mut runtime_state.unseen_alert.failures;
     unseen.retain(|old| failures.iter().all(|new| new.page_key != old.page_key));
     unseen.extend(failures);
     // The pages of a save come in no particular order.
     unseen.sort_by(|a, b| a.page_name.cmp(&b.page_name));
-    show(executor, runtime_state);
+    compose(executor, runtime_state, true);
     failure_message(&runtime_state.unseen_alert.failures)
 }
 
@@ -199,7 +237,55 @@ fn failure_message(failures: &[UnseenFailure]) -> Option<String> {
     Some(message.to_string())
 }
 
-fn show(executor: &mut CommandExecutor, runtime_state: &mut AppRuntimeState) {
+/// Keep an alert which has replaced the composed one while parts of that are
+/// waiting. Returns whether there was one; the status alert has then to be
+/// composed again.
+fn take_replacement(executor: &CommandExecutor, runtime_state: &mut AppRuntimeState) -> bool {
+    let unseen = &mut runtime_state.unseen_alert;
+    if unseen.shown >= unseen.parts() {
+        return false;
+    }
+    let Some(alert) = executor.status_alert() else {
+        return false;
+    };
+    if alert.message == unseen.message {
+        return false;
+    }
+    unseen.drop_seen();
+    unseen.other = Some(alert.clone());
+    true
+}
+
+/// Show an alert which has replaced a waiting one together with it. Called
+/// before a frame is drawn.
+pub(crate) fn join_replacing_alert(
+    executor: &mut CommandExecutor,
+    runtime_state: &mut AppRuntimeState,
+) {
+    if take_replacement(executor, runtime_state) {
+        compose(executor, runtime_state, false);
+    }
+}
+
+/// The user has dismissed the alert box. Alerts for which it had no room stay.
+pub(crate) fn alerts_dismissed(
+    executor: &mut CommandExecutor,
+    runtime_state: &mut AppRuntimeState,
+) {
+    let unseen = &mut runtime_state.unseen_alert;
+    if !unseen.cut_off {
+        *unseen = Default::default();
+        return;
+    }
+    // The first one has been dismissed even if it did not fit.
+    unseen.shown = unseen.shown.max(1);
+    unseen.drop_seen();
+    compose(executor, runtime_state, false);
+}
+
+/// Set the status alert to all parts. Its flash message replaces one of another
+/// part of Sinota only for a new alert.
+fn compose(executor: &mut CommandExecutor, runtime_state: &mut AppRuntimeState, new_alert: bool) {
     // Saved, removed or conflicted pages are no longer failed ones.
     let records = &runtime_state.save_failures;
     runtime_state.unseen_alert.failures.retain(|failure| {
@@ -209,14 +295,20 @@ fn show(executor: &mut CommandExecutor, runtime_state: &mut AppRuntimeState) {
                 .get_page(&failure.page_key)
                 .is_some_and(|page| page.dirty)
     });
-    let unseen = &runtime_state.unseen_alert;
+    let unseen = &mut runtime_state.unseen_alert;
+    unseen.cut_off = false;
     let is_error = !unseen.failures.is_empty()
         || unseen
-            .notices
+            .other
             .iter()
-            .any(|notice| notice.level == StatusAlertLevel::Error);
-    // Failures come first: only what has been seen counts as announced.
-    let mut alerts: Vec<String> = failure_message(&unseen.failures).into_iter().collect();
+            .map(|alert| alert.level)
+            .chain(unseen.notices.iter().map(|notice| notice.level))
+            .any(|level| level == StatusAlertLevel::Error);
+    // The replacing alert comes first: nothing shows it again. Then the
+    // failures: only what has been seen counts as announced.
+    let mut alerts: Vec<String> = Vec::new();
+    alerts.extend(unseen.other.iter().map(|alert| alert.message.clone()));
+    alerts.extend(failure_message(&unseen.failures));
     alerts.extend(unseen.notices.iter().map(|notice| notice.message.clone()));
     if alerts.is_empty() {
         return;
@@ -228,39 +320,60 @@ fn show(executor: &mut CommandExecutor, runtime_state: &mut AppRuntimeState) {
     } else {
         executor.set_status_warning(message.clone());
     }
-    runtime_state.unseen_alert.message = message;
-    runtime_state.flash_message = Some(alerts.join("\n"));
-    runtime_state.flash_pending_clear = true;
+    unseen.message = message;
+    let flash = alerts.join("\n");
+    let old_flash = std::mem::replace(&mut unseen.flash, flash.clone());
+    if new_alert
+        || runtime_state
+            .flash_message
+            .as_ref()
+            .is_none_or(|current| *current == old_flash)
+    {
+        runtime_state.flash_message = Some(flash);
+        runtime_state.flash_pending_clear = true;
+    }
     runtime_state.alert_frame_requested = true;
 }
 
-/// Note a drawn frame and the alert box it showed. Failures in it count as
-/// announced. Those replaced by another alert are announced again after their
-/// next attempt, as are those whose lines the viewport cut off. A hidden alert
-/// box keeps them waiting.
+/// Note a drawn frame, the alert box it showed and how many of its alerts it
+/// showed completely. Failures among those count as announced; the others are
+/// announced again after their next attempt. A hidden alert box and one without
+/// room for all alerts keep them waiting.
 pub(crate) fn alert_frame_drawn(
     runtime_state: &mut AppRuntimeState,
     drawn: Option<&str>,
-    first_alert_complete: bool,
+    complete_alerts: usize,
 ) {
     runtime_state.alert_frame_requested = false;
+    let unseen = &mut runtime_state.unseen_alert;
     let Some(drawn) = drawn else {
+        unseen.cut_off = false;
         return;
     };
-    let unseen = std::mem::take(&mut runtime_state.unseen_alert);
-    if drawn != unseen.message || !first_alert_complete {
+    if drawn != unseen.message {
         return;
     }
-    for failure in unseen.failures {
-        if let Some(record) = runtime_state.save_failures.get_mut(&failure.page_key) {
-            record.announced = true;
+    let complete = complete_alerts.min(unseen.parts());
+    if complete > usize::from(unseen.other.is_some()) {
+        for failure in &unseen.failures {
+            if let Some(record) = runtime_state.save_failures.get_mut(&failure.page_key) {
+                record.announced = true;
+            }
         }
     }
-    for (page_key, cause) in unseen.notices.into_iter().filter_map(|n| n.conflict) {
+    let notices = complete.saturating_sub(unseen.leading_parts());
+    let conflicts = unseen.notices.iter().take(notices);
+    for (page_key, cause) in conflicts.filter_map(|notice| notice.conflict.as_ref()) {
         runtime_state
             .announced_conflicts
-            .entry(page_key)
+            .entry(page_key.clone())
             .or_default()
-            .insert(cause);
+            .insert(cause.clone());
+    }
+    if complete == unseen.parts() {
+        *unseen = Default::default();
+    } else {
+        unseen.shown = unseen.shown.max(complete);
+        unseen.cut_off = true;
     }
 }

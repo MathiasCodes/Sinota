@@ -146,6 +146,10 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Old syntax colours after a reload**: `highlight_cache` is keyed by block ID and revision,
   and loaded blocks start at revision 0. A code block with an `id::` line whose text changed
   outside Sinota can probably keep its old colours until it is edited.
+- **Other alert lost behind a notice**: an alert set directly, for example a Git error on
+  startup, is replaced if a notice about a save or conflict follows before the next frame and
+  none was waiting (`take_replacement` in `save_alert.rs`). The other way round, both are
+  shown.
 - **Language label width**: the borderless `[lang]` label is not reserved in the
   wrap width.
 - **Line-number width**: several snippets in one block share the line-number width
@@ -160,10 +164,12 @@ fixed, decided or moved to a task file; Git history is the archive.
   `x86_64-pc-windows-gnu` and the MinGW compiler installed, `cargo check --locked
   --all-targets --all-features --target x86_64-pc-windows-gnu` finds such errors in less
   than a minute. It could become a stage of `check.sh`. Failing tests still need CI.
-- **Test which depends on timing**:
-  `process_background_tick_localizes_conflict_block_alert_message` (`background_tick.rs`)
-  failed once while other test programs ran, and passed on every run alone. A tick takes only
-  one update of the Git worker, whose own first status can arrive before the error of the test.
+- **Tests which depend on timing**: two tests of `background_tick.rs` failed once each while
+  other test programs ran, and passed on every run alone.
+  - `process_background_tick_localizes_conflict_block_alert_message`: a tick takes only one
+    update of the Git worker, whose own first status can arrive before the error of the test.
+  - `process_background_tick_refreshes_git_status_after_external_page_reload`: it waits only
+    two seconds for the Git worker.
 - **Test logs left in the temporary folder**: `init_test_logging` (`logging.rs`)
   keeps its folder in a static, which is never dropped. Every test run leaves a
   `test.log` of about 6 MB in `/tmp`, which many systems hold in memory.

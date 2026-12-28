@@ -66,7 +66,7 @@ fn alert(session: &Session) -> Option<String> {
 /// Draw the alert and dismiss it.
 fn see_alert(session: &mut Session) {
     let message = alert(session);
-    alert_frame_drawn(&mut session.runtime_state, message.as_deref(), true);
+    alert_frame_drawn(&mut session.runtime_state, message.as_deref(), usize::MAX);
     session.executor.clear_status_alert();
 }
 

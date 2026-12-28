@@ -8,10 +8,11 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 
 use super::*;
+use crate::app::runtime::command_execution::integrate_follow_up_command;
 use crate::app::runtime::persistence_tick::process_persistence_tick;
 use crate::app::runtime::render_cycle::{RenderCycleContext, process_render_cycle};
-use crate::app::runtime::save_alert::show_notice;
-use crate::core::commands::StatusAlertLevel;
+use crate::app::runtime::save_alert::{end_conflict, show_conflict_error, show_notice};
+use crate::core::commands::{Command, StatusAlertLevel};
 use crate::core::document::{Block, BlockId, PageKey, PageOrigin};
 use crate::core::persistence::load_document;
 use crate::ui::inline_images::{InlineImageBgLoader, InlineImageProtocolCache};
@@ -127,6 +128,11 @@ impl Idle {
 
     /// One pass of the main loop. Returns the frame, if one was drawn.
     fn pass(&mut self) -> Option<String> {
+        self.pass_until_frame().then(|| self.draw())
+    }
+
+    /// One pass of the main loop up to its frame. Returns whether it is due.
+    fn pass_until_frame(&mut self) -> bool {
         process_persistence_tick(
             &self.config,
             self.workspace.path(),
@@ -160,7 +166,7 @@ impl Idle {
                 gate.duration_repaint_requested || gate.alert_repaint_requested,
             );
         std::thread::sleep(Duration::from_millis(5));
-        render.then(|| self.draw())
+        render
     }
 
     /// Run passes until every text has been on screen. Returns the frames.
@@ -345,7 +351,7 @@ fn failure_cut_off_by_the_viewport_is_not_announced() {
 }
 
 #[test]
-fn failure_alert_replaced_before_it_was_drawn_is_shown_again() {
+fn failure_alert_replaced_before_it_was_drawn_is_shown_with_the_other() {
     let mut idle = Idle::new(&["Bad"]);
     idle.edit("Bad");
     idle.remove_mount_of("Bad");
@@ -362,16 +368,157 @@ fn failure_alert_replaced_before_it_was_drawn_is_shown_again() {
     }
     idle.executor
         .set_status_warning("something else".to_string());
+    let frame = idle.draw();
+
+    assert!(frame.contains("something else") && frame.contains("Could not save \"Bad\""));
+    assert!(announced(&idle));
+    assert!(idle.retry().is_empty());
+}
+
+fn notice(idle: &mut Idle, message: &str) {
+    show_notice(
+        &mut idle.executor,
+        &mut idle.runtime_state,
+        StatusAlertLevel::Warning,
+        message.to_string(),
+    );
+}
+
+fn level(idle: &Idle) -> StatusAlertLevel {
+    idle.executor.status_alert().unwrap().level
+}
+
+fn dismiss(idle: &mut Idle) {
+    integrate_follow_up_command(
+        &Command::DismissAlerts,
+        &mut idle.executor,
+        &mut idle.runtime_state,
+    );
+}
+
+#[test]
+fn conflict_notice_replaced_by_another_error_is_shown_with_it() {
+    let mut idle = Idle::new(&["Changed"]);
+    idle.edit("Changed");
+    fs::write(
+        idle.workspace.path().join("pages/Changed.md"),
+        "- external\n",
+    )
+    .unwrap();
+    let start = Instant::now();
+    while idle.executor.status_alert().is_none() {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        idle.pass_until_frame();
+    }
+    idle.executor.set_status_error("git failed".to_string());
+
+    let frame = idle.pass().expect("a frame without input");
+
+    assert!(frame.contains("git failed") && frame.contains("(conflict "));
+    // Seen, so a later alert stands alone.
+    idle.executor.set_status_warning("later".to_string());
+    let frame = idle.draw();
+    assert!(frame.contains("later") && !frame.contains("(conflict "));
+}
+
+#[test]
+fn replacing_alert_takes_the_level_of_an_error() {
+    for error_replaces in [true, false] {
+        let mut idle = Idle::new(&["Page"]);
+        if error_replaces {
+            notice(&mut idle, "waiting");
+            idle.executor.set_status_error("other".to_string());
+        } else {
+            show_notice(
+                &mut idle.executor,
+                &mut idle.runtime_state,
+                StatusAlertLevel::Error,
+                "waiting".to_string(),
+            );
+            idle.executor.set_status_warning("other".to_string());
+        }
+
+        let frame = idle.draw();
+
+        assert!(frame.contains("waiting") && frame.contains("other"));
+        assert_eq!(level(&idle), StatusAlertLevel::Error);
+    }
+}
+
+#[test]
+fn alert_without_a_waiting_notice_is_unchanged() {
+    let mut idle = Idle::new(&["Page"]);
+    notice(&mut idle, "seen");
+    idle.draw();
+    idle.executor.set_status_warning("other".to_string());
+
+    let frame = idle.draw();
+
+    assert!(!frame.contains("seen"));
+    assert_eq!(idle.executor.status_alert().unwrap().message, "other");
+}
+
+#[test]
+fn notice_without_room_is_shown_after_the_first_was_dismissed() {
+    let mut idle = Idle::new(&["Page"]);
+    // Room for one line.
+    idle.terminal = Terminal::new(TestBackend::new(60, 6)).unwrap();
+    notice(&mut idle, "first notice");
+    notice(&mut idle, "second notice");
+
+    let frame = idle.draw();
+    assert!(frame.contains("first notice") && !frame.contains("second notice"));
+
+    dismiss(&mut idle);
+    let frame = idle.draw();
+    assert!(frame.contains("second notice") && !frame.contains("first notice"));
+
+    dismiss(&mut idle);
+    idle.draw();
+    assert!(idle.executor.status_alert().is_none());
+}
+
+#[test]
+fn notice_without_room_counts_as_shown_once_there_is_room() {
+    let mut idle = Idle::new(&["Page"]);
+    idle.terminal = Terminal::new(TestBackend::new(60, 6)).unwrap();
+    notice(&mut idle, "first notice");
+    notice(&mut idle, "second notice");
     idle.draw();
 
-    let frames = idle.retry();
+    idle.terminal = Terminal::new(TestBackend::new(60, HEIGHT)).unwrap();
+    let frame = idle.draw();
+    assert!(frame.contains("first notice") && frame.contains("second notice"));
 
-    assert!(
-        frames
-            .iter()
-            .any(|frame| frame.contains("Could not save \"Bad\"")),
-        "{:?}",
-        idle.executor.status_alert()
-    );
-    assert!(idle.retry().is_empty());
+    notice(&mut idle, "third notice");
+    let frame = idle.draw();
+    assert!(frame.contains("third notice") && !frame.contains("second notice"));
+}
+
+#[test]
+fn end_of_a_conflict_keeps_the_alert_and_flash_of_another_part() {
+    for replaced in [true, false] {
+        let mut idle = Idle::new(&["Page"]);
+        let key = PageKey::from_name("Page");
+        show_conflict_error(
+            &mut idle.executor,
+            &mut idle.runtime_state,
+            &key,
+            "cause".to_string(),
+            "conflict".to_string(),
+        );
+        if replaced {
+            idle.executor.set_status_warning("theme".to_string());
+        }
+        idle.runtime_state.flash_message = Some("[Theme Reloaded]".to_string());
+
+        end_conflict(&mut idle.executor, &mut idle.runtime_state, &key);
+
+        assert_eq!(
+            idle.runtime_state.flash_message.as_deref(),
+            Some("[Theme Reloaded]")
+        );
+        let alert = idle.executor.status_alert().map(|a| a.message.as_str());
+        assert_eq!(alert, replaced.then_some("theme"));
+    }
 }

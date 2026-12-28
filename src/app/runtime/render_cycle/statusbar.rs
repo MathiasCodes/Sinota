@@ -18,7 +18,7 @@ use crate::app::runtime::render_cycle::overlay_primitives::{
     build_single_line_overlay_input_line, overlay_border_set, overlay_border_style,
     overlay_text_style,
 };
-use crate::app::runtime::save_alert::{ALERT_SEPARATOR, alert_frame_drawn};
+use crate::app::runtime::save_alert::{ALERT_SEPARATOR, alert_frame_drawn, join_replacing_alert};
 use crate::app::runtime::state::AppRuntimeState;
 use crate::core::commands::{Command, CommandExecutor};
 use crate::core::config::AppConfig;
@@ -98,6 +98,7 @@ pub(crate) fn render_status_and_info_overlays(
     // This prevents a stale deadline from forcing renders when the status bar
     // is currently showing something else (dialog, workspace not ready, etc.).
     runtime_state.statusbar_time_refresh_deadline = None;
+    join_replacing_alert(executor, runtime_state);
     runtime_state.info_overlays.link_target = detect_link_for_statusbar(executor);
     let capabilities = live_command_capabilities(
         executor,
@@ -342,7 +343,7 @@ pub(crate) fn render_status_and_info_overlays(
         || move_page_dialog.is_open();
 
     let mut drawn_alert = None;
-    let mut first_alert_complete = false;
+    let mut complete_alerts = 0;
     if viewport_area.width >= 3 && viewport_area.height >= 3 {
         let alerts_pos = config.visual.info_boxes.alerts.position;
         let link_pos = config.visual.info_boxes.link_target.position;
@@ -363,15 +364,21 @@ pub(crate) fn render_status_and_info_overlays(
                     .saturating_sub(2)
                     .max(1);
                 // Alerts sharing the box take up to four lines each.
-                let mut alerts = alert
+                let alerts: Vec<Vec<String>> = alert
                     .message
                     .split(ALERT_SEPARATOR)
-                    .map(|part| wrap_info_box_lines(part, max_content_width, 4));
-                let mut lines = alerts.next().unwrap_or_default();
-                let first_alert_lines = lines.len();
-                lines.extend(alerts.flatten());
+                    .map(|part| wrap_info_box_lines(part, max_content_width, 4))
+                    .collect();
+                let lines = alerts.concat();
                 let rect = info_box_rect(viewport_area, alerts_pos, &lines);
-                first_alert_complete = first_alert_lines + 2 <= usize::from(rect.height);
+                let mut height = 2;
+                complete_alerts = alerts
+                    .iter()
+                    .take_while(|alert| {
+                        height += alert.len();
+                        height <= usize::from(rect.height)
+                    })
+                    .count();
                 let text_lines: Vec<Line> = lines.into_iter().map(Line::from).collect();
                 let (title, color) = match alert.level {
                     crate::core::commands::StatusAlertLevel::Warning => (
@@ -475,7 +482,7 @@ pub(crate) fn render_status_and_info_overlays(
         }
     }
 
-    alert_frame_drawn(runtime_state, drawn_alert.as_deref(), first_alert_complete);
+    alert_frame_drawn(runtime_state, drawn_alert.as_deref(), complete_alerts);
 
     // Non-command transient flashes still use status-bar line 1.
     if runtime_state.info_overlays.alert.is_none()

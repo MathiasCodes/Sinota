@@ -10,10 +10,9 @@ for the tests by hand below; the user has passed those of all fixes before.
 
 Implement the tasks of package 7 in this order, each as a simple bugfix:
 
-1. `FIX-lost-notice`
-2. `FIX-rejected-file-warning`
-3. `FIX-recovery-own-save`
-4. `FIX-exit-returned-id`
+1. `FIX-rejected-file-warning`
+2. `FIX-recovery-own-save`
+3. `FIX-exit-returned-id`
 
 After it, the user decides on package 9, what is left on disconnected drives.
 
@@ -29,6 +28,8 @@ After it, the user decides on package 9, what is left on disconnected drives.
   `alias:: B`, where B is another page. One alert must name page and cause, and no conflict
   copy may appear while you type on. After the line is removed, A must show the external
   text and one conflict copy your latest text. Do it again and quit instead: one copy.
+- Test by hand: make the terminal so low that the alert box shows only one of two alerts, for
+  example with two pages as in the test before. After dismissing it, the other must appear.
 - Run `./check-docker.sh` once; agents have no access to Docker. It has to install
   cargo-deny, and tests which rely on file permissions have to pass or skip as root.
 - Decisions: see the first section of the backlog.
