@@ -314,3 +314,31 @@ fn an_error_which_no_frame_has_drawn_ends_with_its_conflict() {
         assert!(says_a_not_loadable(&session), "{resolution:?}");
     }
 }
+
+#[test]
+fn a_rejected_file_of_a_new_page_without_text_is_reported_once() {
+    let mut session = two_pages();
+    let key = PageKey::from_name("a");
+    std::fs::remove_file(session.root.join(A)).unwrap();
+    let document = &mut session.executor.document;
+    let block = document.get_page(&key).unwrap().root_blocks[0];
+    document.get_block_mut(&block).unwrap().delete_text(0, 1);
+    document.get_page_mut(&key).unwrap().file_signature = None;
+    document.mark_page_dirty(&key);
+
+    changed(&mut session, A, TAKEN_ALIAS);
+    assert!(session.runtime_state.flash_message.is_some());
+
+    session.runtime_state.flash_message = None;
+    session.executor.clear_status_alert();
+    for _ in 0..3 {
+        session.runtime_state.retry_manager = crate::core::reload::RetryManager::new();
+        session
+            .runtime_state
+            .conflict_blocked_pages
+            .insert(key.clone(), std::time::Instant::now());
+        retry(&mut session);
+    }
+    assert_eq!(session.runtime_state.flash_message, None);
+    assert!(session.executor.status_alert().is_none());
+}

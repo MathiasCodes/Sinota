@@ -180,3 +180,70 @@ fn known_duplicates_are_not_reported_again() {
     assert_eq!(alert(&session), None);
     assert_eq!(session.page_text(), "text");
 }
+
+/// Look at the files again, past the backoff of a failed reload.
+fn change_rules_again(session: &mut Session, rules: &str) -> Option<String> {
+    session.executor.clear_status_alert();
+    session.runtime_state.flash_message = None;
+    session.runtime_state.retry_manager = crate::core::reload::RetryManager::new();
+    change_rules(session, "", rules);
+    alert(session).map(str::to_string)
+}
+
+#[test]
+fn a_rejected_file_is_not_reported_again_by_changed_rules() {
+    // A new file with the alias of another page, two duplicates of a page and
+    // the changed file of a loaded page.
+    let cases: [(&[&str], &str); 3] = [
+        (&["pages/New.md"], "alias:: z\n\n- new\n"),
+        (&["kb/Foo.md", "kb/sub/Foo.md"], "- other\n"),
+        (&["pages/Foo.md"], "alias:: z\n\n- text\n"),
+    ];
+    for (paths, content) in cases {
+        let files = [("pages/Foo.md", "- text\n"), ("kb/Z.md", "alias:: y\n")];
+        let mut session = Session::with_files(&files, "foo");
+        write(&session, "pages/Z.md", "- z\n");
+        queue(&mut session, CREATED, &["pages/Z.md"]);
+        drain(&mut session);
+        for path in paths {
+            session.executor.clear_status_alert();
+            std::fs::create_dir_all(session.root.join(path).parent().unwrap()).unwrap();
+            write(&session, path, content);
+            queue(&mut session, CREATED, &[path]);
+            drain(&mut session);
+            assert!(alert(&session).is_some(), "{path}");
+        }
+
+        for rules in ["One.md\n", "Two.md\n"] {
+            assert_eq!(change_rules_again(&mut session, rules), None, "{paths:?}");
+        }
+    }
+}
+
+#[test]
+fn a_rejected_file_with_new_content_or_cause_is_reported_again() {
+    for path in ["pages/New.md", "pages/Foo.md"] {
+        let files = [("pages/Foo.md", "- text\n"), ("pages/Z.md", "- z\n")];
+        let mut session = Session::with_files(&files, "foo");
+        write(&session, "pages/Y.md", "- y\n");
+        queue(&mut session, CREATED, &["pages/Y.md"]);
+        drain(&mut session);
+        write(&session, path, "alias:: z\n\n- one\n");
+        queue(&mut session, CREATED, &[path]);
+        drain(&mut session);
+        assert!(alert(&session).is_some(), "{path}");
+
+        // Other content, then the same content with another cause.
+        write(&session, path, "alias:: z\n\n- another\n");
+        let said = change_rules_again(&mut session, "One.md\n").unwrap();
+        assert!(said.contains("'z'"), "{said}");
+        write(&session, path, "alias:: y\n\n- another\n");
+        let said = change_rules_again(&mut session, "Two.md\n").unwrap();
+        assert!(said.contains("'y'"), "{said}");
+
+        // Loaded once the cause is gone, and nothing is remembered.
+        write(&session, path, "- free\n");
+        assert_eq!(change_rules_again(&mut session, "Three.md\n"), None);
+        assert!(session.runtime_state.rejected_files.is_empty(), "{path}");
+    }
+}

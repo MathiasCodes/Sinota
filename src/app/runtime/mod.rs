@@ -12,6 +12,7 @@ pub(crate) mod page_relocation;
 pub(crate) mod page_takeover;
 pub(crate) mod persistence_tick;
 pub(crate) mod recovery_store;
+pub(crate) mod rejected_files;
 pub(crate) mod render_cycle;
 pub(crate) mod returned_ids;
 pub(crate) mod runner;

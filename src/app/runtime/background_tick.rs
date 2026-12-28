@@ -73,6 +73,7 @@ pub(crate) fn process_background_tick(
     runtime_state
         .duplicate_paths
         .retain(|key, _| executor.document.get_page(key).is_some());
+    runtime_state.rejected_files.forget_gone();
 
     if let Some(watcher) = runtime_state.file_watcher.as_ref() {
         while let Some(event) = watcher.try_recv() {
@@ -615,6 +616,8 @@ fn handle_deleted_page_event(
         );
         return;
     }
+    runtime_state.rejected_files.forget_page(&page_key);
+
     // A page which was never saved has no file which could be deleted. The
     // event concerns an earlier file of its name.
     if executor
@@ -1027,7 +1030,6 @@ fn handle_modified_page_event(
                         link_index,
                     },
                     true,
-                    None,
                 );
                 return;
             }
@@ -1071,6 +1073,7 @@ fn handle_modified_page_event(
             {
                 match detect_page_conflict(page, &disk_path) {
                     None => {
+                        runtime_state.rejected_files.forget(&disk_path);
                         runtime_state.rejected_takeovers.remove(&page_key);
                         runtime_state.conflict_blocked_pages.remove(&page_key);
                         runtime_state.conflict_copy_records.remove(&page_key);
@@ -1125,6 +1128,7 @@ fn handle_modified_page_event(
                         return;
                     }
                     Ok(false) | Err(_) => {
+                        runtime_state.rejected_files.forget(&disk_path);
                         runtime_state.rejected_takeovers.remove(&page_key);
                         crate::log_event!(
                             LogLevel::Debug,
@@ -1181,7 +1185,12 @@ fn handle_modified_page_event(
             git_worker,
         };
         match reload_loaded_pages(context, &page_keys, &takeover.copies) {
-            Ok(shown) => excerpt = shown,
+            Ok(shown) => {
+                excerpt = shown;
+                if loaded {
+                    runtime_state.rejected_files.forget(event_file_path);
+                }
+            }
             Err(e) => {
                 let failure = ReloadFailure {
                     page_key: &page_key,
@@ -1210,7 +1219,6 @@ fn handle_modified_page_event(
                 link_index,
             },
             false,
-            reported.as_deref(),
         );
     }
     // A file which failed to load after pages had given it their IDs, or with
@@ -1274,6 +1282,14 @@ fn handle_reload_failure(
         suppress_duplicate_flash,
         with_others,
     } = failure;
+    // A rejection is news once per content and cause. After a copy, the
+    // conflict reports it.
+    let news = match e {
+        ReloadError::DuplicateConflict(cause) if copies.is_empty() => runtime_state
+            .rejected_files
+            .note(event_file_path, page_key, cause),
+        _ => false,
+    };
     // Without the event the pages would stay as they are, although the other
     // files may be changed again. It is retried, and reported once.
     if with_others {
@@ -1283,6 +1299,7 @@ fn handle_reload_failure(
             .rejected_takeovers
             .insert(page_key.clone(), error.clone())
             == Some(error)
+            && !news
         {
             for member in copies {
                 block_for_retry(runtime_state, &member.key);
@@ -1305,19 +1322,21 @@ fn handle_reload_failure(
         let message = format!("Reload rejected for '{}': {}", page_key.as_str(), conflict);
         // The reload-failed-after-copy error already names the problem; do not
         // overwrite it.
-        if !conflict_reported {
+        if news {
             executor.set_status_warning(message.clone());
         }
-        if !suppress_duplicate_flash && !conflict_reported {
+        if news && !suppress_duplicate_flash {
             runtime_state.flash_message = Some(message);
             runtime_state.flash_pending_clear = true;
         }
-        crate::log_event!(
-            LogLevel::Warn,
-            "RELOAD_REJECTED_DUPLICATE",
-            "page" => page_key.as_str(),
-            "error" => conflict
-        );
+        if news || conflict_reported {
+            crate::log_event!(
+                LogLevel::Warn,
+                "RELOAD_REJECTED_DUPLICATE",
+                "page" => page_key.as_str(),
+                "error" => conflict
+            );
+        }
         return;
     }
     let error_msg = e.to_string();
@@ -1466,7 +1485,6 @@ fn route_event_to_import_path(
     event_file_path: &Path,
     context: ImportPathRouteContext<'_>,
     suppress_flash_for_duplicate: bool,
-    reported: Option<&str>,
 ) -> Option<ImportFailure> {
     let ImportPathRouteContext {
         config,
@@ -1487,6 +1505,7 @@ fn route_event_to_import_path(
         import_origin,
     ) {
         Ok(report) => {
+            runtime_state.rejected_files.forget(event_file_path);
             executor.clear_history_for_page(&report.page_key);
             link_index.borrow_mut().rebuild_for_page_with_schemes(
                 &report.page_key,
@@ -1511,6 +1530,7 @@ fn route_event_to_import_path(
             None
         }
         Err(ReloadError::EmptyPage) => {
+            runtime_state.rejected_files.forget(event_file_path);
             crate::log_event!(
                 LogLevel::Debug,
                 "IMPORT_SKIPPED",
@@ -1520,8 +1540,11 @@ fn route_event_to_import_path(
             None
         }
         Err(ReloadError::DuplicateConflict(conflict)) => {
-            // A retry does not repeat the warning which has been shown.
-            if reported != Some(conflict.as_str()) {
+            // Looking at the file again does not repeat the warning.
+            if runtime_state
+                .rejected_files
+                .note(event_file_path, page_key, &conflict)
+            {
                 let message = format!("Import rejected for '{}': {}", page_key.as_str(), conflict);
                 executor.set_status_warning(message.clone());
                 if !suppress_flash_for_duplicate {

@@ -283,6 +283,8 @@ pub(crate) struct AppRuntimeState {
     /// Other file seen for a loaded page, rejected as a duplicate. It takes
     /// over if the page's own file is deleted.
     pub(crate) duplicate_paths: HashMap<crate::core::document::PageKey, std::path::PathBuf>,
+    /// Files reported as rejected, until they are loaded or gone.
+    pub(crate) rejected_files: super::rejected_files::RejectedFiles,
     /// The places scanned for pages, read once for each background tick.
     pub(crate) tick_places: Option<Rc<crate::core::persistence::PagePlaces>>,
     /// Conflict copies of pages whose external version is not loaded yet.
@@ -451,6 +453,7 @@ impl AppRuntimeState {
             pending_local_saves: HashMap::new(),
             pending_delete_checks: HashMap::new(),
             duplicate_paths: HashMap::new(),
+            rejected_files: Default::default(),
             tick_places: None,
             conflict_blocked_pages: HashMap::new(),
             announced_conflicts: HashMap::new(),

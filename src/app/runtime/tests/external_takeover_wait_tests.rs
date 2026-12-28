@@ -447,3 +447,33 @@ fn excerpt_in_the_inactive_pane_follows_its_root() {
         assert_eq!(pane.target, expected, "{case}");
     }
 }
+
+/// `b` takes `x` from `a` and has the alias of `c`; it is deleted and created
+/// again before the retry.
+#[test]
+fn rejected_file_which_is_created_again_is_reported_again() {
+    let source = format!("- keep\n- moved\n  id:: {X}\n");
+    let files = [
+        ("pages/A.md", source.as_str()),
+        ("pages/C.md", "alias:: z\n\n- c\n"),
+    ];
+    let mut session = Session::with_files(&files, "a");
+    let target = format!("alias:: z\n\n- moved\n  id:: {X}\n");
+    write(&session, "pages/A.md", "- keep\n");
+    write(&session, "pages/B.md", &target);
+    changed(&mut session, "pages/B.md");
+    assert!(session.runtime_state.flash_message.is_some());
+    session.runtime_state.flash_message = None;
+
+    std::fs::remove_file(session.root.join("pages/B.md")).unwrap();
+    queue(
+        &mut session,
+        EventKind::Remove(RemoveKind::File),
+        &["pages/B.md"],
+    );
+    drain(&mut session);
+    write(&session, "pages/B.md", &target);
+    changed(&mut session, "pages/B.md");
+
+    assert!(session.runtime_state.flash_message.is_some());
+}

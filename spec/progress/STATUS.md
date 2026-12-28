@@ -10,9 +10,8 @@ for the tests by hand below; the user has passed those of all fixes before.
 
 Implement the tasks of package 7 in this order, each as a simple bugfix:
 
-1. `FIX-rejected-file-warning`
-2. `FIX-recovery-own-save`
-3. `FIX-exit-returned-id`
+1. `FIX-recovery-own-save`
+2. `FIX-exit-returned-id`
 
 After it, the user decides on package 9, what is left on disconnected drives.
 
@@ -30,6 +29,9 @@ After it, the user decides on package 9, what is left on disconnected drives.
   text and one conflict copy your latest text. Do it again and quit instead: one copy.
 - Test by hand: make the terminal so low that the alert box shows only one of two alerts, for
   example with two pages as in the test before. After dismissing it, the other must appear.
+- Test by hand: create a new page file outside Sinota with a line `alias:: B`, where B is
+  another page. One warning must appear, and none after an unrelated line is added to
+  `.gitignore`. After the file is deleted and created again, the warning must appear again.
 - Run `./check-docker.sh` once; agents have no access to Docker. It has to install
   cargo-deny, and tests which rely on file permissions have to pass or skip as root.
 - Decisions: see the first section of the backlog.
