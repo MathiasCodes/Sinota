@@ -133,12 +133,10 @@ fn paste_image_on_local_page_stays_in_workspace_assets_even_with_mounts() {
     clear_test_backend();
 }
 
-/// Paste into the loaded page "Page", whose drive has left `left_behind` empty.
-fn assert_paste_fails_on_disconnected_drive(
+/// The loaded page "Page" of `workspace`, edited at the start of its first block.
+fn executor_on_loaded_page(
     workspace: &std::path::Path,
-    left_behind: &std::path::Path,
-    disconnect: impl FnOnce(),
-) {
+) -> (CommandExecutor, crate::core::document::BlockId) {
     let config = crate::core::config::AppConfig::default();
     let mut executor = CommandExecutor::new(
         Rc::new(RefCell::new(LinkIndex::new())),
@@ -149,39 +147,62 @@ fn assert_paste_fails_on_disconnected_drive(
     let page_key = PageKey::from_name("Page");
     let block_id = executor.document.get_page(&page_key).unwrap().root_blocks[0];
     set_cursor(&mut executor, block_id, 0);
-    disconnect();
+    (executor, block_id)
+}
 
-    let state = Rc::new(RefCell::new(ClipboardState {
-        image: Some(ClipboardImageData {
-            bytes: vec![255, 0, 0, 255],
-            width: 1,
-            height: 1,
-        }),
-        ..Default::default()
-    }));
+fn paste(executor: &mut CommandExecutor, clipboard: ClipboardState) {
+    let state = Rc::new(RefCell::new(clipboard));
     set_test_backend(Box::new(TestClipboard { state }));
-
     let result = executor.execute(Command::PasteFromClipboard);
     clear_test_backend();
-
     assert!(result.success);
-    let alert = &executor.status_alert().unwrap().message;
-    assert!(alert.contains("Failed to save image"), "{alert}");
-    assert!(
-        alert.contains(&left_behind.display().to_string()),
-        "{alert}"
+}
+
+/// Paste an image into the page "Page" and expect an alert which holds all of
+/// `expected`, without any change to the page.
+fn assert_image_paste_fails(
+    executor: &mut CommandExecutor,
+    block_id: crate::core::document::BlockId,
+    expected: &[&str],
+) {
+    paste(
+        executor,
+        ClipboardState {
+            image: Some(ClipboardImageData {
+                bytes: vec![255, 0, 0, 255],
+                width: 1,
+                height: 1,
+            }),
+            ..Default::default()
+        },
     );
+
+    let alert = &executor.status_alert().unwrap().message;
+    for part in expected {
+        assert!(alert.contains(part), "{alert}");
+    }
     let block = executor.document.get_block(&block_id).unwrap();
     assert_eq!(block.text_content(), "text");
-    assert!(!executor.document.get_page(&page_key).unwrap().dirty);
+    let page = executor.document.get_page(&PageKey::from_name("Page"));
+    assert!(!page.unwrap().dirty);
+}
+
+/// Paste into the loaded page "Page", whose drive has left `left_behind` empty.
+fn assert_paste_fails_on_disconnected_drive(
+    workspace: &std::path::Path,
+    left_behind: &std::path::Path,
+    disconnect: impl FnOnce(),
+) {
+    let (mut executor, block_id) = executor_on_loaded_page(workspace);
+    disconnect();
+
+    let folder = left_behind.display().to_string();
+    assert_image_paste_fails(&mut executor, block_id, &["Failed to save image", &folder]);
     assert_eq!(std::fs::read_dir(left_behind).unwrap().count(), 0);
 }
 
-#[test]
-fn paste_image_on_page_of_a_disconnected_mount_writes_nothing() {
-    let root = tempfile::tempdir().unwrap();
-    // Mount paths are compared as resolved.
-    let base = std::fs::canonicalize(root.path()).unwrap();
+/// Workspace "ws" whose mount "kb" is the folder "drive" with the page "Page".
+fn workspace_with_mounted_page(base: &std::path::Path) -> (std::path::PathBuf, std::path::PathBuf) {
     let workspace = base.join("ws");
     let drive = base.join("drive");
     std::fs::create_dir_all(workspace.join(".sinota")).unwrap();
@@ -192,6 +213,21 @@ fn paste_image_on_page_of_a_disconnected_mount_writes_nothing() {
     )
     .unwrap();
     std::fs::write(drive.join("Page.md"), "- text\n").unwrap();
+    (workspace, drive)
+}
+
+/// Leave the empty folder which an unmounted drive leaves at `workspace`.
+fn disconnect_workspace(workspace: &std::path::Path) {
+    std::fs::rename(workspace, workspace.with_file_name("away")).unwrap();
+    std::fs::create_dir(workspace).unwrap();
+}
+
+#[test]
+fn paste_image_on_page_of_a_disconnected_mount_writes_nothing() {
+    let root = tempfile::tempdir().unwrap();
+    // Mount paths are compared as resolved.
+    let base = std::fs::canonicalize(root.path()).unwrap();
+    let (workspace, drive) = workspace_with_mounted_page(&base);
 
     assert_paste_fails_on_disconnected_drive(&workspace, &drive, || {
         std::fs::rename(&drive, base.join("away")).unwrap();
@@ -207,7 +243,62 @@ fn paste_image_on_page_of_a_disconnected_workspace_writes_nothing() {
     std::fs::write(workspace.join("pages/Page.md"), "- text\n").unwrap();
 
     assert_paste_fails_on_disconnected_drive(&workspace, &workspace, || {
-        std::fs::rename(&workspace, root.path().join("away")).unwrap();
-        std::fs::create_dir(&workspace).unwrap();
+        disconnect_workspace(&workspace);
     });
+}
+
+#[test]
+fn paste_text_on_mounted_page_works_while_the_workspace_is_disconnected() {
+    let root = tempfile::tempdir().unwrap();
+    let base = std::fs::canonicalize(root.path()).unwrap();
+    let (workspace, _drive) = workspace_with_mounted_page(&base);
+    let (mut executor, block_id) = executor_on_loaded_page(&workspace);
+    disconnect_workspace(&workspace);
+
+    paste(
+        &mut executor,
+        ClipboardState {
+            text: Some("new ".to_string()),
+            ..Default::default()
+        },
+    );
+
+    let text = |executor: &CommandExecutor| {
+        let block = executor.document.get_block(&block_id).unwrap();
+        block.text_content()
+    };
+    assert_eq!(text(&executor), "new text");
+    assert!(executor.status_alert().is_none());
+    assert!(executor.execute(Command::Undo).success);
+    assert_eq!(text(&executor), "text");
+}
+
+#[test]
+fn paste_image_on_mounted_page_fails_while_the_workspace_is_disconnected() {
+    let root = tempfile::tempdir().unwrap();
+    let base = std::fs::canonicalize(root.path()).unwrap();
+    let (workspace, drive) = workspace_with_mounted_page(&base);
+    let (mut executor, block_id) = executor_on_loaded_page(&workspace);
+    disconnect_workspace(&workspace);
+
+    assert_image_paste_fails(
+        &mut executor,
+        block_id,
+        &["Failed to resolve page asset root"],
+    );
+    assert_eq!(std::fs::read_dir(&workspace).unwrap().count(), 0);
+    assert_eq!(std::fs::read_dir(&drive).unwrap().count(), 1);
+}
+
+#[test]
+fn paste_image_which_cannot_be_saved_leaves_the_page_clean() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace = root.path().join("ws");
+    std::fs::create_dir_all(workspace.join("pages")).unwrap();
+    std::fs::write(workspace.join("pages/Page.md"), "- text\n").unwrap();
+    // A file where the folder for images belongs.
+    std::fs::write(workspace.join("assets"), "").unwrap();
+    let (mut executor, block_id) = executor_on_loaded_page(&workspace);
+
+    assert_image_paste_fails(&mut executor, block_id, &["Failed to save image"]);
 }

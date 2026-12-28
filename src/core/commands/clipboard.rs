@@ -12,6 +12,12 @@ use rust_i18n::t;
 
 const CLIPBOARD_INDENT_SPACES: usize = 4;
 
+/// A command which has ended with an alert and changed nothing, so that no page
+/// becomes dirty.
+fn unchanged_document_result() -> CommandResult {
+    CommandResult::success(InvalidationSet::new()).with_shared_document_mutation(false)
+}
+
 impl CommandExecutor {
     pub(super) fn execute_copy_selection(&mut self) -> CommandResult {
         let (block_id, start, end) = match self.current_edit_selection_range() {
@@ -187,18 +193,9 @@ impl CommandExecutor {
         // Check if we have workspace directory configured
         let workspace_dir = self.workspace_dir.as_ref()?;
         let assets_directory = self.persistence_config.assets_directory.clone();
-        let assets_root = match self.document.find_page_of_block(&block_id) {
-            Some(page) => match content_root_dir_for_page(page, workspace_dir) {
-                Ok(root) => root,
-                Err(e) => {
-                    self.set_status_error(format!("Failed to resolve page asset root: {}", e));
-                    return Some(CommandResult::success(InvalidationSet::new()));
-                }
-            },
-            None => workspace_dir.to_path_buf(),
-        };
 
-        // Try to get image from clipboard
+        // Try to get image from clipboard. Nothing which only an image needs may
+        // happen before, so that it cannot fail the paste of text.
         let image_data = match clipboard::get_image() {
             Ok(Some(data)) => data,
             Ok(None) => return None, // No image, fall back to text
@@ -234,11 +231,22 @@ impl CommandExecutor {
                 "error" => error.to_string()
             );
             self.set_status_error(format!("Failed to save image: {}", error));
-            // The page is not changed, so it does not become dirty.
-            return Some(
-                CommandResult::success(InvalidationSet::new()).with_shared_document_mutation(false),
-            );
+            return Some(unchanged_document_result());
         }
+
+        let assets_root = match self.document.find_page_of_block(&block_id) {
+            Some(page) => match content_root_dir_for_page(page, workspace_dir) {
+                Ok(root) => root,
+                Err(e) => {
+                    log_event!(LogLevel::Error, "CLIPBOARD_IMAGE_SAVE_FAILED",
+                        "error" => e.to_string()
+                    );
+                    self.set_status_error(format!("Failed to resolve page asset root: {}", e));
+                    return Some(unchanged_document_result());
+                }
+            },
+            None => workspace_dir.to_path_buf(),
+        };
 
         // Save image to assets directory
         let relative_path = match image_data.save_as_png(&assets_root, &assets_directory) {
@@ -249,7 +257,7 @@ impl CommandExecutor {
                 );
                 // Set status alert for user feedback
                 self.set_status_error(format!("Failed to save image: {}", e.message()));
-                return Some(CommandResult::success(InvalidationSet::new()));
+                return Some(unchanged_document_result());
             }
         };
 

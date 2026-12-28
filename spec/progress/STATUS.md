@@ -2,17 +2,13 @@
 
 ## Current
 
-Package 7 of the backlog defects, needless conflict copies and lost or repeated alerts, is
-implemented and waits for the tests by hand below. The user has passed those of all fixes
-before.
+Two packages of the backlog defects are implemented and wait for the tests by hand below:
+package 7, needless conflict copies and lost or repeated alerts, and package 9, what was
+left on disconnected drives. The user has passed the tests of all fixes before.
 
 ## Next
 
-Package 9 of the backlog defects, what is left on disconnected drives, is being implemented.
-The user has agreed to it. Its tasks in `spec/tasks/` follow one after the other in this
-order, as they touch the same files:
-
-1. `FIX-paste-without-workspace`
+Nothing is planned. The next defects come from the backlog.
 
 ## Waiting for the user
 
@@ -36,6 +32,10 @@ order, as they touch the same files:
 - Test by hand on Windows: remove a drive which holds the folder of a mount, then move a page
   into a folder on it and switch to that folder. Both dialogs must name the disconnected
   folder. Switching between connected workspaces must work as before.
+- Test by hand: open a workspace on a USB drive with a mount on the computer, open a page of
+  the mount and remove the drive. Pasting text into the page must work, and Undo must take it
+  back in one step. Pasting an image must only show an alert. The folder left behind, if
+  there is one, must stay empty.
 - Set `jobs = 4` under `[build]` in `~/.cargo/config.toml`, so that builds cannot
   exhaust the memory even if an agent forgets the limit in `AGENTS.md`.
 - Before the next push, run the full `./check.sh` outside the agent sandbox.
