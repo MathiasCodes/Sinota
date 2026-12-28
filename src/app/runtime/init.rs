@@ -353,6 +353,7 @@ mod tests {
         persisted
             .quick_open_recent_targets
             .push(crate::core::workspace_ui_state::RecentTarget::TasksOverview);
+        std::fs::create_dir(workspace_dir.join(".sinota")).unwrap();
         persisted.save(workspace_dir).unwrap();
 
         let config =

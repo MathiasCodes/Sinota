@@ -2107,6 +2107,7 @@ mod tests {
         let workspace_state_path = temp_dir.path().join("workspaces.toml");
         let current_workspace = temp_dir.path().join("Privat");
         let target_workspace = temp_dir.path().join("Sensibel");
+        std::fs::create_dir_all(current_workspace.join(".sinota")).unwrap();
         std::fs::create_dir_all(current_workspace.join("pages")).unwrap();
         std::fs::create_dir_all(target_workspace.join("pages")).unwrap();
         executor.set_persistence_context(

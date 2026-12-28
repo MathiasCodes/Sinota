@@ -412,6 +412,9 @@ fn test_move_selected_pinned_page_reorders_and_preserves_selection_target() {
 fn test_restore_workspace_ui_state_replaces_quick_open_state_per_workspace() {
     let first_workspace = tempfile::tempdir().unwrap();
     let second_workspace = tempfile::tempdir().unwrap();
+    for workspace in [&first_workspace, &second_workspace] {
+        std::fs::create_dir(workspace.path().join(".sinota")).unwrap();
+    }
 
     let mut first_state = WorkspaceUiState::default();
     first_state

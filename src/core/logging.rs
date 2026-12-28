@@ -5,7 +5,7 @@ use crate::core::document::BlockId;
 use chrono::Utc;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
@@ -44,12 +44,15 @@ impl LogLevel {
 /// entries are appended to the new path only.
 pub(crate) struct LogTarget {
     path: RwLock<Option<PathBuf>>,
+    /// Whether a write failure has already been reported.
+    write_failed: AtomicBool,
 }
 
 impl LogTarget {
     pub(crate) const fn new() -> Self {
         Self {
             path: RwLock::new(None),
+            write_failed: AtomicBool::new(false),
         }
     }
 
@@ -89,22 +92,16 @@ impl LogTarget {
 
     /// Append one timestamped entry to the active log path.
     ///
-    /// The first failure in a session is reported once via `eprintln!`
+    /// The folder of the log is never created here: it exists once the
+    /// workspace is opened, and while it is missing (e.g. with a disconnected
+    /// drive) entries are dropped without a message.
+    ///
+    /// Any other first failure in a session is reported once via `eprintln!`
     /// as a last resort; later failures are silent.
     pub(crate) fn append(&self, line: &str) {
         let Some(path) = self.path() else {
             return;
         };
-
-        // Ensure parent directory exists before trying to write
-        if let Some(parent) = path.parent()
-            && let Err(e) = fs::create_dir_all(parent)
-        {
-            if !LOG_WRITE_FAILED.swap(true, Ordering::SeqCst) {
-                eprintln!("Failed to create log directory: {}", e);
-            }
-            return;
-        }
 
         let ts = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
         let entry = format!("{} {}\n", ts, line);
@@ -114,7 +111,8 @@ impl LogTarget {
             .open(&path)
             .and_then(|mut f| f.write_all(entry.as_bytes()));
         if let Err(err) = res
-            && !LOG_WRITE_FAILED.swap(true, Ordering::SeqCst)
+            && !matches!(path.parent().map(Path::try_exists), Some(Ok(false)))
+            && !self.write_failed.swap(true, Ordering::SeqCst)
         {
             eprintln!("Failed to write sinota.log: {}", err);
         }
@@ -129,7 +127,6 @@ impl Default for LogTarget {
 
 static LOG_TARGET: LogTarget = LogTarget::new();
 static LOG_LEVEL: AtomicU8 = AtomicU8::new(LogLevel::Warn as u8);
-static LOG_WRITE_FAILED: AtomicBool = AtomicBool::new(false);
 
 /// Set or replace the global log path.
 ///
@@ -487,6 +484,8 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let old_path = temp_dir.path().join("old").join("sinota.log");
         let new_path = temp_dir.path().join("new").join("sinota.log");
+        fs::create_dir_all(old_path.parent().unwrap()).unwrap();
+        fs::create_dir_all(new_path.parent().unwrap()).unwrap();
         let target = LogTarget::new();
 
         target.set_path(old_path.clone());
@@ -509,6 +508,7 @@ mod tests {
         let temp_dir = TempDir::new().unwrap();
         let old_path = temp_dir.path().join("ws_a").join("sinota.log");
         let new_path = temp_dir.path().join("ws_b").join("sinota.log");
+        fs::create_dir_all(old_path.parent().unwrap()).unwrap();
         fs::create_dir_all(new_path.parent().unwrap()).unwrap();
         fs::write(&new_path, "STALE_ENTRY\n").unwrap();
         let target = LogTarget::new();
@@ -528,6 +528,39 @@ mod tests {
         assert!(!new_content.contains("STALE_ENTRY"));
         assert!(new_content.contains("WORKSPACE_B_ENTRY"));
         assert!(!new_content.contains("WORKSPACE_A_ENTRY"));
+    }
+
+    #[test]
+    fn test_log_target_drops_entries_while_log_folder_is_missing() {
+        let workspace = TempDir::new().unwrap();
+        let log_dir = workspace.path().join(".sinota").join("log");
+        let log_path = log_dir.join("sinota.log");
+        let target = LogTarget::new();
+        target.set_path(log_path.clone());
+
+        target.append("WHILE_DISCONNECTED");
+
+        assert_eq!(fs::read_dir(workspace.path()).unwrap().count(), 0);
+        assert!(!target.write_failed.load(Ordering::SeqCst));
+
+        fs::create_dir_all(&log_dir).unwrap();
+        target.append("AFTER_RECONNECT");
+
+        let content = read_log(&log_path);
+        assert!(content.contains("AFTER_RECONNECT"));
+        assert!(!content.contains("WHILE_DISCONNECTED"));
+    }
+
+    #[test]
+    fn test_log_target_records_other_write_failures() {
+        let temp_dir = TempDir::new().unwrap();
+        let target = LogTarget::new();
+        // A directory cannot be opened as the log file.
+        target.set_path(temp_dir.path().to_path_buf());
+
+        target.append("ENTRY");
+
+        assert!(target.write_failed.load(Ordering::SeqCst));
     }
 }
 

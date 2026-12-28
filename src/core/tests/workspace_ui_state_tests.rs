@@ -43,6 +43,32 @@ fn test_workspace_ui_state_round_trip_quick_open_state() {
 }
 
 #[test]
+fn test_workspace_ui_state_save_skips_missing_folder_until_it_is_back() {
+    let workspace = tempfile::tempdir().unwrap();
+    let mut state = WorkspaceUiState::default();
+    state.record_recent_target(RecentTarget::TasksOverview);
+
+    state.save(workspace.path()).unwrap();
+
+    assert_eq!(std::fs::read_dir(workspace.path()).unwrap().count(), 0);
+
+    std::fs::create_dir(workspace.path().join(".sinota")).unwrap();
+    state.save(workspace.path()).unwrap();
+
+    assert_eq!(WorkspaceUiState::load(workspace.path()), state);
+}
+
+#[test]
+fn test_workspace_ui_state_save_reports_other_failures() {
+    let temp_dir = tempfile::tempdir().unwrap();
+
+    // A directory cannot be written as the state file.
+    let result = WorkspaceUiState::default().save_to_path(temp_dir.path());
+
+    assert!(result.is_err());
+}
+
+#[test]
 fn test_workspace_ui_state_normalizes_duplicate_pins() {
     let temp_dir = tempfile::tempdir().unwrap();
     let path = temp_dir.path().join("ui_state.toml");

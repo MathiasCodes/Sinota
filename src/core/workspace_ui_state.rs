@@ -103,15 +103,18 @@ impl WorkspaceUiState {
         self.save_to_path(&get_workspace_ui_state_path(workspace_dir))
     }
 
+    /// Write the state to `path`, whose folder is never created here.
+    ///
+    /// While that folder is missing (e.g. with a disconnected drive), nothing
+    /// is written and no error is returned.
     pub fn save_to_path(&self, path: &Path) -> io::Result<()> {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-
         let mut normalized = self.clone();
         normalized.normalize();
         let contents = toml::to_string_pretty(&normalized).map_err(io::Error::other)?;
-        fs::write(path, contents)
+        match fs::write(path, contents) {
+            Err(_) if matches!(path.parent().map(Path::try_exists), Some(Ok(false))) => Ok(()),
+            result => result,
+        }
     }
 
     pub fn record_recent_target(&mut self, target: RecentTarget) {

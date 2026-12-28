@@ -1219,6 +1219,7 @@ mod tests {
     fn abandoning_refused_workspace_stops_logging_into_it() {
         let workspace = tempfile::tempdir().unwrap();
         let log_path = workspace.path().join(".sinota/log/sinota.log");
+        std::fs::create_dir_all(log_path.parent().unwrap()).unwrap();
         let target = crate::core::logging::LogTarget::new();
         target.set_path(log_path.clone());
         target.append("before");

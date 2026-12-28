@@ -12,8 +12,7 @@ Package 9 of the backlog defects, what is left on disconnected drives, is being 
 The user has agreed to it. Its tasks in `spec/tasks/` follow one after the other in this
 order, as they touch the same files:
 
-1. `FIX-no-folder-for-log`
-2. `FIX-paste-without-workspace`
+1. `FIX-paste-without-workspace`
 
 ## Waiting for the user
 
