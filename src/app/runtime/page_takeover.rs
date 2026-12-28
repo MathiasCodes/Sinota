@@ -16,6 +16,7 @@ use crate::core::logging::LogLevel;
 use crate::core::persistence::is_new_page_without_text;
 use crate::core::reload::{ConflictCopy, StaleOwners, find_stale_owners};
 
+use super::conflict_report::block_if_unloadable;
 use super::conflict_resolution::{park_event, queue_deletion_check, write_copy_or_block};
 use super::state::AppRuntimeState;
 
@@ -61,11 +62,46 @@ pub(crate) fn prepare_takeover(
         link_index,
     } = context;
     let owners = find_stale_owners(&executor.document, page_key, path, workspace_dir, config);
-    if owners.present.is_empty() && owners.gone.is_empty() {
-        return Some(Takeover::default());
-    }
     if must_wait(runtime_state, &owners, page_key, path) {
         return None;
+    }
+
+    // No copy is written while the files cannot be loaded.
+    let group: Vec<PageKey> = std::iter::once(page_key)
+        .chain(&owners.present)
+        .filter(|key| executor.document.get_page(key).is_some())
+        .cloned()
+        .collect();
+    let unsaved: Vec<PageKey> = group
+        .iter()
+        .filter(|key| {
+            executor
+                .document
+                .get_page(key)
+                .is_some_and(|page| page.dirty)
+                && !is_new_page_without_text(&executor.document, key)
+        })
+        .cloned()
+        .collect();
+    if !unsaved.is_empty()
+        && block_if_unloadable(
+            config,
+            workspace_dir,
+            executor,
+            runtime_state,
+            page_key,
+            &group,
+            &unsaved,
+        )
+    {
+        // A blocked incoming page is retried as such.
+        if !unsaved.contains(page_key) {
+            park_event(runtime_state, page_key, path);
+        }
+        return None;
+    }
+    if owners.present.is_empty() && owners.gone.is_empty() {
+        return Some(Takeover::default());
     }
 
     // A page whose copy failed last is tried first, so that no further copies

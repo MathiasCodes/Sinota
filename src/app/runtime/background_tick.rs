@@ -24,10 +24,10 @@ use crate::core::reload::{ConflictCopy, ReloadError, handle_deleted_page, import
 use crate::core::syntax::SyntaxHighlighter;
 use crate::ui::status_bar::GitStatusDisplay;
 
+use super::conflict_report::report_reload_failed_after_copy;
 use super::conflict_resolution::{
     announce_conflict_resolved, block_for_retry, block_unreadable, park_event,
-    queue_deletion_check, queue_due_conflict_resolutions, report_reload_failed_after_copy,
-    write_copy_or_block,
+    queue_deletion_check, queue_due_conflict_resolutions, write_copy_or_block,
 };
 use super::page_excerpt::settle_excerpts;
 use super::page_reload::{PageReloadContext, reload_loaded_pages};
@@ -36,6 +36,7 @@ use super::page_relocation::{
 };
 use super::page_takeover::{MemberCopy, TakeoverContext, prepare_takeover};
 use super::returned_ids::return_released_block_ids;
+use super::save_alert::end_conflict;
 use super::state::AppRuntimeState;
 
 const MAX_FILE_EVENTS_PER_TICK: usize = 8;
@@ -1073,6 +1074,7 @@ fn handle_modified_page_event(
                         runtime_state.rejected_takeovers.remove(&page_key);
                         runtime_state.conflict_blocked_pages.remove(&page_key);
                         runtime_state.conflict_copy_records.remove(&page_key);
+                        end_conflict(executor, runtime_state, &page_key);
                         crate::log_event!(
                             LogLevel::Debug,
                             "EXTERNAL_EVENT_SUPPRESSED",

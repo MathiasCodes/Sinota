@@ -1,5 +1,6 @@
 pub(crate) mod background_tick;
 pub(crate) mod command_execution;
+pub(crate) mod conflict_report;
 pub(crate) mod conflict_resolution;
 pub(crate) mod event_loop;
 pub(crate) mod init;

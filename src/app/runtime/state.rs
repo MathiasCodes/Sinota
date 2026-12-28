@@ -291,6 +291,9 @@ pub(crate) struct AppRuntimeState {
     /// Pages with an unresolved save conflict (spec/96-file-reload.md section
     /// 4.3), mapped to the next time resolution is retried. Autosave skips them.
     pub(crate) conflict_blocked_pages: HashMap<crate::core::document::PageKey, Instant>,
+    /// Causes of open conflicts which a frame has shown, by page.
+    pub(crate) announced_conflicts:
+        HashMap<crate::core::document::PageKey, std::collections::HashSet<String>>,
     /// Pages which could not be saved.
     pub(crate) save_failures:
         HashMap<crate::core::document::PageKey, super::save_failure::SaveFailureRecord>,
@@ -450,6 +453,7 @@ impl AppRuntimeState {
             duplicate_paths: HashMap::new(),
             tick_places: None,
             conflict_blocked_pages: HashMap::new(),
+            announced_conflicts: HashMap::new(),
             save_failures: HashMap::new(),
             unseen_alert: Default::default(),
             alert_frame_requested: false,

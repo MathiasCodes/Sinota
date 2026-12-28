@@ -1,6 +1,7 @@
 //! Conflict copies for pages whose file changed on disk while they had local
 //! edits (spec/96-file-reload.md section 4.3).
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use chrono::NaiveDateTime;
@@ -12,7 +13,7 @@ use crate::core::persistence::{
     page_filename, return_released_block_ids,
 };
 
-use super::group::reload_loadable_pages;
+use super::group::{find_unloadable_pages, reload_loadable_pages};
 use super::{ReloadError, import_new_page, reload_page};
 
 /// A conflict copy written next to the original page file.
@@ -196,7 +197,8 @@ pub struct ResolvedConflict {
 /// `without_copy` are pages which take their file with nothing to keep.
 ///
 /// A page whose copy cannot be written or whose file cannot be loaded stays
-/// dirty. Returns the pages with a copy, in the order of `conflicts`.
+/// dirty; no copy is written while the file cannot be loaded. Returns the pages
+/// with a copy, in the order of `conflicts`.
 pub fn resolve_conflicts_together(
     document: &mut Document,
     conflicts: &[(PageKey, SaveConflictKind)],
@@ -205,48 +207,71 @@ pub fn resolve_conflicts_together(
     config: &AppConfig,
     now: NaiveDateTime,
 ) -> Vec<ResolvedConflict> {
-    let mut resolved = Vec::with_capacity(conflicts.len());
-    for (page_key, kind) in conflicts {
+    let mut resolved: Vec<(usize, ResolvedConflict)> = Vec::with_capacity(conflicts.len());
+    let mut copy = |document: &mut Document, index: usize| {
+        let (page_key, kind) = &conflicts[index];
         let page_name = document
             .get_page(page_key)
             .map(|page| page.display_name.clone())
             .unwrap_or_else(|| page_key.as_str().to_string());
         match copy_for_conflict(document, page_key, *kind, workspace_dir, config, now) {
-            Ok(copy) => resolved.push(ResolvedConflict {
-                page_key: page_key.clone(),
-                page_name,
-                kind: *kind,
-                copy,
-                reload_pending: false,
-            }),
-            Err(error) => crate::log_event!(
-                crate::core::logging::LogLevel::Warn,
-                "SAVE_CONFLICT_UNRESOLVED",
-                "page" => page_key.as_str(),
-                "error" => error.to_string()
-            ),
-        }
-    }
-
-    let mut load = without_copy.to_vec();
-    for conflict in &resolved {
-        match conflict.kind {
-            SaveConflictKind::Modified => load.push(conflict.page_key.clone()),
-            SaveConflictKind::Deleted => {
-                super::handle_deleted_page(document, &conflict.page_key);
+            Ok(copy) => {
+                let conflict = ResolvedConflict {
+                    page_key: page_key.clone(),
+                    page_name,
+                    kind: *kind,
+                    copy,
+                    reload_pending: false,
+                };
+                resolved.push((index, conflict));
+                true
             }
-            SaveConflictKind::Unreadable => {}
+            Err(error) => {
+                crate::log_event!(
+                    crate::core::logging::LogLevel::Warn,
+                    "SAVE_CONFLICT_UNRESOLVED",
+                    "page" => page_key.as_str(),
+                    "error" => error.to_string()
+                );
+                false
+            }
+        }
+    };
+
+    // The pages which go free their aliases, so they come first.
+    let mut removed = HashSet::new();
+    let mut load = without_copy.to_vec();
+    for (index, (page_key, kind)) in conflicts.iter().enumerate() {
+        match kind {
+            SaveConflictKind::Modified => load.push(page_key.clone()),
+            _ => {
+                if copy(document, index) && *kind == SaveConflictKind::Deleted {
+                    removed.insert(page_key.clone());
+                }
+            }
         }
     }
+    let unloadable = find_unloadable_pages(document, &load, &removed, workspace_dir, config);
+    for (page_key, error) in &unloadable {
+        log_reload_failure(page_key, error);
+    }
+    load.retain(|key| unloadable.iter().all(|(failed, _)| failed != key));
+    for (index, (page_key, kind)) in conflicts.iter().enumerate() {
+        if *kind == SaveConflictKind::Modified && load.contains(page_key) && !copy(document, index)
+        {
+            load.retain(|key| key != page_key);
+        }
+    }
+    for page_key in &removed {
+        super::handle_deleted_page(document, page_key);
+    }
+    resolved.sort_by_key(|(index, _)| *index);
+    let mut resolved: Vec<ResolvedConflict> =
+        resolved.into_iter().map(|(_, conflict)| conflict).collect();
 
     let failed = reload_loadable_pages(document, &load, workspace_dir, config);
     for (page_key, error) in &failed {
-        crate::log_event!(
-            crate::core::logging::LogLevel::Warn,
-            "RELOAD_FAILED",
-            "page" => page_key.as_str(),
-            "error" => error.to_string()
-        );
+        log_reload_failure(page_key, error);
     }
     for page_key in &load {
         if !failed.iter().any(|(failed_key, _)| failed_key == page_key) {
@@ -261,6 +286,15 @@ pub fn resolve_conflicts_together(
     // After the loop above: a returned ID can make a loaded page dirty again.
     return_released_block_ids(document, workspace_dir, &config.persistence);
     resolved
+}
+
+fn log_reload_failure(page_key: &PageKey, error: &ReloadError) {
+    crate::log_event!(
+        crate::core::logging::LogLevel::Warn,
+        "RELOAD_FAILED",
+        "page" => page_key.as_str(),
+        "error" => error.to_string()
+    );
 }
 
 fn copy_for_conflict(

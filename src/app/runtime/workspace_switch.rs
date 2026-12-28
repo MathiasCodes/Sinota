@@ -135,6 +135,9 @@ pub(crate) fn process_pending_workspace_switch(
                         .get_page(&conflict.page_key)
                         .map(|page| page.display_name.clone())
                         .unwrap_or_else(|| conflict.page_key.as_str().to_string());
+                    // The user asked for the switch, so a failure is shown
+                    // even if it has been before.
+                    runtime_state.announced_conflicts.remove(&conflict.page_key);
                     let Some(copy) = write_copy_or_block(
                         config,
                         workspace_dir,
@@ -342,6 +345,7 @@ pub(crate) fn process_pending_workspace_switch(
     runtime_state.conflict_blocked_pages.clear();
     runtime_state.conflict_copy_records.clear();
     runtime_state.copy_retry_at.clear();
+    runtime_state.announced_conflicts.clear();
     runtime_state.save_failures.clear();
     runtime_state.unseen_alert = Default::default();
     runtime_state.unsynced_autosave = false;

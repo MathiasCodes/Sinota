@@ -33,7 +33,9 @@ again when there is something new to say.
 3. A rejected file whose content or cause has changed is reported again.
 4. A rejected file is loaded as soon as the cause is gone and an event or a retry looks at it,
    as before.
-5. What is remembered about a file is dropped once it is loaded or gone, and on a workspace
+5. A file rejected because of an alias, under the name of a new page which was never saved and
+   has no text, is reported once and not at every retry of the conflict (every two seconds).
+6. What is remembered about a file is dropped once it is loaded or gone, and on a workspace
    switch.
 
 ## Tests
@@ -41,7 +43,9 @@ again when there is something new to say.
 - Criteria 1 and 3 in `src/app/runtime/tests/changed_gitignore_tests.rs`, next to
   `known_duplicates_are_not_reported_again`.
 - Criterion 2 in `src/app/runtime/tests/external_takeover_wait_tests.rs`.
+- Criterion 5 in `src/app/runtime/tests/unloadable_conflict_tests.rs`.
 
 ## Out of Scope
 
-- Errors of pages with unsaved text (`FIX-copy-if-loadable`).
+- Errors of pages with unsaved text (`src/app/runtime/conflict_report.rs`), which are already
+  shown once.

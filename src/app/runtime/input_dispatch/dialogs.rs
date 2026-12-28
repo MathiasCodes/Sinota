@@ -311,7 +311,14 @@ pub(crate) fn dispatch_dialog_key_event_with_keymap(
                     let result = execution.result;
                     if result.success {
                         if let Some(old_key) = old_key {
-                            follow_renamed_page(context.runtime_state, &old_key, &new_key);
+                            follow_renamed_page(
+                                context.config,
+                                context.workspace_dir,
+                                &context.executor.document,
+                                context.runtime_state,
+                                &old_key,
+                                &new_key,
+                            );
                         }
                         context.rename_page_dialog.close();
                     } else {

@@ -22,7 +22,7 @@ pub use conflict::{
     ConflictCopy, ResolvedConflict, resolve_conflict_headless, resolve_conflicts_together,
     write_conflict_copy,
 };
-pub use group::reload_pages;
+pub use group::{find_unloadable_pages, reload_pages};
 pub use owners::{StaleOwners, find_stale_owners};
 pub use retry::RetryManager;
 

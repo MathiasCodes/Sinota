@@ -903,6 +903,22 @@ mod save_conflicts {
             "- external version\n"
         );
 
+        // Once a frame has drawn the error, the retries do not repeat it.
+        let message = fixture.executor.status_alert().unwrap().message.clone();
+        crate::app::runtime::save_alert::alert_frame_drawn(
+            &mut fixture.runtime_state,
+            Some(&message),
+            true,
+        );
+        fixture.runtime_state.flash_message = None;
+        fixture
+            .runtime_state
+            .conflict_blocked_pages
+            .insert(fixture.page_key.clone(), Instant::now());
+        tick(&mut fixture);
+        tick(&mut fixture);
+        assert_eq!(fixture.runtime_state.flash_message, None);
+
         // Autosave skips the blocked page.
         let request = prepare_autosave_request(
             &mut fixture.executor.document,
@@ -1049,99 +1065,8 @@ mod save_conflicts {
 
 mod save_conflict_reload_failure {
     use super::*;
-    use crate::app::runtime::background_tick::process_background_tick;
     use crate::app::runtime::persistence_tick::process_persistence_tick;
-    use crate::core::file_watcher::FileEvent;
     use crate::core::persistence::{page_file_path, save_page};
-
-    #[test]
-    fn failing_reload_after_copy_writes_one_copy_blocks_the_page_and_skips_recovery() {
-        let (temp_dir, mut config, mut executor, mut runtime_state, page_key, block_id) =
-            setup_runtime();
-        save_page(&mut executor.document, &page_key, temp_dir.path(), &config).unwrap();
-        executor.document.mark_page_clean(&page_key);
-        let path = page_file_path(
-            &page_key,
-            "Alpha",
-            temp_dir.path(),
-            &config.persistence,
-            false,
-        )
-        .unwrap();
-        let block = executor.document.get_block_mut(&block_id).unwrap();
-        let len = block.text_len_bytes();
-        block.delete_text(0, len);
-        block.insert_text(0, "local edit");
-        executor.document.mark_page_dirty(&page_key);
-        // Invalid UTF-8: the disk version cannot be loaded into the page.
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        std::fs::write(&path, [0xffu8, 0xfe, 0xfd]).unwrap();
-        let link_index = Rc::clone(executor.link_index());
-
-        for _ in 0..6 {
-            runtime_state
-                .pending_file_events
-                .push_back(FileEvent::Modified(
-                    page_key.as_str().to_string(),
-                    path.clone(),
-                ));
-            // Make every retry due immediately.
-            runtime_state
-                .conflict_blocked_pages
-                .iter_mut()
-                .for_each(|(_, due)| *due = Instant::now());
-            runtime_state.retry_manager.clear(&page_key);
-            process_background_tick(
-                &mut config,
-                temp_dir.path(),
-                &mut executor,
-                &mut runtime_state,
-                &link_index,
-                None,
-            );
-        }
-
-        let pages_dir = temp_dir.path().join(&config.persistence.pages_directory);
-        let copies = std::fs::read_dir(&pages_dir)
-            .unwrap()
-            .filter(|entry| {
-                entry
-                    .as_ref()
-                    .unwrap()
-                    .file_name()
-                    .to_string_lossy()
-                    .contains("(conflict ")
-            })
-            .count();
-        assert_eq!(copies, 1, "retries must reuse the copy");
-        assert!(executor.document.get_page(&page_key).unwrap().dirty);
-        assert!(runtime_state.conflict_blocked_pages.contains_key(&page_key));
-        assert!(executor.status_alert().is_some_and(|alert| {
-            alert.level == crate::core::commands::StatusAlertLevel::Error
-        }));
-        assert_eq!(std::fs::read(&path).unwrap(), vec![0xffu8, 0xfe, 0xfd]);
-
-        // The page is not recovered over the original after a crash.
-        process_persistence_tick(
-            &config,
-            temp_dir.path(),
-            &mut executor,
-            &mut runtime_state,
-            None,
-        );
-        assert!(
-            !crate::core::persistence::recovery_artifact_path_for_tests(temp_dir.path()).exists()
-        );
-
-        // Shutdown must not write a duplicate copy for the covered page.
-        crate::app::runtime::shutdown::process_shutdown(
-            &config,
-            temp_dir.path(),
-            &mut executor,
-            &mut runtime_state,
-        );
-        assert_eq!(count_copies(temp_dir.path(), &config), 1);
-    }
 
     fn count_copies(workspace: &Path, config: &AppConfig) -> usize {
         std::fs::read_dir(workspace.join(&config.persistence.pages_directory))
@@ -1159,7 +1084,7 @@ mod save_conflict_reload_failure {
 
     #[test]
     fn page_edited_after_the_copy_is_part_of_the_recovery_artifact() {
-        let (temp_dir, mut config, mut executor, mut runtime_state, page_key, block_id) =
+        let (temp_dir, config, mut executor, mut runtime_state, page_key, block_id) =
             setup_runtime();
         save_page(&mut executor.document, &page_key, temp_dir.path(), &config).unwrap();
         executor.document.mark_page_clean(&page_key);
@@ -1181,22 +1106,17 @@ mod save_conflict_reload_failure {
         edit(&mut executor, "local edit");
         std::thread::sleep(std::time::Duration::from_millis(20));
         std::fs::write(&path, [0xffu8, 0xfe]).unwrap();
+        // As a workspace switch does, which also copies over such a file.
         let link_index = Rc::clone(executor.link_index());
-        runtime_state
-            .pending_file_events
-            .push_back(FileEvent::Modified(
-                page_key.as_str().to_string(),
-                path.clone(),
-            ));
-        process_background_tick(
-            &mut config,
+        let copy = crate::app::runtime::conflict_resolution::write_copy_or_block(
+            &config,
             temp_dir.path(),
             &mut executor,
             &mut runtime_state,
             &link_index,
-            None,
+            &page_key,
         );
-        assert!(runtime_state.conflict_copy_records.contains_key(&page_key));
+        assert!(copy.is_some());
 
         edit(&mut executor, "edited after the copy");
         process_persistence_tick(
@@ -1254,5 +1174,54 @@ mod save_conflict_reload_failure {
         let alert = new_executor.status_alert().expect("warning shown");
         assert!(alert.message.contains("Alpha"), "{}", alert.message);
         assert!(alert.message.contains("(conflict "), "{}", alert.message);
+    }
+
+    #[test]
+    fn recovered_page_with_a_rejected_file_is_reported_after_opening() {
+        use crate::app::runtime::background_tick::process_background_tick;
+        use crate::core::persistence::write_recovery_artifact;
+        let (temp_dir, mut config, mut executor, mut runtime_state, page_key, _block_id) =
+            setup_runtime();
+        save_page(&mut executor.document, &page_key, temp_dir.path(), &config).unwrap();
+        // `Beta` exists only in the artifact, so only the reload of `Alpha`
+        // finds that the alias is taken.
+        let beta = executor
+            .document
+            .get_or_create_page("Beta".to_string())
+            .key
+            .clone();
+        let block = executor.document.create_block_with_text("beta");
+        assert!(executor.document.add_root_block_to_page(&beta, block));
+        executor.document.mark_page_dirty(&beta);
+        executor.document.mark_page_dirty(&page_key);
+        write_recovery_artifact(&executor.document, temp_dir.path()).unwrap();
+        let pages = temp_dir.path().join(&config.persistence.pages_directory);
+        std::fs::write(pages.join("Alpha.md"), "alias:: Beta\n\n- external\n").unwrap();
+        let preparation =
+            crate::app::workspace_open::prepare_workspace_open(temp_dir.path(), &config).unwrap();
+        assert!(preparation.recovered_conflicts.is_empty());
+        let link_index = Rc::new(RefCell::new(LinkIndex::new()));
+        let mut executor = CommandExecutor::new(Rc::clone(&link_index), 1000);
+        executor.document = preparation.document;
+
+        crate::app::runtime::conflict_resolution::show_resolved_conflicts(
+            &config,
+            temp_dir.path(),
+            &mut executor,
+            &mut runtime_state,
+            preparation.recovered_conflicts,
+        );
+        process_background_tick(
+            &mut config,
+            temp_dir.path(),
+            &mut executor,
+            &mut runtime_state,
+            &link_index,
+            None,
+        );
+
+        let alert = executor.status_alert().expect("error shown");
+        assert!(alert.message.contains("Alpha"), "{}", alert.message);
+        assert!(alert.message.contains("Beta"), "{}", alert.message);
     }
 }

@@ -157,9 +157,19 @@ fn a_page_renamed_after_its_conflict_copy_gets_no_second_one() {
             .count()
     };
     let (foo, bar) = (PageKey::from_name("Foo"), PageKey::from_name("Bar"));
+    // As a workspace switch does, which also copies over such a file.
+    let link_index = Rc::clone(session.executor.link_index());
+    let copy = crate::app::runtime::conflict_resolution::write_copy_or_block(
+        &session.config,
+        session.workspace.path(),
+        &mut session.executor,
+        &mut session.runtime_state,
+        &link_index,
+        &foo,
+    );
+    assert!(copy.is_some());
     retry_conflicts(&mut session);
     assert_eq!(copies(&session), 1);
-    assert!(session.runtime_state.retry_manager.retry_count(&foo) > 0);
 
     rename_foo_to_bar(&mut session);
     let state = &session.runtime_state;
@@ -173,13 +183,12 @@ fn a_page_renamed_after_its_conflict_copy_gets_no_second_one() {
         std::fs::read(session.pages.join("Bar.md")).unwrap(),
         [0xffu8, 0xfe]
     );
-    // Text typed after the copy needs one of its own.
+    // Text typed after the copy needs one of its own, once the file can be
+    // loaded.
     replace_text(&mut session.executor, session.block, "Bar", "typed later");
     session.runtime_state.retry_manager.clear(&bar);
     retry_conflicts(&mut session);
-    assert_eq!(copies(&session), 2);
-    // Once the file can be loaded and the wait after the failures is over, the
-    // conflict is resolved.
+    assert_eq!(copies(&session), 1);
     std::fs::write(session.pages.join("Bar.md"), "- external\n").unwrap();
     session.runtime_state.retry_manager.clear(&bar);
     retry_conflicts(&mut session);

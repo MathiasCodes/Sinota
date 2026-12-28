@@ -374,3 +374,53 @@ fn a_successful_switch_copies_the_local_version_and_announces_it() {
     assert!(runtime_state.conflict_blocked_pages.is_empty());
     assert!(runtime_state.conflict_copy_records.is_empty());
 }
+
+#[test]
+fn a_switch_copies_the_edits_over_an_unloadable_file_and_reuses_the_copy() {
+    let mut fixture = Fixture::new();
+    let unloadable = [0xffu8, 0xfe];
+    fixture.abort_switch(Abort::Target, |fixture| {
+        fs::write(fixture.first_path(), unloadable).unwrap();
+    });
+    let target = fixture.target.path().to_path_buf();
+
+    for _ in 0..3 {
+        fixture.tick();
+    }
+    // The copy exists, so the error names it.
+    fixture.assert_one_announced_copy(Abort::Target);
+    fixture.context.switch_to(&target);
+    assert_eq!(fixture.conflict_copies().len(), 1);
+
+    // Renamed in Sinota, it is still the copy.
+    let old_name = fixture.conflict_copies()[0].0.clone();
+    let old_key = PageKey::from_name(&old_name);
+    let context = &mut fixture.context;
+    context.executor.view_mode = ViewMode::single_page(old_key.clone());
+    let persistence = context.config.persistence.clone();
+    context
+        .executor
+        .set_persistence_context(context.workspace_dir.clone(), persistence);
+    let rename = Command::ConfirmRenamePage {
+        new_name: "Kept".to_string(),
+    };
+    assert!(context.executor.execute(rename).success);
+    crate::app::runtime::conflict_resolution::follow_renamed_page(
+        &context.config,
+        &context.workspace_dir,
+        &context.executor.document,
+        &mut context.runtime_state,
+        &old_key,
+        &PageKey::from_name("Kept"),
+    );
+    let kept = fixture.source.path().join("pages/Kept.md");
+    assert!(kept.exists());
+    fixture.context.switch_to(&target);
+    assert_eq!(fixture.conflict_copies(), []);
+
+    // Deleted, it is written again.
+    fs::remove_file(kept).unwrap();
+    fixture.context.switch_to(&target);
+    assert_eq!(fixture.conflict_copies().len(), 1);
+    assert_eq!(fs::read(fixture.first_path()).unwrap(), unloadable);
+}

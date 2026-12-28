@@ -257,17 +257,18 @@ fn page_with_rejected_file_does_not_keep_others_from_loading() {
     let document = &preparation.document;
     assert_permanent_block(document, "A", ID_B, "b");
     assert_permanent_block(document, "B", ID_A, "a");
-    assert_copies(
-        &preparation,
-        &[("C", "unsaved c"), ("A", "unsaved a"), ("B", "unsaved b")],
+    assert_copies(&preparation, &[("A", "unsaved a"), ("B", "unsaved b")]);
+    // `C` keeps its unsaved text: no copy, and its file is left alone.
+    let c = document.get_page(&PageKey::from_name("C")).unwrap();
+    assert!(c.dirty);
+    let block = document.get_block(&c.root_blocks[0]).unwrap();
+    assert_eq!(block.text_content(), "unsaved c");
+    assert_eq!(
+        fs::read_to_string(page_path(root, "C")).unwrap(),
+        "alias:: Draft\n\n- changed\n"
     );
-    let pending: Vec<bool> = preparation
-        .recovered_conflicts
-        .iter()
-        .map(|conflict| conflict.reload_pending)
-        .collect();
-    assert_eq!(pending, [true, false, false]);
-    assert!(document.get_page(&PageKey::from_name("C")).unwrap().dirty);
+    // The three files and the copies of `A` and `B`.
+    assert_eq!(fs::read_dir(root.join("pages")).unwrap().count(), 5);
 }
 
 #[test]

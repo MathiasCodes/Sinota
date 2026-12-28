@@ -68,6 +68,7 @@ persistence:
     save_conflict_modified: "\"%{page}\" wurde auf der Festplatte geändert; deine Änderungen wurden als \"%{copy}\" gesichert"
     save_conflict_deleted: "\"%{page}\" wurde auf der Festplatte gelöscht; deine Änderungen wurden als \"%{copy}\" gesichert"
     save_conflict_copy_failed: "\"%{page}\" wurde auf der Festplatte geändert; Konfliktkopie konnte nicht gespeichert werden (%{error}). Speichern dieser Seite ist blockiert."
+    save_conflict_load_failed: "\"%{page}\" wurde auf der Festplatte geändert, aber die Datei kann nicht geladen werden (%{error}). Deine Änderungen bleiben in der Seite; Speichern ist blockiert."
     save_conflict_reload_failed: "\"%{page}\" wurde auf der Festplatte geändert; deine Änderungen wurden als \"%{copy}\" gesichert, aber die Festplattenversion konnte nicht geladen werden (%{error}). Speichern dieser Seite ist blockiert."
     recovery_failed: "Ungespeicherter Text kann nicht für die Wiederherstellung gesichert werden (%{error}). Er geht verloren, wenn Sinota jetzt endet."
     recovery_withheld: "Ungespeicherter Text dieses Arbeitsbereichs wird nicht wiederhergestellt, weil die meisten seiner Dateien fehlen. Verbinde das Laufwerk und öffne den Arbeitsbereich erneut. Seiten: %{count}, gesichert in %{path}"

@@ -28,10 +28,15 @@ arises before the next frame.
    alert box behaves as before.
 4. An alert without a waiting notice is shown unchanged.
 5. The idle loop draws the frame without input.
+6. If the alert box is too small for all alerts, only the notices drawn completely count as
+   shown. The others appear once there is room, for example after the first was dismissed. So
+   far, `alert_frame_drawn` counts all of them if the first alert is complete.
+7. If a conflict ends before its error was drawn, `end_conflict` removes only its own flash
+   message, not one which another part has set meanwhile, for example `[Theme Reloaded]`.
 
 ## Tests
 
-- Criteria 1 to 4 next to the existing tests of `save_alert.rs` and the status bar.
+- Criteria 1 to 4, 6 and 7 next to the existing tests of `save_alert.rs` and the status bar.
 
 ## Out of Scope
 

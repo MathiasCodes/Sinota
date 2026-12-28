@@ -39,7 +39,7 @@ pub fn reload_pages(
         staged.push(stage_page(document, key, data_dir, config)?);
     }
 
-    validate_aliases(document, &staged)
+    validate_aliases(document, &staged, &HashSet::new())
         .map_err(|(_, message)| ReloadError::DuplicateConflict(message))?;
     repair_duplicates(document, &mut staged);
 
@@ -65,6 +65,32 @@ pub(super) fn reload_loadable_pages(
     data_dir: &Path,
     config: &AppConfig,
 ) -> Vec<(PageKey, ReloadError)> {
+    let (mut staged, failed) =
+        stage_loadable(document, page_keys, &HashSet::new(), data_dir, config);
+    repair_duplicates(document, &mut staged);
+    replace_pages(document, staged);
+    failed
+}
+
+/// The pages of `page_keys` which [`reload_pages`] could not replace, with the
+/// reason. The pages `removed` leave the document before. Nothing is changed.
+pub fn find_unloadable_pages(
+    document: &Document,
+    page_keys: &[PageKey],
+    removed: &HashSet<PageKey>,
+    data_dir: &Path,
+    config: &AppConfig,
+) -> Vec<(PageKey, ReloadError)> {
+    stage_loadable(document, page_keys, removed, data_dir, config).1
+}
+
+fn stage_loadable(
+    document: &Document,
+    page_keys: &[PageKey],
+    removed: &HashSet<PageKey>,
+    data_dir: &Path,
+    config: &AppConfig,
+) -> (Vec<StagedPage>, Vec<(PageKey, ReloadError)>) {
     let mut failed = Vec::new();
     let mut staged = Vec::with_capacity(page_keys.len());
     for key in page_keys {
@@ -74,13 +100,11 @@ pub(super) fn reload_loadable_pages(
         }
     }
     // A page which stays keeps its aliases, so the rest is validated again.
-    while let Err((key, message)) = validate_aliases(document, &staged) {
+    while let Err((key, message)) = validate_aliases(document, &staged, removed) {
         staged.retain(|page| page.key != key);
         failed.push((key, ReloadError::DuplicateConflict(message)));
     }
-    repair_duplicates(document, &mut staged);
-    replace_pages(document, staged);
-    failed
+    (staged, failed)
 }
 
 fn replace_pages(document: &mut Document, staged: Vec<StagedPage>) {
@@ -143,11 +167,15 @@ fn stage_page(
 
 /// No alias of a new version may name a page, or be an alias of a page which
 /// stays or of another new version. The error names the rejected page.
-fn validate_aliases(document: &Document, staged: &[StagedPage]) -> Result<(), (PageKey, String)> {
+fn validate_aliases(
+    document: &Document,
+    staged: &[StagedPage],
+    removed: &HashSet<PageKey>,
+) -> Result<(), (PageKey, String)> {
     let replaced: HashSet<&PageKey> = staged.iter().map(|page| &page.key).collect();
     let mut taken: HashMap<PageKey, String> = HashMap::new();
     for page in document.pages() {
-        if replaced.contains(&page.key) {
+        if replaced.contains(&page.key) || removed.contains(&page.key) {
             continue;
         }
         for alias in document.get_aliases_for_lookup(&page.key) {
@@ -159,7 +187,7 @@ fn validate_aliases(document: &Document, staged: &[StagedPage]) -> Result<(), (P
         let aliases =
             collect_aliases_from_blocks(&staged_page.page.root_blocks, &staged_page.blocks);
         for alias in &aliases {
-            if *alias == staged_page.key {
+            if *alias == staged_page.key || removed.contains(alias) {
                 continue;
             }
             if let Some(existing) = document.get_page(alias) {

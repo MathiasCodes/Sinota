@@ -68,6 +68,7 @@ persistence:
     save_conflict_modified: "\"%{page}\" changed on disk; your edits were saved as \"%{copy}\""
     save_conflict_deleted: "\"%{page}\" was deleted on disk; your edits were saved as \"%{copy}\""
     save_conflict_copy_failed: "\"%{page}\" changed on disk; could not save a conflict copy (%{error}). Saving this page is blocked."
+    save_conflict_load_failed: "\"%{page}\" changed on disk, but the file cannot be loaded (%{error}). Your edits stay in the page; saving it is blocked."
     save_conflict_reload_failed: "\"%{page}\" changed on disk; your edits were saved as \"%{copy}\", but the disk version could not be loaded (%{error}). Saving this page is blocked."
     recovery_failed: "Unsaved text cannot be kept for recovery (%{error}). It is lost if Sinota ends now."
     recovery_withheld: "Unsaved text of this workspace is not recovered, because most of its files are missing. Connect its drive and open the workspace again. Pages: %{count}, stored in %{path}"

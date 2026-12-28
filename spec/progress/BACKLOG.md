@@ -20,6 +20,11 @@ fixed, decided or moved to a task file; Git history is the archive.
   and Ctrl+Backspace behind one which ends with a fence, delete one backtick of it, because
   each backtick is a word of its own. The rest is no fence line any more, so the texts are
   joined. This follows `spec/20` §4.4.2; whether the fence should stay whole instead.
+- **One broken file keeps a workspace closed**: a page file which is not valid UTF-8 or cannot
+  be read makes opening the workspace fail (`load.rs`), and so does an alias which is the name
+  of another page (`validate_global_uniqueness`). Unsaved text in the recovery artifact cannot
+  be reached until the file is repaired. No spec settles this; whether Sinota should open the
+  other pages and name the file. Found by reading; not reproduced.
 - **Copies which do not get their block ID back**: `spec/95` §10.3 does not settle these
   cases, and the copy keeps a temporary ID in each: the original is moved to another
   workspace; the copy was saved without the line and is then reloaded; the copy is deleted
