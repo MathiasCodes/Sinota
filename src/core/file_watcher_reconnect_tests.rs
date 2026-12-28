@@ -67,8 +67,7 @@ impl Folders {
             config_path: Some(self.config_path.clone()),
             sender,
             debounce_ms: config.debounce_ms,
-        })
-        .unwrap();
+        });
         (watched, receiver)
     }
 }
@@ -244,8 +243,7 @@ fn folders_in_each_other_report_a_change_once() {
             config_path: Some(folders.config_path.clone()),
             sender,
             debounce_ms: config.debounce_ms,
-        })
-        .unwrap();
+        });
         (watched, receiver)
     };
     let (_watched, receiver) = watcher;
@@ -294,8 +292,7 @@ fn a_root_which_cannot_be_watched_does_not_affect_the_others() {
 
     // Now the replaced root cannot be watched: only that one fails.
     replace("second");
-    fs::create_dir(folders.mount.join("locked")).unwrap();
-    let in_mount = Unreadable::new(folders.mount.join("locked")).unwrap();
+    let in_mount = Unreadable::new(folders.mount.clone()).unwrap();
     for _ in 0..2 {
         assert_eq!(watched.check(), 0);
     }
@@ -309,6 +306,245 @@ fn a_root_which_cannot_be_watched_does_not_affect_the_others() {
     drop(in_mount);
     assert_eq!(watched.check(), 1);
     assert_others_report("Three.md");
+}
+
+/// Unreadable folders at several depths of the workspace and of a mount.
+#[cfg(unix)]
+fn lock_folders(folders: &Folders) -> Option<Vec<Unreadable>> {
+    [
+        folders.workspace.join("lost+found"),
+        folders.workspace.join("pages/locked"),
+        folders.workspace.join("journals/2026/locked"),
+        folders.mount.join("sub/locked"),
+        folders.mount.join("locked"),
+    ]
+    .into_iter()
+    .map(|folder| {
+        fs::create_dir_all(&folder).unwrap();
+        Unreadable::new(folder)
+    })
+    .collect()
+}
+
+/// Changes beside, above and in new folders are reported.
+#[cfg(unix)]
+fn assert_readable_folders_report(folders: &Folders, receiver: &Receiver<FileEvent>) {
+    assert_all_report(folders, receiver, "Note.md");
+    for path in [
+        folders.workspace.join("Root.md"),
+        folders.workspace.join("journals/2026_01_26.md"),
+        folders.workspace.join("journals/2026/2026_01_27.md"),
+        folders.mount.join("sub/Deep.md"),
+    ] {
+        assert_reports(receiver, &path, "- text\n");
+    }
+    for folder in [
+        folders.workspace.join("journals/2027"),
+        folders.mount.join("sub/new"),
+    ] {
+        fs::create_dir(&folder).unwrap();
+        expect(receiver, &FileEvent::FolderChanged(folder.clone()));
+        // The new folder is watched once its creation has been handled.
+        let name = if folder.ends_with("2027") {
+            "2027_01_26.md"
+        } else {
+            "New.md"
+        };
+        assert_reports(receiver, &folder.join(name), "- new\n");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn unreadable_folders_are_left_out_at_the_start() {
+    let folders = Folders::new();
+    fs::create_dir(folders.workspace.join("journals/2026")).unwrap();
+    let Some(_locked) = lock_folders(&folders) else {
+        return;
+    };
+
+    let (mut watched, receiver) = folders.watched();
+
+    assert_readable_folders_report(&folders, &receiver);
+    assert_eq!(watched.check(), 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn unreadable_folders_are_left_out_when_a_root_is_watched_anew() {
+    let folders = Folders::new();
+    let (mut watched, receiver) = folders.watched();
+    for root in [&folders.workspace, &folders.mount] {
+        fs::rename(root, root.with_extension("away")).unwrap();
+    }
+    for folder in ["ws/pages", "ws/journals/2026", "kb/sub"] {
+        fs::create_dir_all(folders.workspace.parent().unwrap().join(folder)).unwrap();
+    }
+    let Some(_locked) = lock_folders(&folders) else {
+        return;
+    };
+
+    assert_eq!(watched.check(), 2);
+    assert_eq!(watched.check(), 0);
+
+    assert_readable_folders_report(&folders, &receiver);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_root_which_cannot_be_watched_at_the_start_is_tried_again() {
+    for missing in [true, false] {
+        let folders = Folders::new();
+        let away = folders.mount.with_extension("away");
+        let locked = if missing {
+            fs::rename(&folders.mount, &away).unwrap();
+            None
+        } else {
+            let Some(locked) = Unreadable::new(folders.mount.clone()) else {
+                return;
+            };
+            Some(locked)
+        };
+
+        let (mut watched, receiver) = folders.watched();
+
+        assert_reports(
+            &receiver,
+            &folders.workspace.join("pages/One.md"),
+            "- one\n",
+        );
+        assert_reports(&receiver, &folders.other.join("One.md"), "- one\n");
+        fs::write(&folders.config_path, "# one\n").unwrap();
+        expect(&receiver, &FileEvent::ConfigChanged);
+        assert_eq!(watched.check(), 0);
+
+        drop(locked);
+        if missing {
+            fs::rename(&away, &folders.mount).unwrap();
+        }
+        assert_eq!(watched.check(), 1);
+        expect(&receiver, &FileEvent::FolderChanged(folders.mount.clone()));
+        assert_all_report(&folders, &receiver, "Two.md");
+    }
+}
+
+/// The events of the root itself keep its path.
+#[cfg(unix)]
+#[test]
+fn a_renamed_mount_with_an_unreadable_folder_is_reported() {
+    let folders = Folders::new();
+    let locked = folders.mount.join("locked");
+    fs::create_dir(&locked).unwrap();
+    let Some(_locked) = Unreadable::new(locked) else {
+        return;
+    };
+    let (_watched, receiver) = folders.watched();
+    let away = folders.mount.with_extension("away");
+
+    fs::rename(&folders.mount, &away).unwrap();
+
+    expect(&receiver, &FileEvent::FolderChanged(folders.mount.clone()));
+    // The guard restores the mode under the former path.
+    fs::rename(&away, &folders.mount).unwrap();
+}
+
+/// Links which lead back to a folder above, also above the folder which is
+/// watched on its own, and one which leads to an unreadable folder.
+#[cfg(unix)]
+#[test]
+fn links_beside_an_unreadable_folder_do_not_end_the_watching() {
+    use std::os::unix::fs::symlink;
+
+    let folders = Folders::new();
+    let locked = folders.workspace.join("pages/locked");
+    fs::create_dir(&locked).unwrap();
+    symlink(&locked, folders.workspace.join("to-locked")).unwrap();
+    symlink(".", folders.workspace.join("pages/self")).unwrap();
+    symlink("..", folders.workspace.join("pages/up")).unwrap();
+    symlink("../..", folders.workspace.join("pages/above")).unwrap();
+    let Some(_locked) = Unreadable::new(locked) else {
+        return;
+    };
+
+    let (_watched, receiver) = folders.watched();
+
+    for path in [
+        folders.workspace.join("Root.md"),
+        folders.workspace.join("pages/Page.md"),
+        folders.workspace.join("journals/2026_01_26.md"),
+    ] {
+        assert_reports(&receiver, &path, "- text\n");
+    }
+}
+
+/// A watch of all below a folder which fails for the folder `failing` there.
+fn failing_below(
+    failing: PathBuf,
+    error: fn() -> notify::Error,
+) -> impl FnMut(&Path) -> notify::Result<()> {
+    move |folder| match failing.starts_with(folder) {
+        true => Err(error().add_path(failing.clone())),
+        false => Ok(()),
+    }
+}
+
+#[test]
+fn a_folder_which_vanishes_while_it_is_watched_is_left_out() {
+    let folders = Folders::new();
+    let gone = folders.mount.join("sub");
+    let vanished = || notify::Error::io(std::io::ErrorKind::NotFound.into());
+
+    let left_out = tree::watch_tree(&folders.mount, &mut failing_below(gone.clone(), vanished));
+
+    let left_out: Vec<_> = left_out
+        .unwrap()
+        .into_iter()
+        .map(|(path, _)| path)
+        .collect();
+    assert_eq!(left_out, [gone]);
+}
+
+#[test]
+fn a_lack_of_watches_leaves_no_folder_out() {
+    let folders = Folders::new();
+    let full = || notify::Error::new(ErrorKind::MaxFilesWatch);
+
+    let watched = tree::watch_tree(
+        &folders.mount,
+        &mut failing_below(folders.mount.join("sub"), full),
+    );
+
+    assert!(matches!(
+        watched.unwrap_err().kind,
+        ErrorKind::MaxFilesWatch
+    ));
+}
+
+#[test]
+fn a_root_without_watches_left_is_tried_only_as_another_folder() {
+    let folders = Folders::new();
+    let (mut watched, _receiver) = folders.watched();
+    let fail = |watched: &mut WatchedRoots| {
+        let root = &mut watched.roots[1];
+        let folder_id = root.folder_id;
+        root.failed(&notify::Error::new(ErrorKind::MaxFilesWatch), folder_id);
+    };
+
+    // The former watches are freed, so it is tried once more.
+    fail(&mut watched);
+    assert!(watched.roots[1].watcher.is_none());
+    assert_eq!(watched.check(), 1);
+
+    // That fails too: without former watches it is not tried again.
+    fail(&mut watched);
+    fail(&mut watched);
+    assert_eq!(watched.check(), 0);
+    assert!(watched.roots[1].watcher.is_none());
+
+    fs::rename(&folders.mount, folders.mount.with_extension("away")).unwrap();
+    assert_eq!(watched.check(), 0);
+    fs::create_dir(&folders.mount).unwrap();
+    assert_eq!(watched.check(), 1);
 }
 
 /// A stand-in for a thread which hangs in the file system.

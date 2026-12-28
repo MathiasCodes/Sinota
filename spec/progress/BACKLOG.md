@@ -102,9 +102,16 @@ fixed, decided or moved to a task file; Git history is the archive.
   until the former folder is back; one with unsaved text becomes a conflict copy in the other
   folder. Decide whether the comparison should apply to mounts too. Found by reading.
 - **Unreadable folder in a folder which appears**: on Linux, if a folder with a subfolder which
-  the user cannot read is moved or copied into the workspace or a mount while Sinota runs,
-  `notify` stops at that one (`add_watch` in its `inotify.rs`). Folders behind it are not
-  watched until a restart. Found by reading.
+  the user cannot read is moved or copied into the workspace or a mount while Sinota runs, or
+  renamed there, `notify` stops at that one (`add_watch` in its `inotify.rs`). Folders behind
+  it are not watched until a restart. Found by reading.
+- **Link loop removed beside an unreadable folder**: on Linux, if a workspace or mount has a
+  folder which cannot be read and a link which leads back to a folder above it, removing or
+  renaming that link ends the watching of the folder it led to until a restart, because
+  `notify` keeps both under one watch. Watching the root anew when such a link disappears
+  would fix it (`file_watcher_tree.rs`). For the same reason, renaming such a mount is
+  reported under the path of the link, until the next check finds it missing. Found by
+  reading.
 - **Folder replaced within two seconds**: if a drive is unmounted and mounted again, or the
   folder of a root is deleted and created again, between two checks of the watcher, device and
   inode can be the same. The folder is then no longer watched until a restart

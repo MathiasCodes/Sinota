@@ -2,15 +2,14 @@
 
 ## Current
 
-Two packages of the backlog defects are implemented and wait for the tests by hand below:
-package 7, needless conflict copies and lost or repeated alerts, and package 9, what was
-left on disconnected drives. The user has passed the tests of all fixes before.
+These fixes of backlog defects are implemented and wait for the tests by hand below: package
+7, needless conflict copies and lost or repeated alerts; package 9, what was left on
+disconnected drives; and folders which cannot be read, such as `lost+found`. The user has
+passed the tests of all fixes before.
 
 ## Next
 
-Implement `FIX-watch-unreadable-folder`: on Linux, a subfolder which cannot be read, such as
-`lost+found` in the root of an ext4 drive, keeps Sinota from noticing changes. After it,
-make a release build for the tests by hand.
+Nothing is planned. The next defects come from the backlog.
 
 ## Waiting for the user
 
@@ -22,6 +21,9 @@ make a release build for the tests by hand.
 - Test by hand on Linux, with a workspace in a Git repository of its own without a remote:
   commit it, take the read permission from a folder with pages (`chmod 000`), change another
   page and commit in Sinota. `git show --stat` must name only the changed page.
+- Test by hand on Linux: create a folder `locked` in the workspace, take its permissions
+  (`chmod 000`) and start Sinota. Change a page and a journal with another program: Sinota
+  must show both changes after a few seconds. Repeat it with such a folder in a mount.
 - Test by hand with a USB drive on Linux: mount it, open a workspace on it, edit a page and
   unmount the drive before the autosave. Then put any page file of the workspace into the
   folder left behind (`pages/`). An alert must name the folder, and the file there must stay
