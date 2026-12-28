@@ -17,6 +17,9 @@ use std::sync::mpsc::Sender;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use super::absent::{
+    ReadFailures, add_all_keeping_unreadable, is_only_unreadable, is_unreadable_intent_to_add,
+};
 use super::repository::{GitRoot, ignore_staged_saves};
 use super::stash::{create_scoped_auto_stash, restore_auto_stash};
 use super::status::{
@@ -535,7 +538,7 @@ fn emit_commit_push_alerts(
 /// Returns:
 /// - `Ok(true)` if a commit was created.
 /// - `Ok(false)` if no staged changes existed and the repository was clean.
-fn commit_all_changes(
+pub(super) fn commit_all_changes(
     repo_path: &Path,
     content_root_path: &Path,
     message: &str,
@@ -550,11 +553,10 @@ fn commit_all_changes(
     // Stage path-scoped changes (including new files)
     let scope_pathspec = root_pathspec(repo_path, content_root_path)?;
     let pathspec = scope_pathspec.clone().unwrap_or_else(|| ".".to_string());
-    index.add_all(
-        [pathspec.as_str()].iter(),
-        git2::IndexAddOption::DEFAULT,
-        None,
-    )?;
+    let workdir = repo
+        .workdir()
+        .ok_or_else(|| GitError::new("Repository has no working directory"))?;
+    add_all_keeping_unreadable(&mut index, workdir, &pathspec)?;
     index.write()?;
 
     let parent_commit = match repo.head() {
@@ -1248,7 +1250,7 @@ fn build_remote_callbacks(repo: &Repository, deadline: Option<Instant>) -> Remot
     callbacks
 }
 
-fn has_stashable_changes(
+pub(super) fn has_stashable_changes(
     repo: &Repository,
     repo_path: &Path,
     content_root_path: &Path,
@@ -1264,11 +1266,15 @@ fn has_stashable_changes(
     }
 
     let statuses = repo.statuses(Some(&mut opts))?;
+    let mut failures = repo.workdir().map(ReadFailures::new);
     Ok(statuses.iter().any(|entry| {
         entry
             .path()
             .map(|path| !path.starts_with(".sinota/"))
             .unwrap_or(true)
+            && !failures
+                .as_mut()
+                .is_some_and(|failures| is_only_unreadable(failures, &entry))
     }))
 }
 
@@ -1285,12 +1291,19 @@ fn build_scoped_commit_tree(
     }
 
     let mut scoped_paths: HashSet<String> = HashSet::new();
+    let mut failures = repo.workdir().map(ReadFailures::new);
     for entry in index.iter() {
         let path = std::str::from_utf8(&entry.path)
             .map_err(|_| GitError::new("Index path is not valid UTF-8"))?;
         if path_is_in_scope(path, scope_pathspec) {
             scoped_paths.insert(path.to_string());
-            scoped_index.add(&entry)?;
+            // Left out, the path keeps its committed version, if it has one.
+            if !failures
+                .as_mut()
+                .is_some_and(|failures| is_unreadable_intent_to_add(failures, &entry))
+            {
+                scoped_index.add(&entry)?;
+            }
         }
     }
 

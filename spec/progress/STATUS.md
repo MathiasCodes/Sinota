@@ -8,13 +8,9 @@ left on disconnected drives. The user has passed the tests of all fixes before.
 
 ## Next
 
-A subfolder which cannot be read, such as `lost+found` in the root of an ext4 drive, keeps
-Sinota from opening a workspace or from noticing changes. The tasks in `spec/tasks/` are
-implemented one after the other:
-
-1. `FIX-git-unreadable-folder`, before the next release build: such a workspace opens now, so
-   that this defect is easier to reach
-2. `FIX-watch-unreadable-folder`
+Implement `FIX-watch-unreadable-folder`: on Linux, a subfolder which cannot be read, such as
+`lost+found` in the root of an ext4 drive, keeps Sinota from noticing changes. After it,
+make a release build for the tests by hand.
 
 ## Waiting for the user
 
@@ -23,6 +19,9 @@ implemented one after the other:
   the pages of the other one, and a warning must name the folder. Read the English and German
   text. Give the permission back (`chmod 755`) and start again: all pages must be there. If
   you have an ext4 drive, mount its root: it must open without a warning about `lost+found`.
+- Test by hand on Linux, with a workspace in a Git repository of its own without a remote:
+  commit it, take the read permission from a folder with pages (`chmod 000`), change another
+  page and commit in Sinota. `git show --stat` must name only the changed page.
 - Test by hand with a USB drive on Linux: mount it, open a workspace on it, edit a page and
   unmount the drive before the autosave. Then put any page file of the workspace into the
   folder left behind (`pages/`). An alert must name the folder, and the file there must stay

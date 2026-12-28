@@ -3,6 +3,7 @@
 
 // Git status computation
 
+use super::absent::{ReadFailures, is_only_unreadable};
 use git2::{Repository, StatusOptions};
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -417,6 +418,7 @@ fn count_uncommitted(repo: &Repository, content_root_path: &Path) -> Result<usiz
     }
 
     let statuses = repo.statuses(Some(&mut opts))?;
+    let mut failures = repo.workdir().map(ReadFailures::new);
     let count = statuses
         .iter()
         .filter(|entry| {
@@ -424,6 +426,9 @@ fn count_uncommitted(repo: &Repository, content_root_path: &Path) -> Result<usiz
                 .path()
                 .map(|p| !p.starts_with(".sinota/"))
                 .unwrap_or(true)
+                && !failures
+                    .as_mut()
+                    .is_some_and(|failures| is_only_unreadable(failures, entry))
         })
         .count();
     Ok(count)

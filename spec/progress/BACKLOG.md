@@ -68,6 +68,11 @@ fixed, decided or moved to a task file; Git history is the archive.
   check again whether the drive is there. If it goes away between preparing and writing, and
   the folder left behind holds the file as it was loaded, the text is written there and the
   page counts as saved. The window is a few milliseconds. Found by reading.
+- **Folder unreadable for a moment during a commit**: if a folder cannot be opened while
+  `add_all` runs, for example on a network drive, but can be again when Sinota looks at what
+  was removed (`add_all_keeping_unreadable` in `absent.rs`), its files are committed as
+  deleted. Keeping an entry whose exact name is still listed as a file would fix it. Found by
+  reading.
 - **Temporary save files in an auto-stash**: `create_scoped_auto_stash` (`stash.rs`) also
   takes `.sinota-save-*.tmp`. If a page is written just then, its save fails and is retried,
   and the temporary file comes back with the stash and is never deleted. Leaving these
@@ -115,6 +120,13 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Mount of a disconnected workspace**: `mounts.toml` is gone with the workspace, so pages of
   a mount on another, connected drive cannot be saved either (`page_file_path_for_page` in
   `pathing.rs`). They stay unsaved until the workspace is back. Found by reading.
+- **No pull with tracked files in an unreadable folder**: the rebase stops with "unstaged changes
+  exist in workdir" (`perform_rebase` in `src/core/git/commands.rs`), and nothing is changed.
+  The repository gets no changes until the folder can be read. The error does not name it.
+  Reproduced with libgit2 outside Sinota.
+- **Removed submodule never committed**: `build_scoped_commit_tree` looks only at files of the
+  parent commit, so the removal of a submodule stays one uncommitted change for ever. Seen in
+  the same way.
 - **Rename only in case on a FAT drive under Linux**: `differs_in_case_only`
   (`pathing.rs`) relies on the canonical path, which keeps the given spelling there. After
   a folder or file is renamed only in case outside Sinota, a false duplicate warning

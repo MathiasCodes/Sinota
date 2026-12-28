@@ -3,6 +3,7 @@
 // This module provides Git repository detection, status computation,
 // and basic Git operations (commit, push, pull, fetch).
 
+mod absent;
 mod commands;
 mod gitignore;
 mod repository;
@@ -16,6 +17,8 @@ mod gitignore_tests;
 mod root_tests;
 #[cfg(test)]
 mod stash_tests;
+#[cfg(all(test, unix))]
+mod unreadable_tests;
 #[cfg(test)]
 mod worker_tests;
 
