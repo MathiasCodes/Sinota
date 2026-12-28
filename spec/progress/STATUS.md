@@ -8,7 +8,18 @@ before.
 
 ## Next
 
-The user decides on package 9, what is left on disconnected drives.
+Analyse and specify package 9 of the backlog defects, what is left on disconnected drives.
+The user has chosen it as the next one. These entries of the backlog belong to the subject;
+which of them are fixed is settled with the user:
+
+- Disconnected drive as a target
+- Pasting while the workspace is disconnected
+- Recovered page without a known file
+- Unsaved text of a workspace opened under another path
+- Drive connected while its empty folder is open
+- Log file on a disconnected drive
+- Reconnected drive is not watched
+- Folder left behind with pages of the same names
 
 ## Waiting for the user
 

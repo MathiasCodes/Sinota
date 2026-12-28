@@ -354,7 +354,8 @@ line, including headings.
 - Concurrent external edits are governed separately by
   `spec/96-file-reload.md` §4.3: a page with unsaved changes whose file
   changed on disk is saved as a conflict copy next to the original, the disk
-  version is loaded and nothing is overwritten.
+  version is loaded and nothing is overwritten. While the disk version cannot
+  be loaded, the changes stay in the page and no copy is written.
 
 Examples outside guaranteed native support include arbitrary
 GitHub-Flavoured Markdown tables, YAML frontmatter, leading ATX

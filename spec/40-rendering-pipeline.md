@@ -518,8 +518,10 @@ Visual guidance:
   - Not auto-hidden by timeout.
   - Persists until user dismisses it (`DismissAlerts`) or app exits.
   - Alerts of saves and save conflicts are drawn at once, also without input. Those
-    that arise before a frame has drawn the box share it, one below the other.
-  - Each alert takes at most four lines; the box never exceeds the viewport.
+    that arise before a frame has drawn the box share it, one below the other, also
+    with another alert which replaces them (`20-editor-interaction.md` §4.13).
+  - Each alert takes at most four lines; the box never exceeds the viewport. Alerts of
+    saves and conflicts which are not drawn completely count as not shown yet.
 - **Link-Target Box**:
   - Shown only when a link context is available:
     - Edit mode: cursor is on a link.

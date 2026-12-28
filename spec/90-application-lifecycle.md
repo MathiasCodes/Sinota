@@ -382,6 +382,8 @@ The application uses OS-native file watching (via the `notify` crate) to detect 
    - First classify the file-watcher event:
      - If it matches a pending local save started by Sinota itself, suppress the
        event and do not reload.
+     - If a save of the page is pending and the file does not match it, handle the
+       event after the save has completed (4a).
      - If the page is dirty in memory, do not reload it as a clean page. A
        changed or deleted file of a dirty page is a conflict handled by
        `spec/96-file-reload.md` §4.3: the local version is saved as a conflict
@@ -413,6 +415,10 @@ The application uses OS-native file watching (via the `notify` crate) to detect 
    - A subsequent file-watcher event for that page MUST be treated as Sinota's
      own save, and therefore ignored for reload purposes, if the on-disk file
      matches the pending local-save record.
+   - Any other event for the file of that page MUST wait until the completion of the
+     save has been applied, and is then judged against the base which the save has
+     set. A page with a waiting event is not autosaved again before, so continuous
+     editing cannot defer the event without end. Events of other pages do not wait.
    - When the save completion arrives successfully, the runtime MUST update the
      page's persisted file-signature metadata and clear the pending local-save
      record. If the page was reloaded or moved since the save was prepared, its
@@ -432,7 +438,8 @@ The application uses OS-native file watching (via the `notify` crate) to detect 
      `spec/96-file-reload.md` §4.3 applies: Sinota writes the local version as
      a conflict copy page, loads the disk version into the original page (or
      removes the page if the file was deleted), and does not overwrite the
-     external version.
+     external version. While the disk version cannot be loaded, no copy is
+     written and the page stays dirty.
    - A save of a dirty page does not overwrite changed external file contents.
    - This path does not introduce an interactive conflict prompt in v1.
 

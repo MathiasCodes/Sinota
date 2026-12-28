@@ -389,6 +389,12 @@ Additional runtime rules:
 - Conflict before and after a poll, at the save boundary, by external
   deletion, with several dirty pages, and with a failing copy write: both
   versions survive and unrelated pages save normally (§4.3)
+- Change a file while a save of its page is running: it is loaded after the save, with a
+  copy only if the page was edited since (§4.3)
+- Conflict with a file which cannot be loaded: no copy and one error until it can be, and
+  one copy when quitting or switching the workspace (§4.3)
+- Reject a file because of an alias: one warning until its content or the cause changes, or
+  the file is created again (§4.1)
 
 ### 8.3 Manual Testing
 - Edit file in VS Code while Sinota is running

@@ -377,6 +377,9 @@ Rules:
 - The autosave-triggered batch covers all participating Git roots.
 - Autosave success is independent from Git success.
 - Git work starts only after the autosave write has succeeded.
+- It waits while a page has unsaved text. A page which cannot be saved does not hold it
+  back, unless a change of its file outside Sinota has not been handled yet, for example
+  an open conflict (`96-file-reload.md` §4.3).
 - Git operation batches are not allowed to overlap.
 - Multiple autosaves while a batch is queued or running coalesce into one
   follow-up batch covering the latest saved state.

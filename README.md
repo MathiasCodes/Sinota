@@ -167,6 +167,11 @@ external version. It saves your local version as a new page named
 version and tells you. The same happens if you create a page whose file already
 exists. There is no merge view; compare and merge the two pages yourself.
 
+If the changed file cannot be loaded, for example because it is not valid UTF-8 or
+has an alias of another page, Sinota tells you the reason. Your text stays in the
+page and is kept for recovery, but the page is not saved. Sinota writes the copy
+once the file can be loaded, or when you quit or switch the workspace.
+
 Moving a page to another workspace is refused while its file holds a change made
 outside Sinota that is not loaded yet. Known limit in the Alpha: the move does not
 check the target workspace's format marker.

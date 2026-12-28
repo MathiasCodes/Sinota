@@ -1463,6 +1463,17 @@ Then:
 - Every recovered page is marked dirty
 - The intentional recovery difference is preserved for deterministic saving
 
+### MP8g – Own Save Before A Crash Is No Conflict
+
+Given:
+- A save has written a page, also one which was edited further while the save was running
+- Application exits abnormally before the recovery artifact is updated or removed
+When:
+- Application restarts
+Then:
+- The page has the text of the artifact and no conflict copy is written
+- If another program has changed the file since the save, this is a conflict
+
 ### MP9 – Repair Missing ID
 Given:
 - File contains `((block-id))` reference
