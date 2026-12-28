@@ -8,21 +8,21 @@ before.
 
 ## Next
 
-Analyse and specify package 9 of the backlog defects, what is left on disconnected drives.
-The user has chosen it as the next one. These entries of the backlog belong to the subject;
-which of them are fixed is settled with the user:
+Package 9 of the backlog defects, what is left on disconnected drives, is specified. Its
+tasks in `spec/tasks/` are implemented one after the other in this order, as they touch the
+same files:
 
-- Disconnected drive as a target
-- Pasting while the workspace is disconnected
-- Recovered page without a known file
-- Unsaved text of a workspace opened under another path
-- Drive connected while its empty folder is open
-- Log file on a disconnected drive
-- Reconnected drive is not watched
-- Folder left behind with pages of the same names
+1. `FIX-mount-point`
+2. `FIX-disconnected-target`
+3. `FIX-ask-missing-workspace`
+4. `FIX-recovery-other-path`
+5. `FIX-watch-reconnected-drive`, which requires the first one
+6. `FIX-no-folder-for-log`
+7. `FIX-paste-without-workspace`
 
 ## Waiting for the user
 
+- Agree to the implementation of package 9.
 - Set `jobs = 4` under `[build]` in `~/.cargo/config.toml`, so that builds cannot
   exhaust the memory even if an agent forgets the limit in `AGENTS.md`.
 - Before the next push, run the full `./check.sh` outside the agent sandbox.

@@ -29,6 +29,9 @@ Markdown-only page persistence decision.
 **Robustness rules:**
 - Missing `.sinota/` directory or missing `.sinota/ui_state.toml` is a normal
   empty-state case and must not surface as an error.
+- Opening the workspace creates `.sinota/`. If it is gone later, for example with a
+  disconnected drive (`96-file-reload.md` §4.2), saving the UI state does not create it
+  again and shows no message. The state stays in memory.
 - If `.sinota/ui_state.toml` exists but cannot be parsed fully, Sinota must
   fall back to the last valid subset it can recover per top-level section when
   practical; otherwise it falls back to an empty default for the unreadable
@@ -1284,6 +1287,13 @@ file of its own in the local state directory instead:
   becomes a conflict copy (`96-file-reload.md` §4.3).
 - If fewer than half of the named files exist when the workspace is opened, its drive is
   probably still disconnected. The file is then left alone and a warning names it.
+- A file which names another path is recovered as well if the workspace has probably got
+  this one, for example because its drive has another letter or mount point now. For this,
+  the file must name at least three pages which are not journals, at least three quarters
+  of them must exist in the opened workspace, and fewer than half of them at the path it
+  names. A notice then gives the former path. A page whose file has changed since becomes
+  a conflict copy as usual. Any other file for another path is left alone without a
+  message. A copy of the workspace cannot be told from the workspace itself.
 - If the text can be stored in neither place, an alert says so, once until it can be.
 - If quitting leaves text in the state directory, or can store it nowhere, Sinota says so
   after the terminal is restored (`90-application-lifecycle.md` §4.5).

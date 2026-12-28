@@ -47,10 +47,11 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Foreign file removed by an aborted move**: `undo_move` (`lifecycle.rs`) removes every
   planned target, also one which was not written yet. If a sync client creates a file there
   after the check for existing targets and the move fails, that file is deleted.
-- **Folder left behind with pages of the same names**: a workspace counts as connected if
-  half of its page files exist by name (`most_exist` in `disconnected.rs`). An older copy
-  in the folder left behind is taken for the drive. On Windows this also applies to any
-  used folder in which a drive is mounted, because its identity is not known there.
+- **Used folder left behind on Windows**: if a drive is mounted in a folder instead of having a
+  letter, any page or journal directory in the folder left behind makes the workspace count
+  as connected, and any entry a mount (`disconnected.rs`), because the identity of a folder
+  is not known there. The same applies on Linux to a bind mount within one file system, for
+  the workspace only if half of its page files exist there by name.
 - **Temporary save files in an auto-stash**: `create_scoped_auto_stash` (`stash.rs`) also
   takes `.sinota-save-*.tmp`. If a page is written just then, its save fails and is retried,
   and the temporary file comes back with the stash and is never deleted. Leaving these
@@ -65,31 +66,18 @@ fixed, decided or moved to a task file; Git history is the archive.
 
 ## Wrong index, navigation or interaction
 
-- **Disconnected drive as a target**: moving a page into a subfolder of a disconnected
-  mount, or switching to the mount's folder as a workspace, still creates folders in the
-  empty folder left behind; reconnecting the drive hides them. `lifecycle.rs` compares
-  only the mount folder itself, `workspace_switch.rs` checks nothing. A missing mount
-  folder below a symlinked folder is not recognised either, because only the typed path
-  can be compared.
-- **Pasting while the workspace is disconnected**: `mounts.toml` is gone too, so pasting
-  into a page of a mount fails with "Failed to resolve page asset root", also for plain
-  text, and marks the page as changed. No text is lost.
-- **Recovered page without a known file**: a recovery artifact of an older version has no
-  `base` entry. A page recovered from it can be written into an empty mount from which no
-  other page is loaded, because nothing shows that the drive is disconnected. If such an
-  artifact cannot be read at first, it later replaces text saved meanwhile without a conflict.
-- **Unsaved text of a workspace opened under another path**: the text in the state directory
-  is found by the path of the workspace (`read_fallbacks` in `recovery_fallback.rs`). If
-  the drive gets another letter or mount point, it stays there without a notice.
-- **Drive connected while its empty folder is open**: if Sinota was started in the folder
+- **Page moved to a known workspace without its drive**: if the folder of the target is empty
+  because its drive is disconnected, moving a page there creates a new workspace in it
+  without a question (`ensure_target_workspace_layout` in `lifecycle.rs`). The drive hides
+  the page later. Switching asks in this case (`spec/97` §5.4). Found by reading.
+- **Drive connected while its former folder is open**: if Sinota was started in the folder
   left behind, which holds pages from earlier starts, and the drive is mounted there then,
   the drive counts as disconnected (`is_workspace_disconnected`). Saving fails with an
-  alert, and the text in the state directory is recovered only without the drive.
-- **Log file on a disconnected drive**: the log is still written into the folder left
-  behind, where it creates `.sinota/`.
-- **Reconnected drive is not watched**: the file watcher ends its watch when a drive is
-  unmounted and `file_watcher.rs` never sets it up again. After reconnecting, changes made
-  there outside Sinota are noticed only when the page is saved, until a restart.
+  alert, and the text in the state directory is recovered only without the drive. Reproduced
+  with folders. Without such pages, Sinota asks at the start (`spec/97` §5.4).
+- **Mount of a disconnected workspace**: `mounts.toml` is gone with the workspace, so pages of
+  a mount on another, connected drive cannot be saved either (`page_file_path_for_page` in
+  `pathing.rs`). They stay unsaved until the workspace is back. Found by reading.
 - **Rename only in case on a FAT drive under Linux**: `differs_in_case_only`
   (`pathing.rs`) relies on the canonical path, which keeps the given spelling there. After
   a folder or file is renamed only in case outside Sinota, a false duplicate warning

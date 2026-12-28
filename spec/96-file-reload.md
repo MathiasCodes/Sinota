@@ -140,8 +140,11 @@ its name concerns an earlier file, for example of a page that was deleted and cr
 again, and leaves the page as it is.
 
 **Disconnected drive:** if a mount or the whole workspace is on a drive that is
-disconnected, its files are not deleted. Sinota recognises this while pages with a known
-file are loaded from there:
+disconnected, its files are not deleted. On Linux and macOS, Sinota notes on which mount
+point of the system the folder lay when it was loaded. If that mount point is gone, cannot
+be read or is an ordinary folder now, the drive is disconnected, whatever the folder left
+behind holds. Otherwise, as for a drive letter on Windows, Sinota recognises it while pages
+with a known file are loaded from there:
 - For a mount, its folder is missing, cannot be listed or is completely empty.
 - For the workspace, both the pages and the journals directory are missing. On Linux and
   macOS also if another folder is at its path than the one loaded, and fewer than half of
@@ -153,9 +156,25 @@ Its pages then stay loaded with their unsaved text. Sinota writes no page and no
 copy there and creates no folder for them. Saving a page there fails like any other save
 (§4.4): an alert names the page and the folder, and autosave retries it. Once the drive
 is back, the page is saved, or the change on disk is resolved as a conflict (§4.3).
-Renaming, deleting and moving such a page, pasting an image into it and moving a page
-into such a mount fail without any change. While the workspace itself is disconnected, its
-unsaved text is kept for recovery on the local computer (`95-persistence.md` §10.4).
+Renaming, deleting and moving such a page and pasting an image into it fail without any
+change. So does pasting an image into a page of a mount while `mounts.toml` is gone with
+the workspace. Pasting text works as usual.
+
+A folder of such a drive is no target either. Moving a page into the folder of a
+disconnected mount, or into any folder below it, and switching to such a folder or to one
+of the disconnected workspace fail before anything is saved, created or changed, and the
+dialog names the disconnected folder. This also applies if the path leads there through a
+symbolic link or if the folder is missing.
+
+While the workspace itself is disconnected, its unsaved text is kept for recovery on the
+local computer (`95-persistence.md` §10.4). The log (`90-application-lifecycle.md` §2.1.2)
+and the UI state (`95-persistence.md`, Workspace-Local UI State) create no folder in the
+one left behind.
+
+Once another folder is at the path of a mount or of the workspace, for example because the
+drive is connected again, Sinota watches that one within a few seconds and loads what was
+changed there in the meantime. This follows the rules for any other change outside Sinota.
+
 A mount which was emptied, or a workspace whose two directories were deleted, on purpose
 looks the same; its pages stay until the next start, and a page with unsaved text until
 its folder holds a file again.

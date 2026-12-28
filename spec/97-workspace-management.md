@@ -171,6 +171,11 @@ Rules:
      refusal message inline.
    - `last_opened` and `recent` stay unchanged, so a newer Sinota opens the
      workspace again.
+
+   If the folder of the startup workspace is missing or holds no page file,
+   Sinota also opens the workspace switcher in startup selection mode and
+   asks as described in §5.4. Nothing is created or written, and `last_opened`
+   and `recent` stay unchanged, until the user has answered.
 6. After a workspace has been selected and validated:
    - Set terminal title to "<workspace-name> - Sinota".
    - Ensure workspace directory exists (create if needed).
@@ -202,7 +207,8 @@ Rules:
   list.
 - `Down` on the last recent item moves focus to the path input.
 - `Up` in the path input moves focus back to the recent list.
-- Enter on a recent item switches immediately.
+- Enter on a recent item switches immediately, unless its folder is missing or
+  holds no page file (§5.4).
 - Delete on a selected recent item removes that path from the recent-workspace
   list only; it MUST NOT delete the workspace directory on disk.
 - Removing a recent item updates `workspaces.toml` immediately.
@@ -277,10 +283,27 @@ Restore guarantee after switch:
   refusal message inline and abort the switch before step 1 of §5.3; the
   current workspace stays active and `workspaces.toml` is unchanged. In
   startup selection mode the dialog stays open with the message.
+- If the target lies on a disconnected drive of the current workspace or of one
+  of its mounts, show an inline error which names the disconnected folder and
+  abort the switch before step 1 of §5.3 (`96-file-reload.md` §4.2).
+- If the selected path is a known workspace, that is `last_opened` or an entry
+  of `recent`, and its folder is missing or holds no page file, its drive is
+  probably disconnected. Sinota MUST ask before it creates anything there. This
+  applies to a recent item, to the same path in the path input and at startup.
+  - A page file is a Markdown file which loading would read as a local page or
+    journal. Empty `pages/`, `journals/` and `.sinota/` directories alone, as an
+    earlier start without the drive leaves them, are no page file.
+  - The message names the path and says that its drive may be disconnected. It is
+    shown like the confirmation for a non-empty directory below, with the same
+    actions.
+  - `Enter` checks the folder again. If it holds page files now, the workspace is
+    opened as usual; otherwise Sinota creates a new workspace there.
+  - `Esc` returns to the dialog. The entry stays in the recent list.
 - If the selected path points to a directory that does not exist yet, Sinota
   MAY create it after the user confirms the switch.
 - If the selected path points to an existing empty directory, Sinota MAY treat
-  it as a new workspace without additional confirmation.
+  it as a new workspace without additional confirmation, unless it is a known
+  one (see above).
 - If the selected path points to an existing non-empty directory that already
   looks like a Sinota workspace, Sinota MAY open it directly.
 - If the selected path points to an existing non-empty directory that does not

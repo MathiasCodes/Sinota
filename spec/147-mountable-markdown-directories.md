@@ -290,7 +290,8 @@ validation before becoming visible in the document. Files in the mount's asset
 directory (§6.5) are never pages, neither on startup nor when they appear later.
 
 If the drive of a mount is disconnected while Sinota runs, its pages stay loaded and
-nothing is written into the folder left behind (`96-file-reload.md` §4.2).
+nothing is written into the folder left behind. Once the drive is connected again, Sinota
+watches the mount again (`96-file-reload.md` §4.2).
 
 For mounted roots, event routing MUST use both canonical page key and event path
 identity:

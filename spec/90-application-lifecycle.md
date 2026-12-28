@@ -111,7 +111,9 @@ sinota --log-level info --no-reload
 **Log File Location:**
 - Path: `$WORKSPACE/.sinota/log/sinota.log`
 - Where `$WORKSPACE` is the Sinota data directory (see section 2.1.3)
-- Directory `.sinota/log/` is created automatically if it doesn't exist
+- Directory `.sinota/log/` is created when the workspace is opened. If it is gone later, for
+  example with a disconnected drive (`96-file-reload.md` §4.2), it is not created again:
+  entries are dropped without a message until it is back
 
 **Log File Lifecycle:**
 - On startup: Delete existing log file (fresh start for each session)
