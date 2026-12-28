@@ -3,14 +3,12 @@
 ## Current
 
 Package 7 of the backlog defects, needless conflict copies and lost or repeated alerts, is
-analysed and specified. Its open task files are in `spec/tasks/`. The implemented fixes wait
-for the tests by hand below; the user has passed those of all fixes before.
+implemented and waits for the tests by hand below. The user has passed those of all fixes
+before.
 
 ## Next
 
-Implement the last task of package 7, `FIX-exit-returned-id`, as a simple bugfix.
-
-After it, the user decides on package 9, what is left on disconnected drives.
+The user decides on package 9, what is left on disconnected drives.
 
 ## Waiting for the user
 
@@ -32,6 +30,10 @@ After it, the user decides on package 9, what is left on disconnected drives.
 - Test by hand: type in a page, go on typing over the moment of the autosave and end Sinota
   with `kill -9` right after it. The next start must recover the text, except what was typed
   in the last second, without a conflict copy.
+- Test by hand: copy the file of page A, which has a block with an `id::` line, to page B
+  outside Sinota. Edit B and wait until it is saved without the line. Then edit A, replace
+  its file by one without the ID before the autosave, and quit. The file of B must hold the
+  `id::` line, and the next start must report nothing about B.
 - Run `./check-docker.sh` once; agents have no access to Docker. It has to install
   cargo-deny, and tests which rely on file permissions have to pass or skip as root.
 - Decisions: see the first section of the backlog.

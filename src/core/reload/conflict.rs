@@ -313,10 +313,12 @@ fn copy_for_conflict(
 
 /// Resolve a save conflict without any runtime state: write the conflict
 /// copy, then load the disk version into the original page (or remove it when
-/// its file is gone). Used where the application is about to leave the
-/// document, for example at shutdown or a workspace switch.
+/// its file is gone). Used at shutdown, where the application is about to leave
+/// the document.
 ///
-/// On a failed copy write nothing changes and the page stays dirty.
+/// On a failed copy write nothing changes and the page stays dirty. Released
+/// block IDs are not given back: the caller does that once, after its last
+/// resolution.
 pub fn resolve_conflict_headless(
     document: &mut Document,
     page_key: &PageKey,
@@ -337,7 +339,6 @@ pub fn resolve_conflict_headless(
         }
         SaveConflictKind::Unreadable => {}
     }
-    return_released_block_ids(document, workspace_dir, &config.persistence);
     Ok(copy)
 }
 

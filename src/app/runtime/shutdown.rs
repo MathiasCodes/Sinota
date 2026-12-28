@@ -1,20 +1,26 @@
+use std::collections::HashSet;
 use std::path::Path;
 
 use crate::app::runtime::state::AppRuntimeState;
 use crate::core::commands::CommandExecutor;
 use crate::core::config::AppConfig;
-use crate::core::document::Document;
+use crate::core::document::{Document, PageKey};
 use crate::core::logging::LogLevel;
 use crate::core::persistence::{
-    PersistenceError, RunningSaves, SaveConflictKind, SaveReport, is_new_page_without_text,
-    save_dirty_pages,
+    PersistenceError, RunningSaves, SaveConflictKind, SaveFailure, SaveReport,
+    is_new_page_without_text, prepare_page_save, return_released_block_ids, save_dirty_pages,
+    save_page,
 };
 
-use super::recovery_store::{exit_message, prepare_dirty_saves, saved_contents, store_recovery};
+use super::recovery_store::{
+    RecoveryState, exit_message, prepare_dirty_saves, saved_contents, store_recovery,
+};
 use super::save_pipeline::flush_autosave_pipeline;
 
 type ShutdownSaveDirtyPagesFn =
     fn(&mut Document, &Path, &AppConfig) -> Result<SaveReport, PersistenceError>;
+pub(super) type ShutdownSavePageFn =
+    fn(&mut Document, &PageKey, &Path, &AppConfig) -> Result<SaveReport, PersistenceError>;
 
 /// Save what is unsaved. Returns what the user has to know after the terminal
 /// is restored, if text could not be stored in the workspace.
@@ -30,15 +36,18 @@ pub(crate) fn process_shutdown(
         executor,
         runtime_state,
         save_dirty_pages,
+        save_page,
     )
 }
 
-fn process_shutdown_with_save_dirty_pages(
+/// [`process_shutdown`] with the two writes of pages given by the caller.
+pub(super) fn process_shutdown_with_save_dirty_pages(
     config: &AppConfig,
     workspace_dir: &Path,
     executor: &mut CommandExecutor,
     runtime_state: &mut AppRuntimeState,
     save_dirty_pages_fn: ShutdownSaveDirtyPagesFn,
+    save_page_fn: ShutdownSavePageFn,
 ) -> Option<String> {
     #[cfg(feature = "perf")]
     crate::log_event!(
@@ -126,6 +135,15 @@ fn process_shutdown_with_save_dirty_pages(
                     ),
                 }
             }
+            save_returned_ids(
+                &mut executor.document,
+                workspace_dir,
+                config,
+                &mut runtime_state.recovery,
+                &settled_pages,
+                &mut report,
+                save_page_fn,
+            );
             if report.saved_pages > 0 {
                 crate::log_event!(
                     LogLevel::Info,
@@ -178,6 +196,64 @@ fn process_shutdown_with_save_dirty_pages(
     message
 }
 
+/// Give back the IDs which the conflict resolutions have released and write
+/// the pages which lack the `id::` line (spec/95-persistence.md section 10.3).
+/// No other page is written again. As before any save, the artifact holds the
+/// text of these writes first (section 10.4).
+fn save_returned_ids(
+    document: &mut Document,
+    workspace_dir: &Path,
+    config: &AppConfig,
+    recovery: &mut RecoveryState,
+    settled_pages: &HashSet<PageKey>,
+    report: &mut SaveReport,
+    save_page_fn: ShutdownSavePageFn,
+) {
+    let returned = return_released_block_ids(document, workspace_dir, &config.persistence);
+    let pages: HashSet<PageKey> = returned
+        .into_iter()
+        .map(|id| id.page_key)
+        .filter(|key| !settled_pages.contains(key))
+        .filter(|key| document.get_page(key).is_some_and(|page| page.dirty))
+        .collect();
+    if pages.is_empty() {
+        return;
+    }
+    // A page which cannot be prepared is reported by its save.
+    let saves: Vec<_> = pages
+        .iter()
+        .filter_map(|key| prepare_page_save(document, key, workspace_dir, config).ok())
+        .collect();
+    // The result is left to the store after the writes, which also follows a
+    // failure here.
+    let _ = store_recovery(
+        config,
+        workspace_dir,
+        document,
+        recovery,
+        settled_pages,
+        &saved_contents(&saves),
+    );
+    report.extend_warnings(saves.into_iter().flat_map(|save| save.warnings).collect());
+    for page_key in &pages {
+        // A page which is not written stays dirty and goes into the artifact.
+        let error = match save_page_fn(document, page_key, workspace_dir, config) {
+            Ok(saved) if saved.conflicts.is_empty() => {
+                document.mark_page_clean(page_key);
+                report.saved_pages += 1;
+                report.extend_warnings(saved.warnings);
+                continue;
+            }
+            Ok(_) => "the page file changed on disk".to_string(),
+            Err(error) => error.to_string(),
+        };
+        report.failed.push(SaveFailure {
+            page_key: page_key.clone(),
+            error,
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
@@ -188,11 +264,9 @@ mod tests {
     use super::*;
     use crate::app::runtime::state::AppRuntimeState;
     use crate::core::config::AppConfig;
-    use crate::core::document::{Document, PageKey};
     use crate::core::index::LinkIndex;
     use crate::core::persistence::{
-        PersistenceError, SaveReport, recover_dirty_pages, recovery_artifact_path_for_tests,
-        write_recovery_artifact,
+        recover_dirty_pages, recovery_artifact_path_for_tests, write_recovery_artifact,
     };
 
     fn setup_dirty_runtime(
@@ -326,6 +400,7 @@ mod tests {
             &mut executor,
             &mut runtime_state,
             keep_artifact_and_save,
+            save_page,
         );
 
         let stored = std::fs::read(workspace.path().join("artifact-before-save.json")).unwrap();
@@ -370,6 +445,7 @@ mod tests {
             &mut executor,
             &mut runtime_state,
             simulated_partial_shutdown_save_failure,
+            save_page,
         );
 
         assert!(

@@ -1,15 +1,19 @@
 //! A copy of a page file gets its block IDs back once the original is gone
 //! (`spec/95-persistence.md` §10.3).
 
+use std::path::Path;
+
 use crate::app::runtime::command_execution::execute_command;
-use crate::app::runtime::shutdown::process_shutdown;
+use crate::app::runtime::shutdown::{process_shutdown, process_shutdown_with_save_dirty_pages};
 use crate::app::runtime::state::PendingLocalSave;
 use crate::app::workspace_open::prepare_workspace_open;
 use crate::core::commands::{Command, EditorMode};
 use crate::core::cursor::Cursor;
-use crate::core::document::BlockId;
+use crate::core::document::{BlockId, Document};
 use crate::core::navigation_history::HistoryEntry;
-use crate::core::persistence::save_dirty_pages;
+use crate::core::persistence::{
+    PersistenceError, SaveReport, recovery_artifact_path_for_tests, save_dirty_pages, save_page,
+};
 use crate::core::view_mode::ViewMode;
 use crate::core::view_state::{PaneViewState, ViewState, ViewTarget};
 
@@ -531,6 +535,199 @@ fn id_given_back_at_shutdown_is_in_the_file_after_the_next_start() {
         .document;
     save_dirty_pages(&mut document, &session.root, &session.config).unwrap();
     assert_eq!(session.file("pages/New.md"), edited("my text"));
+}
+
+/// `B` holds a copy of the block of `A` and was saved without its `id::` line.
+/// `A` has unsaved text, and its file has been replaced by one without the ID.
+fn replaced_original(copy: &str) -> Session {
+    let original = original();
+    let files = [("pages/A.md", original.as_str()), (copy, original.as_str())];
+    let mut session = Session::with_files(&files, "a");
+    session.config.git.enabled = false;
+    insert_and_save(&mut session, "b", "my ");
+    assert_eq!(session.file(copy), "- my text\n");
+    let key = PageKey::from_name("a");
+    let document = &mut session.executor.document;
+    let block = document.get_block_mut(&block_id(ID)).unwrap();
+    block.insert_text(0, "unsaved ");
+    document.mark_page_dirty(&key);
+    std::fs::write(session.root.join("pages/A.md"), "- other\n").unwrap();
+    session
+}
+
+fn quit(session: &mut Session) {
+    process_shutdown(
+        &session.config,
+        &session.root,
+        &mut session.executor,
+        &mut session.runtime_state,
+    );
+}
+
+fn conflict_copy_files(session: &Session, folder: &str) -> Vec<String> {
+    std::fs::read_dir(session.root.join(folder))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.to_string_lossy().contains("(conflict "))
+        .map(|path| std::fs::read_to_string(path).unwrap())
+        .collect()
+}
+
+fn has_artifact(session: &Session) -> bool {
+    recovery_artifact_path_for_tests(&session.root).exists()
+}
+
+#[test]
+fn id_given_back_by_a_resolution_at_shutdown_is_saved() {
+    for copy in ["pages/B.md", "kb/B.md"] {
+        let mut session = replaced_original(copy);
+
+        quit(&mut session);
+
+        assert_eq!(session.file(copy), edited("my text"));
+        assert_eq!(session.file("pages/A.md"), "- other\n");
+        assert_eq!(conflict_copy_files(&session, "pages"), ["- unsaved text\n"]);
+        assert!(!has_artifact(&session), "{copy}");
+    }
+}
+
+fn add_unsaved_text_to_copy(session: &mut Session) {
+    let block = root_block(session, "b");
+    let document = &mut session.executor.document;
+    document
+        .get_block_mut(&block)
+        .unwrap()
+        .insert_text(0, "local ");
+    document.mark_page_dirty(&PageKey::from_name("b"));
+}
+
+#[test]
+fn unsaved_text_of_the_copy_is_saved_with_the_returned_id() {
+    let mut session = replaced_original("pages/B.md");
+    add_unsaved_text_to_copy(&mut session);
+
+    quit(&mut session);
+
+    assert_eq!(session.file("pages/B.md"), edited("local my text"));
+    assert_eq!(conflict_copy_files(&session, "pages"), ["- unsaved text\n"]);
+    assert!(!has_artifact(&session));
+}
+
+const ARTIFACT_BEFORE_WRITE: &str = "artifact-before-write.json";
+
+/// Keep a copy of the artifact as it is when a returned ID is written.
+fn keep_artifact_and_save_page(
+    document: &mut Document,
+    page_key: &PageKey,
+    workspace_dir: &Path,
+    config: &AppConfig,
+) -> Result<SaveReport, PersistenceError> {
+    std::fs::copy(
+        recovery_artifact_path_for_tests(workspace_dir),
+        workspace_dir.join(ARTIFACT_BEFORE_WRITE),
+    )?;
+    save_page(document, page_key, workspace_dir, config)
+}
+
+#[test]
+fn end_after_the_write_of_a_returned_id_recovers_without_a_conflict() {
+    let mut session = replaced_original("pages/B.md");
+    add_unsaved_text_to_copy(&mut session);
+    process_shutdown_with_save_dirty_pages(
+        &session.config,
+        &session.root,
+        &mut session.executor,
+        &mut session.runtime_state,
+        save_dirty_pages,
+        keep_artifact_and_save_page,
+    );
+    // Sinota ends right after that write: its artifact is the last one.
+    let artifact = recovery_artifact_path_for_tests(&session.root);
+    std::fs::create_dir_all(artifact.parent().unwrap()).unwrap();
+    std::fs::rename(session.root.join(ARTIFACT_BEFORE_WRITE), artifact).unwrap();
+
+    let mut document = prepare_workspace_open(&session.root, &session.config)
+        .unwrap()
+        .document;
+    save_dirty_pages(&mut document, &session.root, &session.config).unwrap();
+
+    assert_eq!(conflict_copy_files(&session, "pages"), ["- unsaved text\n"]);
+    assert_eq!(session.file("pages/B.md"), edited("local my text"));
+}
+
+#[cfg(unix)]
+#[test]
+fn copy_which_cannot_be_written_at_shutdown_is_kept_for_recovery() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mut session = replaced_original("kb/B.md");
+    let kb = session.root.join("kb");
+    let set_mode =
+        |mode| std::fs::set_permissions(&kb, std::fs::Permissions::from_mode(mode)).unwrap();
+    set_mode(0o555);
+    // Privileged users write regardless.
+    if std::fs::write(kb.join("probe"), "x").is_ok() {
+        set_mode(0o755);
+        return;
+    }
+
+    quit(&mut session);
+
+    set_mode(0o755);
+    assert_eq!(session.file("kb/B.md"), "- my text\n");
+    assert!(is_dirty(&session, "b"));
+    let mut document = prepare_workspace_open(&session.root, &session.config)
+        .unwrap()
+        .document;
+    save_dirty_pages(&mut document, &session.root, &session.config).unwrap();
+    assert_eq!(session.file("kb/B.md"), edited("my text"));
+}
+
+#[test]
+fn copy_changed_outside_is_not_overwritten_at_shutdown() {
+    for unsaved in [false, true] {
+        let mut session = replaced_original("pages/B.md");
+        if unsaved {
+            add_unsaved_text_to_copy(&mut session);
+        }
+        std::fs::write(session.root.join("pages/B.md"), "- external\n").unwrap();
+
+        quit(&mut session);
+
+        assert_eq!(session.file("pages/B.md"), "- external\n", "{unsaved}");
+        let mut copies = conflict_copy_files(&session, "pages");
+        copies.sort();
+        let mut expected = vec!["- unsaved text\n"];
+        if unsaved {
+            expected.insert(0, "- local my text\n");
+        }
+        assert_eq!(copies, expected, "{unsaved}");
+        assert!(!has_artifact(&session), "{unsaved}");
+    }
+}
+
+#[test]
+fn shutdown_without_a_returned_id_writes_no_page_again() {
+    let files = [("pages/A.md", "- a\n"), ("pages/B.md", "- b\n")];
+    let mut session = Session::with_files(&files, "a");
+    session.config.git.enabled = false;
+    for key in ["a", "b"] {
+        let block = root_block(&session, key);
+        let document = &mut session.executor.document;
+        document
+            .get_block_mut(&block)
+            .unwrap()
+            .insert_text(0, "local ");
+        document.mark_page_dirty(&PageKey::from_name(key));
+    }
+    std::fs::write(session.root.join("pages/A.md"), "- external\n").unwrap();
+
+    quit(&mut session);
+
+    assert_eq!(session.file("pages/A.md"), "- external\n");
+    assert_eq!(session.file("pages/B.md"), "- local b\n");
+    assert_eq!(conflict_copy_files(&session, "pages"), ["- local a\n"]);
+    assert!(!has_artifact(&session));
 }
 
 #[test]
