@@ -44,6 +44,11 @@ pub fn adopt_written_file(
     if base.is_some() && !page.dirty {
         return;
     }
+    // A file in the folder which a disconnected drive leaves behind is not that
+    // of the page.
+    if super::disconnected_folder(document, page, workspace_dir, config).is_some() {
+        return;
+    }
     let Ok(path) = page_file_path_for_page(page, workspace_dir, config, false) else {
         return;
     };

@@ -12,9 +12,8 @@ Package 9 of the backlog defects, what is left on disconnected drives, is being 
 The user has agreed to it. Its tasks in `spec/tasks/` follow one after the other in this
 order, as they touch the same files:
 
-1. `FIX-watch-reconnected-drive`
-2. `FIX-no-folder-for-log`
-3. `FIX-paste-without-workspace`
+1. `FIX-no-folder-for-log`
+2. `FIX-paste-without-workspace`
 
 ## Waiting for the user
 
@@ -30,6 +29,11 @@ order, as they touch the same files:
   the drive before the autosave and quit. Mount it at another path, or give it another drive
   letter on Windows, and open the workspace there. The text must be recovered, and a notice
   must give the former path.
+- Test by hand on Linux and Windows: open a workspace in a subfolder of a USB drive and remove
+  the drive. Change one page file and add another on a second computer, or on this one with
+  the drive mounted elsewhere. Connect the drive at its former place: within a few seconds,
+  both must appear without a restart, and so must a later change. Repeat it with a mount
+  whose folder is on the drive.
 - Test by hand on Windows: remove a drive which holds the folder of a mount, then move a page
   into a folder on it and switch to that folder. Both dialogs must name the disconnected
   folder. Switching between connected workspaces must work as before.

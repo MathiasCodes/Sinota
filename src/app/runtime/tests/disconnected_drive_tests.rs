@@ -458,6 +458,141 @@ fn gone_mount_point_protects_a_workspace_folder_left_with_files() {
 }
 
 #[cfg(unix)]
+fn base_of(fixture: &Fixture, name: &str) -> Option<crate::core::document::FileSignature> {
+    let document = &fixture.executor.document;
+    document.get_page(&key(name)).unwrap().file_signature
+}
+
+#[cfg(unix)]
+#[test]
+fn nothing_is_loaded_from_the_folder_left_behind() {
+    let owned = format!("- owned\n  id:: {ID}\n");
+    for of_workspace in [false, true] {
+        let case = format!("workspace: {of_workspace}");
+        let prefix = if of_workspace { "ws/pages" } else { "drive" };
+        let paths = ["Dirty", "Clean", "Owner"].map(|name| format!("{prefix}/{name}.md"));
+        let mut fixture = Fixture::new(&[
+            (&paths[0], "- dirty\n"),
+            (&paths[1], "- clean\n"),
+            (&paths[2], &owned),
+        ]);
+        let (root, pages) = if of_workspace {
+            let workspace = fixture.workspace.clone();
+            (workspace.clone(), workspace.join("pages"))
+        } else {
+            (fixture.drive.clone(), fixture.drive.clone())
+        };
+        fixture.edit("Dirty");
+        fixture.note_mount_point((!of_workspace).then_some("kb"));
+        let base = base_of(&fixture, "Dirty");
+        disconnect(&root, true);
+        fs::create_dir_all(&pages).unwrap();
+        // What a save would write, an older text, a file which no page has and
+        // one which lost its ID.
+        let left = [
+            ("Dirty", "- my dirty\n"),
+            ("Clean", "- stale\n"),
+            ("Unknown", "- unknown\n"),
+            ("Owner", "- disowned\n"),
+        ];
+        for (name, content) in left {
+            fs::write(pages.join(format!("{name}.md")), content).unwrap();
+        }
+
+        register_save_conflict(
+            &mut fixture.runtime_state,
+            &key("Dirty"),
+            crate::core::persistence::SaveConflictKind::Modified,
+        );
+        fixture
+            .runtime_state
+            .pending_file_events
+            .push_back(FileEvent::FolderChanged(root.clone()));
+        for (name, _) in left {
+            fixture.modified(name, &pages.join(format!("{name}.md")));
+        }
+        // A file of a connected folder which holds the ID of an unmounted page.
+        let elsewhere = if of_workspace {
+            &fixture.drive
+        } else {
+            &fixture.workspace
+        };
+        let elsewhere = elsewhere.join(if of_workspace {
+            "Taker.md"
+        } else {
+            "pages/Taker.md"
+        });
+        fs::write(&elsewhere, &owned).unwrap();
+        fixture.modified("Taker", &elsewhere);
+        fixture.ticks();
+        fixture.autosave();
+        fixture.ticks();
+
+        assert_eq!(fixture.text("Dirty").as_deref(), Some("my dirty"), "{case}");
+        assert_eq!(fixture.text("Clean").as_deref(), Some("clean"), "{case}");
+        assert_eq!(fixture.text("Owner").as_deref(), Some("owned"), "{case}");
+        assert_eq!(fixture.text("Unknown"), None, "{case}");
+        assert!(fixture.dirty("Dirty"), "{case}");
+        assert_eq!(base_of(&fixture, "Dirty"), base, "{case}");
+        for (name, content) in left {
+            let file = fs::read_to_string(pages.join(format!("{name}.md"))).unwrap();
+            assert_eq!(file, content, "{case}");
+        }
+        assert_eq!(names(&pages).len(), left.len(), "{case}");
+
+        fs::remove_file(&elsewhere).unwrap();
+        reconnect(&root);
+        fixture.mount_again();
+        fs::write(pages.join("Clean.md"), "- external\n").unwrap();
+        fs::write(pages.join("Unknown.md"), "- new\n").unwrap();
+        fixture
+            .runtime_state
+            .pending_file_events
+            .push_back(FileEvent::FolderChanged(root.clone()));
+        fixture.ticks();
+        fixture.autosave();
+
+        assert_eq!(fixture.text("Clean").as_deref(), Some("external"), "{case}");
+        assert_eq!(fixture.text("Unknown").as_deref(), Some("new"), "{case}");
+        let file = fs::read_to_string(pages.join("Dirty.md")).unwrap();
+        assert_eq!(file, "- my dirty\n", "{case}");
+        assert!(!fixture.dirty("Dirty"), "{case}");
+    }
+}
+
+/// Another folder replaces the workspace and is filled little by little, so
+/// that it counts as connected only once half of the loaded files are there.
+#[cfg(unix)]
+#[test]
+fn replaced_workspace_filled_in_steps_is_scanned_once_it_counts_as_connected() {
+    let mut fixture = Fixture::new(&[
+        ("ws/pages/A.md", "- a\n"),
+        ("ws/pages/B.md", "- b\n"),
+        ("ws/pages/C.md", "- c\n"),
+        ("ws/pages/D.md", "- d\n"),
+    ]);
+    let pages = fixture.workspace.join("pages");
+    disconnect(&fixture.workspace, true);
+    fs::create_dir(&pages).unwrap();
+    fs::write(pages.join("A.md"), "- new a\n").unwrap();
+    fixture.modified("A", &pages.join("A.md"));
+    fixture.ticks();
+    assert_eq!(fixture.text("A").as_deref(), Some("a"));
+
+    // Nothing reports these files.
+    for name in ["B", "C"] {
+        fs::write(pages.join(format!("{name}.md")), format!("- new {name}\n")).unwrap();
+    }
+    fixture.runtime_state.skipped_events.check_now();
+    fixture.ticks();
+
+    assert_eq!(fixture.text("A").as_deref(), Some("new a"));
+    assert_eq!(fixture.text("B").as_deref(), Some("new B"));
+    assert_eq!(fixture.text("C").as_deref(), Some("new C"));
+    assert_eq!(fixture.text("D"), None);
+}
+
+#[cfg(unix)]
 #[test]
 fn noted_mount_point_decides_without_a_known_page_and_only_once_it_is_gone() {
     let mut fixture = Fixture::new(&[]);

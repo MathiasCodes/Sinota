@@ -16,9 +16,9 @@ use crate::core::index::LinkIndex;
 use crate::core::logging::LogLevel;
 use crate::core::persistence::{
     PagePlaces, SaveConflictKind, adopt_written_file, detect_page_conflict, differs_in_case_only,
-    disconnected_folder, display_name_from_filename, file_signature_from_path,
-    is_externally_modified, is_new_page_without_text, page_file_path_for_page,
-    read_external_modification,
+    disconnected_folder, disconnected_folder_around, display_name_from_filename,
+    file_signature_from_path, is_externally_modified, is_new_page_without_text,
+    page_file_path_for_page, read_external_modification,
 };
 use crate::core::reload::{ConflictCopy, ReloadError, handle_deleted_page, import_new_page};
 use crate::core::syntax::SyntaxHighlighter;
@@ -77,8 +77,24 @@ pub(crate) fn process_background_tick(
 
     if let Some(watcher) = runtime_state.file_watcher.as_ref() {
         while let Some(event) = watcher.try_recv() {
+            // Folders in each other report a deletion twice. Two of them
+            // would confirm each other without a pause.
+            if matches!(event, FileEvent::Deleted(_))
+                && runtime_state.pending_file_events.contains(&event)
+            {
+                continue;
+            }
             runtime_state.pending_file_events.push_back(event);
         }
+    }
+
+    for folder in runtime_state.skipped_events.take_connected(|file| {
+        disconnected_folder_around(&executor.document, workspace_dir, &config.persistence, file)
+            .is_some()
+    }) {
+        runtime_state
+            .pending_file_events
+            .push_back(FileEvent::FolderChanged(folder));
     }
 
     runtime_state.tick_places = None;
@@ -825,6 +841,25 @@ fn handle_modified_page_event(
     let page_key = PageKey::from_canonical(page_key_str.to_string());
     let mut suppress_duplicate_flash = false;
     let mut conflict_notice: Option<(String, ConflictCopy)> = None;
+
+    // Nothing is read from the folder which a disconnected drive leaves behind.
+    // The folder is scanned once it no longer counts as disconnected.
+    if let Some(folder) = disconnected_folder_around(
+        &executor.document,
+        workspace_dir,
+        &config.persistence,
+        event_file_path,
+    ) {
+        runtime_state.skipped_events.note(folder, event_file_path);
+        crate::log_event!(
+            LogLevel::Debug,
+            "EXTERNAL_EVENT_SUPPRESSED",
+            "event" => "modify",
+            "page" => page_key.as_str(),
+            "reason" => "disconnected_drive"
+        );
+        return;
+    }
 
     // The watcher also reports files which a former `.gitignore` did not
     // exclude. By the present one, only the file of a loaded page counts.

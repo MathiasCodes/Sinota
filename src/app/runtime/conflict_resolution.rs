@@ -215,7 +215,7 @@ pub(crate) fn queue_due_conflict_resolutions(
                 end_conflict(executor, runtime_state, &page_key);
             }
             // Released, so that the next save reports the page as failed.
-            Some(SaveConflictKind::Deleted)
+            Some(_)
                 if disconnected_folder(
                     &executor.document,
                     page,

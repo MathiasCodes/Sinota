@@ -7,14 +7,26 @@ use notify::event::{ModifyKind, RemoveKind};
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 
 use crate::core::config::PersistenceConfig;
-use crate::core::document::PageKey;
+use crate::core::document::{LoadedWorkspace, PageKey};
 use crate::core::mounts::WorkspaceMount;
 use crate::core::persistence::{PagePlaces, display_name_from_filename, is_staged_save_file};
 use std::time::{Duration, Instant};
+
+#[cfg(test)]
+#[path = "file_watcher_reconnect_tests.rs"]
+mod reconnect_tests;
+
+/// How often the watcher looks for another folder at the path of a root.
+const ROOT_CHECK_INTERVAL: Duration = Duration::from_secs(2);
+
+/// How long the end of the thread of the watcher is waited for. It can hang in
+/// the file system, for example on a network drive which does not answer.
+const SHUTDOWN_PATIENCE: Duration = Duration::from_millis(500);
 
 /// File system event for a page
 #[derive(Debug, Clone)]
@@ -76,7 +88,9 @@ impl std::hash::Hash for FileEvent {
 /// events for the files which loading would read, for folders which may hold
 /// such files, and for a changed `.gitignore`. Files excluded only by a changed
 /// one are still reported, because they can belong to loaded pages. Runs in a
-/// background thread to never block the main event loop.
+/// background thread to never block the main event loop. If another folder is
+/// at the path of the workspace or of a mount, for example as its drive was
+/// connected again, that one is watched and reported as changed.
 pub struct FileWatcher {
     /// Receiver for file events from background thread
     receiver: Receiver<FileEvent>,
@@ -84,6 +98,8 @@ pub struct FileWatcher {
     thread_handle: Option<JoinHandle<()>>,
     /// Shutdown signal for the background thread; dropping it also ends the thread
     shutdown_sender: Option<Sender<()>>,
+    /// Disconnected once the background thread has ended.
+    ended_receiver: Receiver<()>,
     #[cfg(test)]
     workspace_dir: PathBuf,
 }
@@ -100,6 +116,13 @@ impl FileWatcher {
     /// Returns `Err` if the watcher cannot be initialized (e.g., platform not supported,
     /// permission denied, etc.).
     pub fn new(config: FileWatcherConfig<'_>) -> Result<Self, String> {
+        Self::with_check_interval(config, ROOT_CHECK_INTERVAL)
+    }
+
+    fn with_check_interval(
+        config: FileWatcherConfig<'_>,
+        check_interval: Duration,
+    ) -> Result<Self, String> {
         // Create channel for events from background thread to main thread
         let (sender, receiver) = channel();
 
@@ -113,9 +136,11 @@ impl FileWatcher {
         let debounce_ms = config.debounce_ms;
 
         let (shutdown_sender, shutdown_receiver) = channel::<()>();
+        let (ended_sender, ended_receiver) = channel::<()>();
 
         // Spawn background thread for file watching with debouncing
         let thread_handle = thread::spawn(move || {
+            let _ended = ended_sender;
             // Create the watcher in the background thread
             let watch_config = WatcherDebounceConfig {
                 places,
@@ -126,13 +151,16 @@ impl FileWatcher {
                 debounce_ms,
             };
             match create_watcher_with_debouncing(watch_config) {
-                Ok(_watcher) => {
-                    // Keep the watcher alive by holding it in scope
-                    // The watcher runs in its own internal thread and sends events
-                    // Block on a dedicated shutdown channel until a signal arrives
+                Ok(mut watched) => {
+                    // The watcher runs in its own internal thread and sends events.
+                    // Wait on a dedicated shutdown channel until a signal arrives
                     // or the sender is dropped. Unlike thread parking, this cannot
                     // be consumed by blocking calls made during watcher setup.
-                    let _ = shutdown_receiver.recv();
+                    while shutdown_receiver.recv_timeout(check_interval)
+                        == Err(RecvTimeoutError::Timeout)
+                    {
+                        watched.check();
+                    }
                     // The watcher is dropped here and the thread exits
                 }
                 Err(err) => {
@@ -150,6 +178,7 @@ impl FileWatcher {
             receiver,
             thread_handle: Some(thread_handle),
             shutdown_sender: Some(shutdown_sender),
+            ended_receiver,
             #[cfg(test)]
             workspace_dir: workspace_dir_for_tests,
         })
@@ -177,15 +206,21 @@ impl FileWatcher {
 
     /// Shutdown the file watcher gracefully
     ///
-    /// Signals the background thread and waits for it to exit.
-    /// This should be called before the application exits.
-    pub fn shutdown(mut self) {
-        if let Some(sender) = self.shutdown_sender.take() {
-            // A send error means the thread already exited; nothing to signal.
-            let _ = sender.send(());
-        }
-        if let Some(handle) = self.thread_handle.take() {
-            // Wait for the thread to finish
+    /// Signals the background thread and waits for it to exit, as dropping the
+    /// watcher does. This should be called before the application exits.
+    pub fn shutdown(self) {
+        drop(self);
+    }
+}
+
+impl Drop for FileWatcher {
+    /// A thread which does not end in time is left behind. What it still
+    /// reports goes nowhere, as the receiver is dropped.
+    fn drop(&mut self) {
+        self.shutdown_sender.take();
+        if self.ended_receiver.recv_timeout(SHUTDOWN_PATIENCE) != Err(RecvTimeoutError::Timeout)
+            && let Some(handle) = self.thread_handle.take()
+        {
             let _ = handle.join();
         }
     }
@@ -209,73 +244,187 @@ struct WatcherDebounceConfig {
     debounce_ms: u64,
 }
 
-fn create_watcher_with_debouncing(
-    config: WatcherDebounceConfig,
-) -> Result<RecommendedWatcher, String> {
+fn create_watcher_with_debouncing(config: WatcherDebounceConfig) -> Result<WatchedRoots, String> {
     // Create internal channel for raw events from notify
     let (raw_sender, raw_receiver) = channel::<FileEvent>();
 
     let WatcherDebounceConfig {
-        mut places,
+        places,
         workspace_dir,
         mounts,
         config_path,
         sender,
         debounce_ms,
     } = config;
-    let event_config_path = config_path.clone();
-
-    // Create watcher with event handler that sends to internal channel
-    let mut watcher = RecommendedWatcher::new(
-        move |res: Result<Event, notify::Error>| {
-            if let Ok(event) = res {
-                handle_event(
-                    &mut places,
-                    event_config_path.as_deref(),
-                    event,
-                    &raw_sender,
-                );
-            }
-        },
-        notify::Config::default(),
-    )
-    .map_err(|e| format!("Failed to create file watcher: {}", e))?;
-
-    // Watch the workspace directory recursively
-    watcher
-        .watch(&workspace_dir, RecursiveMode::Recursive)
-        .map_err(|e| {
-            format!(
-                "Failed to watch directory '{}': {}",
-                workspace_dir.display(),
-                e
-            )
-        })?;
-
-    for mount in &mounts {
+    let places = Arc::new(Mutex::new(places));
+    // The workspace and then the mounts, each with a watcher of its own.
+    let folders = std::iter::once((&workspace_dir, "directory"))
+        .chain(mounts.iter().map(|mount| (&mount.path, "mount directory")));
+    let mut roots = Vec::new();
+    for (path, kind) in folders {
+        let mut watcher = new_watcher(&places, config_path.as_deref(), &raw_sender)
+            .map_err(|e| format!("Failed to create file watcher: {}", e))?;
+        // Read before watching: a folder which takes its place meanwhile differs.
+        let folder_id = LoadedWorkspace::folder_id_of(path);
         watcher
-            .watch(&mount.path, RecursiveMode::Recursive)
-            .map_err(|e| {
-                format!(
-                    "Failed to watch mount directory '{}': {}",
-                    mount.path.display(),
-                    e
-                )
-            })?;
+            .watch(path, RecursiveMode::Recursive)
+            .map_err(|e| format!("Failed to watch {} '{}': {}", kind, path.display(), e))?;
+        roots.push(WatchedRoot {
+            path: path.clone(),
+            watcher,
+            folder_id,
+            lost: false,
+            failure_logged: false,
+        });
     }
 
-    if let Some(config_path) = config_path.as_deref()
-        && let Some(config_watch_root) = config_watch_root(config_path)
-    {
-        let _ = watcher.watch(&config_watch_root, RecursiveMode::NonRecursive);
-    }
+    let config_watcher = watch_config_root(&places, config_path.as_deref(), &raw_sender);
 
     // Spawn debouncing thread
     thread::spawn(move || {
         debounce_events(raw_receiver, sender, debounce_ms);
     });
 
-    Ok(watcher)
+    Ok(WatchedRoots {
+        roots,
+        config_watcher,
+        config_path,
+        places,
+        sender: raw_sender,
+    })
+}
+
+/// A watcher, which watches nothing yet, with its event handler.
+fn new_watcher(
+    places: &Arc<Mutex<PagePlaces>>,
+    config_path: Option<&Path>,
+    sender: &Sender<FileEvent>,
+) -> notify::Result<RecommendedWatcher> {
+    let places = Arc::clone(places);
+    let config_path = config_path.map(Path::to_path_buf);
+    let sender = sender.clone();
+    RecommendedWatcher::new(
+        move |res: Result<Event, notify::Error>| {
+            if let Ok(event) = res {
+                handle_event(
+                    &mut places.lock().unwrap_or_else(PoisonError::into_inner),
+                    config_path.as_deref(),
+                    event,
+                    &sender,
+                );
+            }
+        },
+        notify::Config::default(),
+    )
+}
+
+/// A watcher of the folder of the configuration file, if that can be watched.
+fn watch_config_root(
+    places: &Arc<Mutex<PagePlaces>>,
+    config_path: Option<&Path>,
+    sender: &Sender<FileEvent>,
+) -> Option<RecommendedWatcher> {
+    let config_root = config_path.and_then(config_watch_root)?;
+    let mut watcher = new_watcher(places, config_path, sender).ok()?;
+    watcher
+        .watch(&config_root, RecursiveMode::NonRecursive)
+        .ok()?;
+    Some(watcher)
+}
+
+/// The running watchers. If folders lie in each other, or a link leads from one
+/// into another, a change is reported more than once.
+struct WatchedRoots {
+    /// The workspace and the mounts.
+    roots: Vec<WatchedRoot>,
+    config_watcher: Option<RecommendedWatcher>,
+    config_path: Option<PathBuf>,
+    /// Shared with the event handlers of the watchers.
+    places: Arc<Mutex<PagePlaces>>,
+    sender: Sender<FileEvent>,
+}
+
+struct WatchedRoot {
+    path: PathBuf,
+    watcher: RecommendedWatcher,
+    /// Which folder is watched, see [`LoadedWorkspace::folder_id_of`].
+    folder_id: Option<(u64, u64)>,
+    /// It was missing at an earlier check, or watching it has failed.
+    lost: bool,
+    failure_logged: bool,
+}
+
+impl WatchedRoot {
+    /// The next check tries again.
+    fn failed(&mut self, error: &notify::Error) {
+        self.lost = true;
+        if !std::mem::replace(&mut self.failure_logged, true) {
+            crate::log_event!(
+                crate::core::logging::LogLevel::Warn,
+                "FILE_WATCHER_REWATCH_FAILED",
+                "folder" => self.path.display(),
+                "error" => error
+            );
+        }
+    }
+}
+
+impl WatchedRoots {
+    /// Watch every root anew at whose path another folder is than the watched
+    /// one, and then report it as changed, so that no change is missed. The
+    /// kernel ends the watches of a drive which is unmounted without an event.
+    /// Returns how many roots have been watched anew.
+    ///
+    /// Only the watcher of such a root is replaced, so that a failure affects
+    /// no other one. Removing single watches instead is not reliable: `notify`
+    /// 6.1.1 keeps those of a renamed folder under the path of the root, and
+    /// deleting that folder would end the new ones.
+    fn check(&mut self) -> usize {
+        let mut watched_anew = 0;
+        for root in &mut self.roots {
+            if !root.path.is_dir() {
+                root.lost = true;
+                continue;
+            }
+            let folder_id = LoadedWorkspace::folder_id_of(&root.path);
+            if !root.lost && root.folder_id == folder_id {
+                continue;
+            }
+            let watcher = new_watcher(&self.places, self.config_path.as_deref(), &self.sender)
+                .and_then(|mut watcher| {
+                    watcher.watch(&root.path, RecursiveMode::Recursive)?;
+                    Ok(watcher)
+                });
+            match watcher {
+                // Drops the former watcher.
+                Ok(watcher) => root.watcher = watcher,
+                Err(error) => {
+                    root.failed(&error);
+                    continue;
+                }
+            }
+            root.folder_id = folder_id;
+            root.lost = false;
+            root.failure_logged = false;
+            watched_anew += 1;
+            // The rules of the new folder apply next to the former ones.
+            self.places
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .widen_gitignore(&root.path.join(".gitignore"));
+            let _ = self
+                .sender
+                .send(FileEvent::FolderChanged(root.path.clone()));
+        }
+        // The folder of the configuration can lie in a replaced root.
+        if watched_anew > 0
+            && let Some(watcher) =
+                watch_config_root(&self.places, self.config_path.as_deref(), &self.sender)
+        {
+            self.config_watcher = Some(watcher);
+        }
+        watched_anew
+    }
 }
 
 /// Debounce and batch file events

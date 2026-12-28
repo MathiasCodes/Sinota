@@ -20,6 +20,7 @@ pub(crate) mod save_alert;
 pub(crate) mod save_failure;
 pub(crate) mod save_pipeline;
 pub(crate) mod shutdown;
+pub(crate) mod skipped_events;
 pub(crate) mod state;
 pub(crate) mod terminal;
 pub(crate) mod workspace_switch;

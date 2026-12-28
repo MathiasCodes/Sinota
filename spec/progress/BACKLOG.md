@@ -79,6 +79,20 @@ fixed, decided or moved to a task file; Git history is the archive.
   the drive counts as disconnected (`is_workspace_disconnected`). Saving fails with an
   alert, and the text in the state directory is recovered only without the drive. Reproduced
   with folders. Without such pages, Sinota asks at the start (`spec/97` §5.4).
+- **Another folder in place of a mount**: for a mount, there is no comparison of the loaded page
+  files as for the workspace (`disconnected_mount_folder`). If another drive is mounted at its
+  path, or a bind mount leaves a used folder behind, its pages without unsaved text disappear
+  until the former folder is back; one with unsaved text becomes a conflict copy in the other
+  folder. Decide whether the comparison should apply to mounts too. Found by reading.
+- **No watching with an unreadable folder**: on Linux, one subfolder which the user cannot read
+  makes `notify` fail for the whole root, and at the start the watcher then does not run at
+  all (`create_watcher_with_debouncing` in `file_watcher.rs`). This affects a workspace or
+  mount in the root of an ext4 drive, where `lost+found` belongs to root. Changes outside
+  Sinota are not loaded then. Found by reading.
+- **Folder replaced within two seconds**: if a drive is unmounted and mounted again, or the
+  folder of a root is deleted and created again, between two checks of the watcher, device and
+  inode can be the same. The folder is then no longer watched until a restart
+  (`WatchedRoots::check` in `file_watcher.rs`). Found by reading.
 - **Fallback workspace created without asking**: if `last_opened` holds pages but its folders
   cannot be created, a start creates `./sinota`, also if that one is in `recent` and its drive
   is disconnected (`prepare_startup_workspace_with_fallback` in `bootstrap.rs`). Found by

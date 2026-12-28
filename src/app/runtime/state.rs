@@ -285,6 +285,8 @@ pub(crate) struct AppRuntimeState {
     pub(crate) duplicate_paths: HashMap<crate::core::document::PageKey, std::path::PathBuf>,
     /// Files reported as rejected, until they are loaded or gone.
     pub(crate) rejected_files: super::rejected_files::RejectedFiles,
+    /// File events dropped for disconnected folders, which are made up for.
+    pub(crate) skipped_events: super::skipped_events::SkippedEvents,
     /// The places scanned for pages, read once for each background tick.
     pub(crate) tick_places: Option<Rc<crate::core::persistence::PagePlaces>>,
     /// Conflict copies of pages whose external version is not loaded yet.
@@ -454,6 +456,7 @@ impl AppRuntimeState {
             pending_delete_checks: HashMap::new(),
             duplicate_paths: HashMap::new(),
             rejected_files: Default::default(),
+            skipped_events: Default::default(),
             tick_places: None,
             conflict_blocked_pages: HashMap::new(),
             announced_conflicts: HashMap::new(),

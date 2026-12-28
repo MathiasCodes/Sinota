@@ -155,10 +155,11 @@ from there:
   and there are at least three of them. An earlier start without the drive can have created
   both directories, and the journal of its day, in the folder left behind.
 
-Its pages then stay loaded with their unsaved text. Sinota writes no page and no conflict
-copy there and creates no folder for them. Saving a page there fails like any other save
-(§4.4): an alert names the page and the folder, and autosave retries it. Once the drive
-is back, the page is saved, or the change on disk is resolved as a conflict (§4.3).
+Its pages then stay loaded with their unsaved text. Sinota loads nothing from the folder
+left behind, writes no page and no conflict copy there and creates no folder for them.
+Saving a page there fails like any other save (§4.4): an alert names the page and the
+folder, and autosave retries it. Once the drive is back, the page is saved, or the change
+on disk is resolved as a conflict (§4.3).
 Renaming, deleting and moving such a page and pasting an image into it fail without any
 change. So does pasting an image into a page of a mount while `mounts.toml` is gone with
 the workspace. Pasting text works as usual.

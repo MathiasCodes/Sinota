@@ -58,14 +58,13 @@ fn owner_file(
     let Ok(path) = page_file_path_for_page(page, workspace_dir, &config.persistence, false) else {
         return OwnerFile::Holding;
     };
+    // The files of a disconnected drive are not deleted, and nothing is read
+    // from the folder it leaves behind.
+    if disconnected_folder(document, page, workspace_dir, &config.persistence).is_some() {
+        return OwnerFile::Holding;
+    }
     if matches!(path.try_exists(), Ok(false)) {
-        // The files of a disconnected drive are not deleted.
-        let disconnected = disconnected_folder(document, page, workspace_dir, &config.persistence);
-        return if disconnected.is_some() {
-            OwnerFile::Holding
-        } else {
-            OwnerFile::Gone
-        };
+        return OwnerFile::Gone;
     }
     // Compared by content: files which swap names can keep size and time.
     let Some(current) = file_signature_from_path(&path) else {
