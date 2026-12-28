@@ -1252,6 +1252,26 @@ mod tests {
     }
 
     #[test]
+    fn test_fence_opener_shaped_like_property_hides_code_from_indentation_detection() {
+        let parse_with_opener = |opener: &str| {
+            let markdown = format!(
+                "- Code\n  {opener}\n      - item\n  ```\n    - Child\n        - Grandchild"
+            );
+            parse_markdown_file(&markdown)
+        };
+
+        for opener in ["```yaml", "```:: x"] {
+            let parsed = parse_with_opener(opener);
+            assert_eq!(parsed.blocks.len(), 1, "{opener}");
+            let children = &parsed.blocks[0].children;
+            assert_eq!(children.len(), 1, "{opener}");
+            assert_eq!(children[0].text, "Child", "{opener}");
+            assert_eq!(children[0].children.len(), 1, "{opener}");
+            assert_eq!(children[0].children[0].text, "Grandchild", "{opener}");
+        }
+    }
+
+    #[test]
     fn test_parse_code_snippet_preserves_indentation() {
         // Test: Code snippet with indentation should preserve indentation after parsing
         // Current behavior: FAILS - indentation is lost due to trim()

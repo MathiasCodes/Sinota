@@ -97,7 +97,8 @@ fn traverse_blocks_recursive(
 /// - Property blocks: written as `key:: value` (no bullet point)
 /// - Content blocks: always use `-` bullet with single space
 /// - Always uses 4 spaces per indentation level for blocks
-/// - Properties written immediately after first line with block indentation + 2 spaces
+/// - Properties written after the block text, or before its first `- ` line outside
+///   a snippet, with block indentation + 2 spaces
 /// - Continuation lines indented with block indentation + 2 spaces
 /// - Empty lines within block text written as blank lines with block indentation + 2 spaces
 /// - An open fenced snippet is closed after the last text line
@@ -146,18 +147,39 @@ pub fn format_block(block: &SerializedBlock) -> Vec<String> {
         lines.push(format!("{}```", continuation_indent));
     }
 
-    // Metadata follows all block text so metadata-shaped text cannot override it.
-    if let Some(id_value) = block.properties.get("id") {
-        lines.push(format!("{}id:: {}", continuation_indent, id_value));
-    }
-    if let Some(collapsed_value) = block.properties.get("collapsed") {
-        lines.push(format!(
-            "{}collapsed:: {}",
-            continuation_indent, collapsed_value
-        ));
-    }
+    // Metadata follows the text the reader assigns to this block, so that
+    // metadata-shaped text cannot override it. A `- ` line starts a new block,
+    // which would take over metadata written behind it (§9.3).
+    let metadata: Vec<String> = ["id", "collapsed"]
+        .iter()
+        .filter_map(|key| {
+            let value = block.properties.get(*key)?;
+            Some(format!("{}{}:: {}", continuation_indent, key, value))
+        })
+        .collect();
+    let position = if block.is_property {
+        None
+    } else {
+        first_new_block_line(&block.text, &block.continuation_lines)
+    };
+    // `lines` starts with the first line, which is not a continuation line.
+    let position = position.map_or(lines.len(), |index| index + 1);
+    lines.splice(position..position, metadata);
 
     lines
+}
+
+/// Position of the first of the continuation lines which the reader takes as
+/// the start of a new block.
+fn first_new_block_line(first_line: &str, continuation_lines: &[String]) -> Option<usize> {
+    let mut open = update_fenced_code_state(false, first_line);
+    for (index, line) in continuation_lines.iter().enumerate() {
+        if !open && parse_block_line(line).is_some() {
+            return Some(index);
+        }
+        open = update_fenced_code_state(open, line);
+    }
+    None
 }
 
 /// Whether the text of a block, given as its first and further lines, leaves a
@@ -704,6 +726,118 @@ mod tests {
         assert!(
             lines[3].contains("\tprintln"),
             "Tab indentation should be preserved in code snippet"
+        );
+    }
+
+    // Position of the metadata (spec/95-persistence.md §9.3)
+
+    const ID: &str = "7932eb1d-027d-4df5-a4eb-54b2e98bbf31";
+
+    fn written_lines_with_metadata(text: &str, indent_level: usize) -> Vec<String> {
+        let block = ParsedBlock::new(text.to_string(), indent_level, 1);
+        let mut serialized = traverse_blocks(&[block]).remove(0);
+        serialized.indent_level = indent_level;
+        serialized
+            .properties
+            .insert("id".to_string(), ID.to_string());
+        serialized
+            .properties
+            .insert("collapsed".to_string(), "true".to_string());
+        format_block(&serialized)
+    }
+
+    #[test]
+    fn test_format_block_writes_metadata_before_first_dash_line() {
+        let id_line = format!("      id:: {ID}");
+        for dash_line in ["- item", "-", "  - item"] {
+            let text = format!("Original\nmore\n{dash_line}\nrest\n- last");
+            assert_eq!(
+                written_lines_with_metadata(&text, 1),
+                [
+                    "    - Original",
+                    "      more",
+                    &id_line,
+                    "      collapsed:: true",
+                    &format!("      {dash_line}"),
+                    "      rest",
+                    "      - last",
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn test_format_block_skips_dash_line_inside_snippet() {
+        let id_line = format!("  id:: {ID}");
+        assert_eq!(
+            written_lines_with_metadata("```\n- code\n```\n- item", 0),
+            [
+                "- ```",
+                "  - code",
+                "  ```",
+                &id_line,
+                "  collapsed:: true",
+                "  - item",
+            ]
+        );
+    }
+
+    #[test]
+    fn test_format_block_keeps_metadata_last_after_open_fence_before_dash_line() {
+        let id_line = format!("  id:: {ID}");
+        assert_eq!(
+            written_lines_with_metadata("Original\n```\n- code", 0),
+            [
+                "- Original",
+                "  ```",
+                "  - code",
+                "  ```",
+                &id_line,
+                "  collapsed:: true",
+            ]
+        );
+    }
+
+    #[test]
+    fn test_format_block_closes_fence_behind_dash_line_after_metadata() {
+        let id_line = format!("  id:: {ID}");
+        assert_eq!(
+            written_lines_with_metadata("Original\n- ```\ncode", 0),
+            [
+                "- Original",
+                &id_line,
+                "  collapsed:: true",
+                "  - ```",
+                "  code",
+                "  ```",
+            ]
+        );
+    }
+
+    #[test]
+    fn test_written_metadata_wins_over_metadata_shaped_text_before_dash_line() {
+        let other = "11111111-aaaa-4bbb-8ccc-000000000103";
+        let text = format!("Original\nid:: {other}\ncollapsed:: false\n- item");
+        let lines = written_lines_with_metadata(&text, 0);
+
+        let parsed = crate::core::markdown::parse_markdown_file(&lines.join("\n"));
+
+        let block = &parsed.blocks[0];
+        assert_eq!(block.properties["id"], ID);
+        assert_eq!(block.properties["collapsed"], "true");
+    }
+
+    #[test]
+    fn test_format_block_without_dash_line_writes_metadata_after_text() {
+        let id_line = format!("  id:: {ID}");
+        assert_eq!(
+            written_lines_with_metadata("- first line\n-no dash line", 0),
+            [
+                "- - first line",
+                "  -no dash line",
+                &id_line,
+                "  collapsed:: true",
+            ]
         );
     }
 

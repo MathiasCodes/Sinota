@@ -3647,3 +3647,77 @@ fn test_save_load_keeps_sibling_after_closed_fence_behind_dash_line() {
 fn test_save_load_keeps_sibling_after_open_fence_behind_dash_line() {
     assert_sibling_survives_dash_line_fence("Example:\n- ```rust\ncode");
 }
+
+/// A collapsed block with a permanent ID and a `- ` line in its text, as saved.
+fn dash_line_document(key: &PageKey) -> (Document, BlockId) {
+    let block_id = BlockId::from_str("11111111-aaaa-4bbb-8ccc-000000000104").unwrap();
+    let mut block =
+        Block::with_id_text_and_type(block_id, "Original\n- item", BlockIdType::Permanent);
+    block.collapsed = true;
+
+    let mut document = Document::new();
+    document.get_or_create_page("Dash".to_string());
+    assert!(document.insert_block_with_id(block));
+    document.add_root_block_to_page(key, block_id);
+    document.mark_page_dirty(key);
+    (document, block_id)
+}
+
+/// Checks that the ID and the collapsed state stayed with the first line.
+fn assert_dash_line_split(document: &Document, key: &PageKey, block_id: BlockId) {
+    let roots = document.get_page(key).unwrap().root_blocks.clone();
+    let item = BlockShape {
+        text: "item".to_string(),
+        permanent_id: None,
+        collapsed: false,
+        children: Vec::new(),
+    };
+    let original = BlockShape {
+        text: "Original".to_string(),
+        permanent_id: Some(block_id),
+        collapsed: true,
+        children: vec![item],
+    };
+    assert_eq!(block_shapes(document, &roots), [original]);
+}
+
+#[test]
+fn test_save_load_keeps_id_and_collapsed_state_before_dash_line() {
+    use crate::core::config::AppConfig;
+    use crate::core::persistence::{load_document, save_page};
+
+    let workspace = tempfile::tempdir().unwrap();
+    let config = AppConfig::default();
+    let key = PageKey::from_name("Dash");
+    let (mut document, block_id) = dash_line_document(&key);
+
+    save_page(&mut document, &key, workspace.path(), &config).unwrap();
+    let mut loaded = load_document(workspace.path(), &config).unwrap();
+    assert_dash_line_split(&loaded, &key, block_id);
+
+    // The first save wrote one block; from the split on the file is stable.
+    let relative_path = loaded.get_page(&key).unwrap().local_path.clone().unwrap();
+    let file_path = workspace.path().join(relative_path);
+    let mut saved_files = Vec::new();
+    for _ in 0..2 {
+        save_page(&mut loaded, &key, workspace.path(), &config).unwrap();
+        saved_files.push(std::fs::read(&file_path).unwrap());
+        loaded = load_document(workspace.path(), &config).unwrap();
+        assert_dash_line_split(&loaded, &key, block_id);
+    }
+    assert_eq!(saved_files[0], saved_files[1]);
+}
+
+#[test]
+fn test_recovery_artifact_keeps_id_and_collapsed_state_before_dash_line() {
+    let workspace = tempfile::tempdir().unwrap();
+    let key = PageKey::from_name("Dash");
+    let (document, block_id) = dash_line_document(&key);
+
+    write_recovery_artifact(&document, workspace.path()).unwrap();
+    let mut recovered = Document::new();
+    recovered.get_or_create_page("Dash".to_string());
+    recover_dirty_pages(&mut recovered, workspace.path()).unwrap();
+
+    assert_dash_line_split(&recovered, &key, block_id);
+}

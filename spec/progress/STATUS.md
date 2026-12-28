@@ -2,13 +2,10 @@
 
 ## Current
 
-Package 6 of the backlog defects, block IDs and open code fences, is analysed and specified.
-Its last open task file is in `spec/tasks/`. The fixes for the last code review and the first
-three of package 6 wait for the tests by hand below.
+All fixes of package 6 of the backlog defects, block IDs and open code fences, are
+implemented. They and the fixes for the last code review wait for the tests by hand below.
 
 ## Next
-
-Implement the last task of package 6, `FIX-dash-line-ids`, as a simple bugfix.
 
 After the tests by hand, the user decides on the next packages of backlog defects:
 
@@ -103,6 +100,9 @@ After the tests by hand, the user decides on the next packages of backlog defect
   and give the block a child. Copy and paste it in Select mode: the copy must have the child
   too. Then press Backspace at the start of a code block behind a block with text: the
   opening fence must stay on a line of its own, and Undo must restore both blocks.
+- Test by hand: add a line `- item` with Shift+Enter to a block which another block refers to,
+  and wait for the autosave. In the file, the `id::` line must stand before `- item`. After a
+  restart, `item` must be a block of its own, and the reference must show the first block.
 - Run `./check-docker.sh` once; agents have no access to Docker. It has to install
   cargo-deny, and tests which rely on file permissions have to pass or skip as root.
 - Decisions: see the first section of the backlog.

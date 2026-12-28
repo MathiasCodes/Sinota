@@ -26,9 +26,6 @@ pub(super) fn detect_indentation_width(lines: &[&str]) -> IndentStyle {
             }
             continue;
         }
-        if parse_property_line(line).is_some() {
-            continue;
-        }
         if let Some(block_text) = parse_block_line(line) {
             in_fenced_code = update_fenced_code_state(false, &block_text);
         } else if trimmed.starts_with("```") {

@@ -248,8 +248,10 @@ reserved metadata keys and remain ordinary text.
   it is **not** a normative way to encode additional values.
 
 The serializer writes the block's text first, followed by `id::` and then
-`collapsed:: true` if present. No `id::` is written for temporary IDs.
-A line deliberately matching a reserved metadata key must not be relied on
+`collapsed:: true` if present. If the text has a `- ` line, or a line with only
+`-`, outside a code fence, the metadata is written directly before the first
+such line, because that line starts a new block when the file is read again.
+No `id::` is written for temporary IDs. A line deliberately matching a reserved metadata key must not be relied on
 to survive as ordinary text outside a code fence.
 
 A block reference is written `((UUID))` and points to the block with that
@@ -311,7 +313,7 @@ For native files Sinota writes:
 | Block bullet | `- ` |
 | Hierarchy | Four spaces per level |
 | Block continuation | Block depth indentation plus two spaces |
-| Metadata | Ordinary text first, then `id::`, then `collapsed:: true` |
+| Metadata | Ordinary text first, then `id::`, then `collapsed:: true`; before a `- ` line in the text (§5) |
 | Temporary IDs | Not written |
 | Frontmatter | Original lines/order, except trailing blank property lines |
 | Text line endings | Detect LF or CRLF from an existing file; mixed or absent line endings use platform native |

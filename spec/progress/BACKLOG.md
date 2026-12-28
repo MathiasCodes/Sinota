@@ -33,6 +33,10 @@ fixed, decided or moved to a task file; Git history is the archive.
   recovery artifact. If the file is changed before the next start, a needless conflict copy
   appears and the ID is lost. A workspace switch does not write the line at all. Saving the
   pages which became dirty in that loop once more would fix it.
+- **Code behind a `- ` line gains two spaces**: if a block has the lines `` - ```rust ``,
+  `code` and ` ``` ` in its text, the next load makes them a block one level deeper, whose
+  code and closing line keep two more leading spaces (`strip_prefix(&structural_indent)` in
+  `parse_lines_into_blocks`, `structure.rs`). After that the text is stable.
 - **Unreadable artifact in the state directory**: only the log names it (`read_fallbacks` in
   `recovery_fallback.rs`), because the workspace it belongs to is not known. It is kept.
 - **Foreign file removed by an aborted move**: `undo_move` (`lifecycle.rs`) removes every
@@ -177,6 +181,10 @@ fixed, decided or moved to a task file; Git history is the archive.
   `x86_64-pc-windows-gnu` and the MinGW compiler installed, `cargo check --locked
   --all-targets --all-features --target x86_64-pc-windows-gnu` finds such errors in less
   than a minute. It could become a stage of `check.sh`. Failing tests still need CI.
+- **Test which depends on timing**:
+  `process_background_tick_localizes_conflict_block_alert_message` (`background_tick.rs`)
+  failed once while other test programs ran, and passed on every run alone. A tick takes only
+  one update of the Git worker, whose own first status can arrive before the error of the test.
 - **Test logs left in the temporary folder**: `init_test_logging` (`logging.rs`)
   keeps its folder in a static, which is never dropped. Every test run leaves a
   `test.log` of about 6 MB in `/tmp`, which many systems hold in memory.
