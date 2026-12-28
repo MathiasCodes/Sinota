@@ -166,8 +166,11 @@ the workspace. Pasting text works as usual.
 A folder of such a drive is no target either. Moving a page into the folder of a
 disconnected mount, or into any folder below it, and switching to such a folder or to one
 of the disconnected workspace fail before anything is saved, created or changed, and the
-dialog names the disconnected folder. This also applies if the path leads there through a
-symbolic link or if the folder is missing.
+dialog names the disconnected folder. The same applies to any other folder below a noted
+mount point which is gone. It also applies if the path leads there through a symbolic link
+or if the folder is missing. Switching to the path of the workspace stays possible if a
+drive is mounted there which holds another folder with a pages or journals directory than
+the one loaded.
 
 While the workspace itself is disconnected, its unsaved text is kept for recovery on the
 local computer (`95-persistence.md` §10.4). The log (`90-application-lifecycle.md` §2.1.2)

@@ -38,6 +38,7 @@ pub mod reload;
 pub mod syntax;
 pub mod templates;
 pub mod text;
+pub(crate) mod verbatim_path;
 pub mod view_mode;
 pub mod view_state;
 pub mod workspace_format;

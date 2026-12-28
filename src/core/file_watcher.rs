@@ -478,12 +478,8 @@ fn normalize_watch_path(path: &Path) -> PathBuf {
     {
         use std::path::MAIN_SEPARATOR_STR;
 
-        let raw = base_path.to_string_lossy();
-        let stripped = raw
-            .strip_prefix(r"\\?\UNC\")
-            .map(|rest| format!(r"\\{}", rest))
-            .or_else(|| raw.strip_prefix(r"\\?\").map(str::to_string))
-            .unwrap_or_else(|| raw.to_string());
+        let stripped =
+            crate::core::verbatim_path::strip_verbatim_prefix(&base_path.to_string_lossy());
 
         let normalized = PathBuf::from(stripped.replace('/', MAIN_SEPARATOR_STR));
         normalize_path_components(&normalized)

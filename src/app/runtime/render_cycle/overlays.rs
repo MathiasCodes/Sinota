@@ -1136,6 +1136,13 @@ fn move_page_dialog_hint_text(move_page_dialog: &MovePageToWorkspaceDialogState)
             )
             .to_string(),
         ),
+        MovePageToWorkspaceDialogHint::TargetDisconnected(folder) => Some(
+            rust_i18n::t!(
+                "dialogs.move_page_to_workspace.hint_target_disconnected",
+                folder = folder.as_str()
+            )
+            .to_string(),
+        ),
     }
 }
 
@@ -2705,6 +2712,10 @@ mod tests {
         move_page_dialog.mark_move_failed(None);
         let hint = move_page_dialog_hint_text(&move_page_dialog).unwrap();
         assert!(!hint.contains("Plan"), "{hint}");
+
+        move_page_dialog.mark_move_target_disconnected("/media/drive".to_string());
+        let hint = move_page_dialog_hint_text(&move_page_dialog).unwrap();
+        assert!(hint.contains("\"/media/drive\""), "{hint}");
     }
 
     #[test]

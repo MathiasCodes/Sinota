@@ -12,12 +12,11 @@ Package 9 of the backlog defects, what is left on disconnected drives, is being 
 The user has agreed to it. Its tasks in `spec/tasks/` follow one after the other in this
 order, as they touch the same files:
 
-1. `FIX-disconnected-target`
-2. `FIX-ask-missing-workspace`
-3. `FIX-recovery-other-path`
-4. `FIX-watch-reconnected-drive`
-5. `FIX-no-folder-for-log`
-6. `FIX-paste-without-workspace`
+1. `FIX-ask-missing-workspace`
+2. `FIX-recovery-other-path`
+3. `FIX-watch-reconnected-drive`
+4. `FIX-no-folder-for-log`
+5. `FIX-paste-without-workspace`
 
 ## Waiting for the user
 
@@ -26,6 +25,9 @@ order, as they touch the same files:
   folder left behind (`pages/`). An alert must name the folder, and the file there must stay
   as it is. After the drive is mounted again, the page must be saved on it. If the desktop
   removes the folder on unmounting, mount the drive by hand to a folder of your own.
+- Test by hand on Windows: remove a drive which holds the folder of a mount, then move a page
+  into a folder on it and switch to that folder. Both dialogs must name the disconnected
+  folder. Switching between connected workspaces must work as before.
 - Set `jobs = 4` under `[build]` in `~/.cargo/config.toml`, so that builds cannot
   exhaust the memory even if an agent forgets the limit in `AGENTS.md`.
 - Before the next push, run the full `./check.sh` outside the agent sandbox.

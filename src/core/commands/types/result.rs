@@ -94,6 +94,9 @@ pub enum CommandFailureReason {
     /// The file of a page to be moved was changed outside Sinota. The cause is
     /// the name of the page.
     MoveSourceChanged,
+    /// The target of a move lies on a disconnected drive. The cause is the
+    /// disconnected folder.
+    MoveTargetDisconnected,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

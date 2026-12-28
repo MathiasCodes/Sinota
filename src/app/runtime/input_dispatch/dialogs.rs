@@ -517,13 +517,20 @@ pub(crate) fn dispatch_dialog_key_event_with_keymap(
                         context.move_page_dialog.remember_confirmed_target();
                         context.move_page_dialog.close();
                     } else {
-                        let changed_page = (result.failure_reason
-                            == Some(
-                                crate::core::commands::types::CommandFailureReason::MoveSourceChanged,
-                            ))
-                        .then_some(result.failure_cause)
-                        .flatten();
-                        context.move_page_dialog.mark_move_failed(changed_page);
+                        use crate::core::commands::types::CommandFailureReason;
+                        match (result.failure_reason, result.failure_cause) {
+                            (Some(CommandFailureReason::MoveTargetDisconnected), Some(folder)) => {
+                                context
+                                    .move_page_dialog
+                                    .mark_move_target_disconnected(folder);
+                            }
+                            (reason, cause) => {
+                                let changed_page = cause.filter(|_| {
+                                    reason == Some(CommandFailureReason::MoveSourceChanged)
+                                });
+                                context.move_page_dialog.mark_move_failed(changed_page);
+                            }
+                        }
                     }
                 }
             }

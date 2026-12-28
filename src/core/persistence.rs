@@ -455,7 +455,9 @@ pub fn load_document(
 
 pub use conflict::{SaveConflict, SaveConflictKind, detect_disk_conflict, detect_page_conflict};
 pub use conflict::{adopt_written_file, is_new_page_without_text, read_unchanged_page_file};
-pub use disconnected::{disconnected_folder, is_workspace_disconnected};
+pub use disconnected::{
+    disconnected_folder, disconnected_folder_around, is_workspace_disconnected,
+};
 pub(crate) use duplicate_ids::{
     ReturnedId, log_within_file_duplicates, make_cross_page_duplicates_temporary,
     return_released_block_ids,

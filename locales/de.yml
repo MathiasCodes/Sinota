@@ -236,6 +236,7 @@ dialogs:
     confirm_accept_hint: "Trotzdem nutzen"
     confirm_cancel_hint: "Zurück"
     remove_failed: "Zuletzt verwendete Arbeitsbereiche konnten nicht aktualisiert werden"
+    target_disconnected: "Das Laufwerk von \"%{folder}\" ist nicht verbunden. Der Arbeitsbereich wurde nicht gewechselt."
 
   # Autocomplete Popup
   autocomplete:
@@ -286,6 +287,7 @@ dialogs:
     hint_new_target_creation_confirmed: "Erstellen des neuen Ziel-Arbeitsbereichs bestätigt. Drücke erneut Enter zum Verschieben."
     hint_failed: "Verschieben fehlgeschlagen. Bitte erneut versuchen."
     hint_source_changed: "Die Datei von \"%{page}\" wurde außerhalb von Sinota geändert oder ist nicht lesbar. Es wurde nichts verschoben. Versuche es erneut, sobald die Änderung geladen ist."
+    hint_target_disconnected: "Das Laufwerk von \"%{folder}\" ist nicht verbunden. Es wurde nichts verschoben."
     hint_navigate: "Navigieren"
     hint_complete_path: "Pfad ergänzen"
     hint_toggle: "Umschalten"

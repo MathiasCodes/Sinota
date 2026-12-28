@@ -15,8 +15,9 @@ use crate::core::page_link_rewrite::rewrite_page_link_targets;
 use crate::core::page_name_validation::validate_rename_target;
 use crate::core::persistence::{
     PageFile, PersistenceError, SaveConflictKind, adopt_written_file, detect_page_conflict,
-    differs_in_case_only, disconnected_folder, page_file_path, page_file_path_for_page,
-    read_unchanged_page_file, write_markdown_file_atomically, written_file_signature,
+    differs_in_case_only, disconnected_folder, disconnected_folder_around, page_file_path,
+    page_file_path_for_page, read_unchanged_page_file, write_markdown_file_atomically,
+    written_file_signature,
 };
 use crate::core::view_mode::{StreamCursorContext, ViewMode, parse_journal_date};
 use crate::core::view_state::ViewTarget;
@@ -574,6 +575,20 @@ impl CommandExecutor {
             return CommandResult::failure();
         }
 
+        // Before anything is created there. The target may be a mount of this
+        // workspace.
+        if let Some(folder) = disconnected_folder_around(
+            &self.document,
+            &current_workspace_dir,
+            &self.persistence_config,
+            &target_workspace_path,
+        ) {
+            return CommandResult::failure_with_cause(
+                CommandFailureReason::MoveTargetDisconnected,
+                folder.display().to_string(),
+            );
+        }
+
         for page_key in std::iter::once(&current_page_key).chain(&linked_page_keys) {
             if !self.source_is_unchanged(page_key, &current_workspace_dir) {
                 return self.source_changed_failure(page_key);
@@ -612,16 +627,6 @@ impl CommandExecutor {
             Ok(plan) => plan,
             Err(_) => return CommandResult::failure(),
         };
-
-        // The target may be a mount of this workspace.
-        if is_folder_of_disconnected_mount(
-            &self.document,
-            &current_workspace_dir,
-            &target_workspace_path,
-            &self.persistence_config,
-        ) {
-            return CommandResult::failure();
-        }
 
         if ensure_target_workspace_layout(&target_workspace_path, &self.persistence_config).is_err()
         {
@@ -1491,35 +1496,6 @@ impl CommandExecutor {
             }
         }
     }
-}
-
-fn is_folder_of_disconnected_mount(
-    document: &crate::core::document::Document,
-    current_workspace_dir: &Path,
-    folder: &Path,
-    persistence_config: &crate::core::config::PersistenceConfig,
-) -> bool {
-    let Ok(mounts) = load_workspace_mounts_cached(current_workspace_dir) else {
-        return false;
-    };
-    // A missing folder has no canonical path.
-    let canonical = folder.canonicalize().ok();
-    let Some(mount) = mounts
-        .into_iter()
-        .find(|mount| mount.path == folder || Some(&mount.path) == canonical.as_ref())
-    else {
-        return false;
-    };
-    // Any page of the mount tells: the check looks at all of them.
-    document
-        .pages()
-        .find(|page| {
-            matches!(&page.origin, PageOrigin::Mounted { mount_alias, .. }
-                if *mount_alias == mount.alias)
-        })
-        .is_some_and(|page| {
-            disconnected_folder(document, page, current_workspace_dir, persistence_config).is_some()
-        })
 }
 
 fn mounted_page_origin_for_workspace_target(

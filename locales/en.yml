@@ -236,6 +236,7 @@ dialogs:
     confirm_accept_hint: "Use anyway"
     confirm_cancel_hint: "Back"
     remove_failed: "Could not update recent workspaces"
+    target_disconnected: "The drive of \"%{folder}\" is disconnected. The workspace was not switched."
 
   # Autocomplete popup
   autocomplete:
@@ -286,6 +287,7 @@ dialogs:
     hint_new_target_creation_confirmed: "New target workspace creation confirmed. Press Enter again to move."
     hint_failed: "Move failed. Please try again."
     hint_source_changed: "The file of \"%{page}\" was changed outside Sinota or cannot be read. Nothing was moved. Try again once the change has been loaded."
+    hint_target_disconnected: "The drive of \"%{folder}\" is disconnected. Nothing was moved."
     hint_navigate: "Navigate"
     hint_complete_path: "Complete Path"
     hint_toggle: "Toggle"

@@ -212,6 +212,8 @@ pub enum MovePageToWorkspaceDialogHint {
     MoveFailed,
     /// The file of the named page was changed outside Sinota.
     SourceChanged(String),
+    /// The target lies on a disconnected drive; the named folder is on it.
+    TargetDisconnected(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -440,6 +442,11 @@ impl MovePageToWorkspaceDialogState {
             Some(page) => MovePageToWorkspaceDialogHint::SourceChanged(page),
             None => MovePageToWorkspaceDialogHint::MoveFailed,
         });
+    }
+
+    /// Keep the dialog open after a move to a disconnected drive failed.
+    pub fn mark_move_target_disconnected(&mut self, folder: String) {
+        self.hint = Some(MovePageToWorkspaceDialogHint::TargetDisconnected(folder));
     }
 
     pub fn confirm_submission(&mut self) -> Option<MovePageToWorkspaceDialogSubmission> {

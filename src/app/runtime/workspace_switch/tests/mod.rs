@@ -88,6 +88,7 @@ impl Drop for SwitchContext {
 }
 
 mod aborted_switch_conflict_tests;
+mod disconnected_target_tests;
 mod failed_page_tests;
 mod format_marker_tests;
 mod lifecycle_tests;

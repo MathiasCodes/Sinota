@@ -19,7 +19,8 @@ use crate::core::logging::LogLevel;
 use crate::core::logging::switch_log_path;
 use crate::core::mounts::load_workspace_mounts;
 use crate::core::persistence::{
-    SaveConflictKind, ensure_workspace_dir, is_new_page_without_text, save_dirty_pages,
+    SaveConflictKind, disconnected_folder_around, ensure_workspace_dir, is_new_page_without_text,
+    save_dirty_pages,
 };
 use crate::core::reload::{ResolvedConflict, RetryManager};
 use crate::core::syntax::SyntaxHighlighter;
@@ -74,8 +75,25 @@ pub(crate) fn process_pending_workspace_switch(
     // A refused target aborts before anything is saved or written, in the
     // current workspace as well as in the target (spec 97 section 5.4).
     let normalized_target = normalize_workspace_path(&target_path);
-    if let Some(refusal) = crate::core::workspace_format::check_marker(&normalized_target) {
-        let message = refusal.message();
+    // Nothing may be created on a disconnected drive (spec 96 section 4.2).
+    let refusal = disconnected_folder_around(
+        &executor.document,
+        workspace_dir,
+        &config.persistence,
+        &normalized_target,
+    )
+    .map(|folder| {
+        rust_i18n::t!(
+            "dialogs.workspace_switcher.target_disconnected",
+            folder = folder.display().to_string()
+        )
+        .to_string()
+    })
+    .or_else(|| {
+        crate::core::workspace_format::check_marker(&normalized_target)
+            .map(|refusal| refusal.message())
+    });
+    if let Some(message) = refusal {
         runtime_state.flash_message = Some(message.clone());
         ui_state.workspace_switcher.set_error(message);
         return;

@@ -2512,6 +2512,17 @@ fn move_into_mount(
     drive_files: &[&str],
     prepare: impl FnOnce(&std::path::Path),
 ) -> (tempfile::TempDir, std::path::PathBuf, CommandResult) {
+    move_with_mount(drive_files, |drive| {
+        prepare(drive);
+        drive.to_path_buf()
+    })
+}
+
+/// Like [`move_into_mount`], with the target returned by `prepare`.
+fn move_with_mount(
+    drive_files: &[&str],
+    prepare: impl FnOnce(&std::path::Path) -> std::path::PathBuf,
+) -> (tempfile::TempDir, std::path::PathBuf, CommandResult) {
     let root = tempdir().unwrap();
     // Mount paths are compared as resolved.
     let base = std::fs::canonicalize(root.path()).unwrap();
@@ -2534,10 +2545,10 @@ fn move_into_mount(
     executor.document = crate::core::persistence::load_document(&workspace, &config).unwrap();
     executor.view_mode = ViewMode::single_page(PageKey::from_name("Move"));
     executor.set_persistence_context(workspace, config.persistence.clone());
-    prepare(&drive);
+    let target_workspace_path = prepare(&drive);
 
     let result = executor.execute(Command::ConfirmMovePageToWorkspace {
-        target_workspace_path: drive.clone(),
+        target_workspace_path,
         target_workspace_creation_confirmed: true,
         keep_placeholder_page: false,
         linked_page_keys: Vec::new(),
@@ -2563,6 +2574,58 @@ fn test_move_into_a_disconnected_mount_fails() {
         } else {
             assert!(!drive.exists());
         }
+    }
+}
+
+fn assert_move_refused(result: &CommandResult, root: &std::path::Path, drive: &std::path::Path) {
+    assert!(!result.success);
+    assert_eq!(
+        result.failure_reason,
+        Some(crate::core::commands::types::CommandFailureReason::MoveTargetDisconnected)
+    );
+    assert_eq!(result.failure_cause, Some(drive.display().to_string()));
+    assert_eq!(
+        std::fs::read_to_string(root.join("ws/pages/Move.md")).unwrap(),
+        "- text\n"
+    );
+}
+
+#[test]
+fn test_move_below_a_disconnected_mount_fails() {
+    for leave_empty in [true, false] {
+        let (root, drive, result) = move_with_mount(&["Other.md"], |drive| {
+            std::fs::remove_file(drive.join("Other.md")).unwrap();
+            if !leave_empty {
+                std::fs::remove_dir(drive).unwrap();
+            }
+            drive.join("sub/deeper")
+        });
+
+        assert_move_refused(&result, root.path(), &drive);
+        assert!(!drive.join("sub").exists(), "{leave_empty}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn test_move_into_a_disconnected_mount_through_a_link_fails() {
+    // A link above the missing folder, and a link to the missing folder itself.
+    for (link_to, below) in [("", "drive"), ("drive", "")] {
+        let (root, drive, result) = move_with_mount(&["Other.md"], |drive| {
+            std::fs::remove_file(drive.join("Other.md")).unwrap();
+            std::fs::remove_dir(drive).unwrap();
+            let base = drive.parent().unwrap();
+            let link = base.join("link");
+            std::os::unix::fs::symlink(base.join(link_to), &link).unwrap();
+            if below.is_empty() {
+                link
+            } else {
+                link.join(below)
+            }
+        });
+
+        assert_move_refused(&result, root.path(), &drive);
+        assert!(!drive.exists(), "{link_to}");
     }
 }
 
