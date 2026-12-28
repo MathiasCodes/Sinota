@@ -8,13 +8,13 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::PersistenceError;
 use super::disconnected::{known_files, most_exist};
 use super::recovery::{
     RecoveryArtifact, RunningSaves, read_artifact, snapshot_dirty_pages, write_artifact,
 };
+use super::{PagePlaces, PersistenceError};
 use crate::core::config::PersistenceConfig;
-use crate::core::document::{Document, PageKey};
+use crate::core::document::{Document, PageKey, PageOrigin};
 use crate::core::logging::LogLevel;
 
 /// The workspace a fallback artifact belongs to.
@@ -47,6 +47,14 @@ pub enum WithheldReason {
     OtherText,
 }
 
+/// A recovered fallback artifact which names another path of the workspace.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MovedRecovery {
+    pub path: PathBuf,
+    /// The path of the workspace when the artifact was written.
+    pub former: String,
+}
+
 /// The artifact in the workspace, if it could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnreadableArtifact {
@@ -69,6 +77,8 @@ pub struct RecoveryFallbacks {
     /// Recovered. They may be removed once their pages are saved or written to
     /// another artifact.
     pub applied: Vec<PathBuf>,
+    /// Those in `applied` whose text comes from another path.
+    pub moved: Vec<MovedRecovery>,
     pub withheld: Vec<WithheldRecovery>,
 }
 
@@ -124,10 +134,11 @@ pub fn remove_recovery_fallback(path: &Path) -> Result<(), PersistenceError> {
     }
 }
 
-/// Read the fallback artifacts of the workspace. Those whose drive is probably
-/// not back are only named in `found`.
+/// Read the fallback artifacts of the workspace, also of its former paths.
+/// Those whose drive is probably not back are only named in `found`.
 pub(super) fn read_fallbacks(
     workspace_dir: &Path,
+    config: &PersistenceConfig,
     found: &mut RecoveryFallbacks,
 ) -> Vec<(PathBuf, RecoveryArtifact)> {
     let mut artifacts = Vec::new();
@@ -165,6 +176,13 @@ pub(super) fn read_fallbacks(
         let is_this =
             workspace.path == opened || (resolved.is_some() && workspace.resolved == resolved);
         if !is_this {
+            if has_moved_here(workspace, workspace_dir, config) {
+                found.moved.push(MovedRecovery {
+                    path: path.clone(),
+                    former: workspace.path.clone(),
+                });
+                artifacts.push((path, artifact));
+            }
             continue;
         }
         if most_exist(&workspace.known_files, workspace_dir) {
@@ -178,6 +196,53 @@ pub(super) fn read_fallbacks(
         }
     }
     artifacts
+}
+
+/// How many pages which are not journals an artifact for another path must name.
+const ENOUGH_PAGES: usize = 3;
+
+/// Whether the workspace of an artifact for another path is probably the opened
+/// one, for example as its drive has another letter or mount point now. A copy
+/// of the workspace cannot be told from it.
+fn has_moved_here(
+    workspace: &FallbackWorkspace,
+    workspace_dir: &Path,
+    config: &PersistenceConfig,
+) -> bool {
+    // Without links as well: a link may be gone while its folder is still there.
+    let former: Vec<&str> = std::iter::once(&workspace.path)
+        .chain(&workspace.resolved)
+        .map(String::as_str)
+        .collect();
+    // Such a path was not valid UTF-8, so nothing can be checked there.
+    if former
+        .iter()
+        .any(|path| path.contains(char::REPLACEMENT_CHARACTER))
+    {
+        return false;
+    }
+    // Journals are named by their date in every workspace.
+    let places = PagePlaces::new(workspace_dir, &[], config);
+    let pages: Vec<PathBuf> = workspace
+        .known_files
+        .iter()
+        .filter(|file| {
+            matches!(
+                places.origin_by_place(&workspace_dir.join(file)),
+                Some(PageOrigin::LocalNormal)
+            )
+        })
+        .cloned()
+        .collect();
+    let here = pages
+        .iter()
+        .filter(|file| workspace_dir.join(file).is_file())
+        .count();
+    pages.len() >= ENOUGH_PAGES
+        && here * 4 >= pages.len() * 3
+        && former
+            .iter()
+            .all(|path| !most_exist(&pages, Path::new(path)))
 }
 
 fn absolute_text(folder: &Path) -> String {

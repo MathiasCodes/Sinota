@@ -73,6 +73,7 @@ persistence:
     recovery_failed: "Ungespeicherter Text kann nicht für die Wiederherstellung gesichert werden (%{error}). Er geht verloren, wenn Sinota jetzt endet."
     recovery_withheld: "Ungespeicherter Text dieses Arbeitsbereichs wird nicht wiederhergestellt, weil die meisten seiner Dateien fehlen. Verbinde das Laufwerk und öffne den Arbeitsbereich erneut. Seiten: %{count}, gesichert in %{path}"
     recovery_postponed: "Zwei Sitzungen haben verschiedenen ungespeicherten Text derselben Seite hinterlassen. Einer wird jetzt wiederhergestellt, der andere beim nächsten Öffnen des Arbeitsbereichs. Seiten: %{count}, gesichert in %{path}"
+    recovery_moved: "Ungespeicherter Text, der für %{former} gesichert wurde, wird in diesem Arbeitsbereich wiederhergestellt, denn er enthält die Dateien dieses Ordners."
     recovery_unreadable: "Ungespeicherter Text einer früheren Sitzung kann nicht gelesen werden (%{error}). Er bleibt, wo er ist. Prüfe die Datei und öffne den Arbeitsbereich erneut: %{path}"
     recovery_damaged: "Ungespeicherter Text einer früheren Sitzung kann nicht wiederhergestellt werden, weil seine Datei beschädigt ist (%{error}). Die Datei bleibt erhalten als %{path}"
   exit:

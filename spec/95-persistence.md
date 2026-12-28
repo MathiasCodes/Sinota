@@ -1291,9 +1291,11 @@ file of its own in the local state directory instead:
   this one, for example because its drive has another letter or mount point now. For this,
   the file must name at least three pages which are not journals, at least three quarters
   of them must exist in the opened workspace, and fewer than half of them at the path it
-  names. A notice then gives the former path. A page whose file has changed since becomes
-  a conflict copy as usual. Any other file for another path is left alone without a
-  message. A copy of the workspace cannot be told from the workspace itself.
+  names, with and without following its symbolic links as they were then. A path which was
+  not valid UTF-8 cannot be checked, and its file is left alone. A notice gives the former
+  path. A page whose file has changed since becomes a conflict copy as usual. Any other
+  file for another path is left alone without a message. A copy of the workspace cannot be
+  told from the workspace itself.
 - If the text can be stored in neither place, an alert says so, once until it can be.
 - If quitting leaves text in the state directory, or can store it nowhere, Sinota says so
   after the terminal is restored (`90-application-lifecycle.md` §4.5).

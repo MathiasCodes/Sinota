@@ -365,6 +365,21 @@ pub(crate) fn take_over_fallbacks(
             message.to_string(),
         );
     }
+    for moved in found.moved {
+        crate::log_event!(
+            LogLevel::Info,
+            "RECOVERY_OF_FORMER_PATH",
+            "path" => moved.path.display(),
+            "former" => moved.former
+        );
+        let message = rust_i18n::t!("persistence.alert.recovery_moved", former = moved.former);
+        show_notice(
+            executor,
+            runtime_state,
+            StatusAlertLevel::Warning,
+            message.to_string(),
+        );
+    }
     for withheld in found.withheld {
         crate::log_event!(
             LogLevel::Warn,

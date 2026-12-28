@@ -78,6 +78,12 @@ impl Fixture {
     }
 }
 
+/// Drop the artifacts of an earlier case. Its workspace is gone, so they would
+/// count as those of a moved one.
+fn forget_fallbacks() {
+    let _ = fs::remove_dir_all(fallback_folder().unwrap());
+}
+
 fn text(document: &Document, name: &str) -> String {
     let page = document.get_page(&PageKey::from_name(name)).unwrap();
     let block = document.get_block(&page.root_blocks[0]).unwrap();
@@ -120,6 +126,7 @@ fn insert(document: &mut Document, name: &str, text: &str) {
 #[test]
 fn only_the_newest_artifact_of_a_session_counts() {
     for fallback_last in [true, false] {
+        forget_fallbacks();
         let fixture = Fixture::new();
         let write = |document: &Document, outside: bool| {
             if outside {
@@ -384,6 +391,209 @@ fn a_journal_alone_does_not_make_a_drive_connected() {
 
     assert_eq!(names(&found), Vec::<&str>::new());
     assert_eq!(found.fallbacks.withheld.len(), 1);
+}
+
+impl Fixture {
+    fn add_pages(&self, names: &[&str]) {
+        for name in names {
+            let file = self.workspace.join(format!("pages/{name}.md"));
+            fs::write(file, format!("- {name}\n")).unwrap();
+        }
+    }
+
+    fn remove_pages(&self, folder: &Path, names: &[&str]) {
+        for name in names {
+            fs::remove_file(folder.join(format!("pages/{name}.md"))).unwrap();
+        }
+    }
+
+    /// Rename the folder of the workspace. Returns its former path.
+    fn rename(&mut self) -> PathBuf {
+        let former = self.workspace.clone();
+        self.workspace = self.temp.path().join("moved");
+        fs::rename(&former, &self.workspace).unwrap();
+        former
+    }
+}
+
+/// An artifact for another path stays where it is, without a message.
+fn assert_left_alone(fixture: &Fixture, artifact: &Path, case: &str) {
+    let (document, found) = fixture.recover();
+
+    assert!(found.keys.is_empty(), "{case}");
+    assert_eq!(document.dirty_page_count(), 0, "{case}");
+    assert!(found.fallbacks.applied.is_empty(), "{case}");
+    assert!(found.fallbacks.moved.is_empty(), "{case}");
+    assert!(found.fallbacks.withheld.is_empty(), "{case}");
+    assert!(artifact.exists(), "{case}");
+}
+
+#[test]
+fn text_of_a_renamed_workspace_is_recovered_with_its_base() {
+    for changed in [false, true] {
+        forget_fallbacks();
+        let mut fixture = Fixture::new();
+        let path = fixture.store("A", "unsaved");
+        let former = fixture.rename();
+        let file = fixture.workspace.join("pages/A.md");
+        if changed {
+            fs::write(&file, "- changed elsewhere\n").unwrap();
+        }
+        let key = PageKey::from_name("A");
+        let on_disk = fixture.load().get_page(&key).unwrap().file_signature;
+
+        let (document, found) = fixture.recover();
+
+        assert_eq!(text(&document, "A"), "unsaved");
+        assert_eq!(found.fallbacks.applied, std::slice::from_ref(&path));
+        let moved = MovedRecovery {
+            path,
+            former: former.to_str().unwrap().to_string(),
+        };
+        assert_eq!(found.fallbacks.moved, [moved]);
+        // A page whose file differs from its base becomes a conflict at saving.
+        let base = document.get_page(&key).unwrap().file_signature;
+        assert_eq!(
+            base.unwrap().content_hash == on_disk.unwrap().content_hash,
+            !changed
+        );
+    }
+}
+
+#[test]
+fn an_artifact_for_another_path_must_name_three_pages() {
+    for (removed, recovered) in [(&["C", "D"][..], false), (&["D"][..], true)] {
+        forget_fallbacks();
+        let mut fixture = Fixture::new();
+        fixture.remove_pages(&fixture.workspace, removed);
+        let path = fixture.store("A", "unsaved");
+        fixture.rename();
+
+        if recovered {
+            assert_eq!(text(&fixture.recover().0, "A"), "unsaved");
+        } else {
+            assert_left_alone(&fixture, &path, "two pages");
+        }
+    }
+}
+
+#[test]
+fn three_quarters_of_the_pages_must_be_in_the_opened_workspace() {
+    for (removed, recovered) in [(&["B", "C", "D"][..], false), (&["B", "C"][..], true)] {
+        forget_fallbacks();
+        let mut fixture = Fixture::new();
+        fixture.add_pages(&["E", "F", "G", "H"]);
+        let path = fixture.store("A", "unsaved");
+        fixture.rename();
+        fixture.remove_pages(&fixture.workspace, removed);
+
+        if recovered {
+            assert_eq!(text(&fixture.recover().0, "A"), "unsaved");
+        } else {
+            assert_left_alone(&fixture, &path, "five of eight");
+        }
+    }
+}
+
+#[test]
+fn fewer_than_half_of_the_pages_may_be_at_the_former_path() {
+    for (left, recovered) in [(&["A", "B"][..], false), (&["A"][..], true)] {
+        forget_fallbacks();
+        let mut fixture = Fixture::new();
+        let path = fixture.store("A", "unsaved");
+        let former = fixture.rename();
+        fs::create_dir_all(former.join("pages")).unwrap();
+        for name in left {
+            fs::write(former.join(format!("pages/{name}.md")), "- other\n").unwrap();
+        }
+
+        if recovered {
+            assert_eq!(text(&fixture.recover().0, "A"), "unsaved");
+        } else {
+            assert_left_alone(&fixture, &path, "half at the former path");
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_workspace_which_is_still_there_without_its_link_has_not_moved() {
+    let fixture = Fixture::new();
+    let link = fixture.temp.path().join("link");
+    std::os::unix::fs::symlink(&fixture.workspace, &link).unwrap();
+    let linked = Fixture {
+        temp: tempfile::tempdir().unwrap(),
+        workspace: link.clone(),
+        config: AppConfig::default(),
+    };
+    let path = linked.store("A", "unsaved");
+    fs::remove_file(&link).unwrap();
+
+    assert_left_alone(&Fixture::new(), &path, "complete without its link");
+}
+
+#[test]
+fn a_former_path_which_was_not_utf8_cannot_be_checked() {
+    for name in ["path", "resolved"] {
+        forget_fallbacks();
+        let mut fixture = Fixture::new();
+        let path = fixture.store("A", "unsaved");
+        fixture.rename();
+        let mut artifact: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        artifact["fallback_of"][name] = "/gone/\u{FFFD}".into();
+        fs::write(&path, artifact.to_string()).unwrap();
+
+        assert_left_alone(&fixture, &path, name);
+    }
+}
+
+#[test]
+fn journals_do_not_make_another_path_the_same_workspace() {
+    let mut fixture = Fixture::new();
+    fixture.remove_pages(&fixture.workspace, &["A", "B", "C", "D"]);
+    let journals = fixture.workspace.join("journals");
+    fs::create_dir_all(&journals).unwrap();
+    for day in 1..=4 {
+        fs::write(journals.join(format!("2026_01_0{day}.md")), "- day\n").unwrap();
+    }
+    let mut document = fixture.load();
+    let key = document.pages().next().unwrap().key.clone();
+    insert(&mut document, key.as_str(), "unsaved ");
+    let (path, _) = fixture.write(&document, None).unwrap();
+    assert_eq!(fixture.recover().1.keys.len(), 1);
+
+    fixture.rename();
+
+    assert_left_alone(&fixture, &path, "journals");
+}
+
+#[test]
+fn only_text_which_is_recovered_now_is_reported_with_its_former_path() {
+    let mut fixture = Fixture::new();
+    let first = fixture.store("A", "first");
+    let second = fixture.store("A", "second");
+    fixture.rename();
+
+    let (_, found) = fixture.recover();
+
+    assert_eq!(found.fallbacks.applied, std::slice::from_ref(&second));
+    assert_eq!(found.fallbacks.moved.len(), 1);
+    assert_eq!(found.fallbacks.moved[0].path, second);
+    assert_eq!(found.fallbacks.withheld[0].path, first);
+
+    // A later session has recovered it and stored it again.
+    remove_recovery_fallback(&first).unwrap();
+    let (mut document, _) = fixture.recover();
+    insert(&mut document, "A", "and ");
+    let (third, _) = fixture.write(&document, None).unwrap();
+
+    let (document, found) = fixture.recover();
+
+    assert_eq!(text(&document, "A"), "and second");
+    assert!(found.fallbacks.applied.contains(&second));
+    assert!(found.fallbacks.applied.contains(&third));
+    assert_eq!(found.fallbacks.moved, []);
 }
 
 #[cfg(unix)]

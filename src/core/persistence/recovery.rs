@@ -13,8 +13,8 @@ use crate::core::logging::LogLevel;
 use crate::core::mounts::load_workspace_mounts;
 
 use super::recovery_fallback::{
-    FallbackWorkspace, RecoveryFallbacks, UnreadableArtifact, WithheldReason, WithheldRecovery,
-    read_fallbacks,
+    FallbackWorkspace, MovedRecovery, RecoveryFallbacks, UnreadableArtifact, WithheldReason,
+    WithheldRecovery, read_fallbacks,
 };
 use super::{PageFile, PagePlaces, PersistenceError, display_name_from_filename};
 
@@ -386,13 +386,18 @@ fn choose_snapshots(
     let mut recovered = Vec::new();
     for (path, artifact) in artifacts {
         let text = artifact.stored_text();
-        if !text.as_ref().is_some_and(&is_outdated) {
+        // Only text which is taken over now is reported with its former path.
+        let not_moved = |moved: &MovedRecovery| Some(&moved.path) != path.as_ref();
+        if text.as_ref().is_some_and(&is_outdated) {
+            fallbacks.moved.retain(not_moved);
+        } else {
             let differs = artifact.pages.iter().any(|page| {
                 chosen
                     .get(&page.key)
                     .is_some_and(|other| other.markdown != page.markdown)
             });
             if let Some(path) = path.clone().filter(|_| differs) {
+                fallbacks.moved.retain(|moved| moved.path != path);
                 fallbacks.withheld.push(WithheldRecovery {
                     path,
                     pages: artifact.pages.len(),
@@ -490,7 +495,7 @@ pub fn recover_pages(
     config: &PersistenceConfig,
 ) -> RecoveredPages {
     let mut recovered = RecoveredPages::default();
-    let outside = read_fallbacks(workspace_dir, &mut recovered.fallbacks);
+    let outside = read_fallbacks(workspace_dir, config, &mut recovered.fallbacks);
     let path = recovery_artifact_path(workspace_dir);
     let in_workspace = read_artifact(&path).unwrap_or_else(|error| {
         recovered.fallbacks.unreadable = Some(keep_unreadable(path, error));
