@@ -1207,7 +1207,8 @@ History-pruning isolation rule:
     not apply if a single block is deleted in Sinota, because Undo can restore it.
   - Of several copies, the first in the order used on startup gets the ID.
   - If the file of the copy no longer holds the `id::` line because the page was saved
-    meanwhile, the page counts as changed, so the line is written again.
+    meanwhile, the page counts as changed, so the line is written again. Shutdown writes it
+    before Sinota ends, if resolving a conflict there has given the ID back.
   - Unsaved text and the cursor stay. The Undo history of the page is cleared as on a reload
     (`96-file-reload.md` §3.1).
   - A copy that has received another permanent ID meanwhile keeps that one. The blocks of a
@@ -1241,6 +1242,11 @@ History-pruning isolation rule:
   (`96-file-reload.md` §4.3). The artifact also records that a page was never saved;
   a file of its name found at recovery is a conflict too, unless its content is the
   same.
+- Before a save writes a page, the artifact holds the text of that save. It also records
+  for each page the content which a running save writes. A file with this content is
+  Sinota's own save and no conflict at recovery, also if the page was edited further.
+- A page is recovered into its recorded file also if the pages or journals directory is
+  configured with `..`, as in `pages_directory = "../notes"`.
 - Recovered dirty pages may intentionally differ from the final disk state.
   This explicit recovery overlay is the only exception to post-Git base-snapshot
   equality and is not a startup Git divergence.

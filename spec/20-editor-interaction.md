@@ -1080,6 +1080,9 @@ grouping and the session-scoped completed toggle.
     and remain visible until dismissed or replaced by a later status alert.
   - Runtime warnings from theme-file switching/reload reuse this same Alert Box
     and may also be mirrored as short flash messages.
+  - An alert about a save, a conflict (`spec/96-file-reload.md` §4.3) or recovery
+    is never lost behind another one: if another alert replaces it before a frame
+    has shown it, both are shown together.
 
 ### 4.14 View Search
 - **Scope:** Available in `SinglePage`, `BlockExcerpt`, and `JournalStream`.

@@ -28,11 +28,11 @@ fixed, decided or moved to a task file; Git history is the archive.
 
 ## Can change content or structure
 
-- **ID given back while quitting or switching**: if resolving a conflict at shutdown gives a
-  copy its block ID back (`resolve_conflict_headless`), the `id::` line reaches only the
-  recovery artifact. If the file is changed before the next start, a needless conflict copy
-  appears and the ID is lost. A workspace switch does not write the line at all. Saving the
-  pages which became dirty in that loop once more would fix it.
+- **ID not given back while switching**: a workspace switch writes the conflict copies but
+  loads no external version, so a copy of a block which would get its ID back then does not
+  (`workspace_switch.rs`). If the file of the copy was saved without the `id::` line and the
+  external version has lost it too, references to the block break. Saving after the target is
+  opened could change a file of a mount which both workspaces share.
 - **Code behind a `- ` line gains two spaces**: if a block has the lines `` - ```rust ``,
   `code` and ` ``` ` in its text, the next load makes them a block one level deeper, whose
   code and closing line keep two more leading spaces (`strip_prefix(&structural_indent)` in
@@ -140,38 +140,6 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Line-number width**: several snippets in one block share the line-number width
   of the first.
 - **Cockpit page jump**: it moves by task count, not screen height.
-- **Second conflict copy after renaming the first**: a copy is reused only under its path
-  (`write_copy_or_block`). If the external version cannot be loaded and the user renames the
-  copy meanwhile, the next retry writes another one, against `spec/96` §4.3 step 6.
-- **Conflict copy after typing, saving and a crash within a second**: the recovery artifact
-  is written at most once a second. If a save stores newer text than the artifact holds and
-  Sinota crashes before the next one, the next start takes the own save for an external
-  change and writes the older text as a conflict copy.
-- **Conflict notice lost behind another alert**: an alert set directly, for example a Git
-  error (`background_tick.rs`), replaces a conflict notice which no frame has drawn yet
-  (`save_alert.rs`). Failed saves are announced again, conflict notices are not.
-- **Alert returns every two seconds**: if the conflict copy exists but the external version
-  cannot be loaded, every retry shows the error again, also after it was dismissed
-  (`report_reload_failed_after_copy`).
-- **Conflict copy for an own save**: if the autosave replaces a file while an earlier event
-  for it is being handled, the checks in `handle_modified_page_event` can read different
-  contents and take the own save for an external change. The Undo history is lost too.
-  Also, an event handled before the autosave has reported back can be dropped although the
-  file changed; the page then shows the saved text until the next event. Putting the event
-  back while a save is pending and the file does not match it could fix both.
-- **Conflict copy for a recovered page in a folder configured with `..`**: recovery rejects
-  every recorded path with `..` (`local_origin_at` in `recovery.rs`). With for example
-  `pages_directory = "../notes"`, a page whose file is not loaded any more and whose name
-  is written in another way for new pages (`100%.md`) gets a needless conflict copy.
-- **Several conflict copies for a rejected file**: copies are written before a reload is
-  rejected because of an alias. Typing on then gives another copy at every retry, and
-  pages reloaded together with the rejected one are affected too (`page_takeover.rs`).
-- **Repeated warning for a rejected file**: a file rejected because of an alias, or a second
-  duplicate of a page, is reported again after every change of `.gitignore`, because
-  `queue_files_no_longer_ignored` knows only one duplicate per page.
-- **Missing warning for a recreated page**: `rejected_takeovers` keeps its entry when the
-  page is deleted outside Sinota. If the page is created again and rejected for the same
-  reason, no warning is shown.
 - **Quick Open word boundaries**: for block words, only ASCII punctuation counts.
 
 ## Upkeep

@@ -125,6 +125,10 @@ If a changed file exists but cannot be read, for example because another program
 locked it, the change is not forgotten: Sinota tries again until the file can be read or
 is gone.
 
+A file which is rejected because its page name or one of its aliases is taken is reported
+with a warning once. It is reported again only if its content or the cause has changed, or
+if it was deleted and created again. A changed `.gitignore` alone is no reason.
+
 ### 4.2 File Deletion
 If file is deleted externally:
 - Remove page from document
@@ -203,6 +207,11 @@ stays.
 After a save, the agreed base is the content Sinota wrote, not what is read back
 from the file: another program may have replaced it in the meantime.
 
+While a save of a page is running, a change of its file is judged only after the save
+has completed, against the base which the save has set. The page's own save is therefore
+never taken for a change. A file which was replaced right after the save is loaded without
+a conflict copy if nothing was edited since.
+
 Detection points:
 - The reload poll or watcher event for a dirty page.
 - The save boundary: immediately before writing a page, save and autosave
@@ -228,15 +237,25 @@ Resolution (conflict copy):
 4. Sinota shows a warning naming both pages, for example
    `"Plan" changed on disk; your edits were saved as "Plan (conflict
    2026-12-07 1432)"`, and logs the conflict at `warn`.
-5. If writing the copy fails, the original page stays dirty and in memory,
-   nothing on disk changes, saving that page stays blocked, an error is shown
-   and the resolution is retried on the next poll or save.
-6. If the copy was written but loading the disk version fails (§4.1), the
+5. No copy is written while the disk version cannot be loaded (§4.1), also if it is
+   rejected because of an alias of another page or together with a page which would
+   be replaced with it (§3.3). In this case, and if writing the copy fails, the
+   original page stays dirty and in memory and can be edited, nothing on disk
+   changes, saving that page stays blocked, an error names the page and the cause,
+   and the resolution is retried on the next poll or save. The recovery artifact
+   keeps the unsaved text.
+6. If loading the disk version fails although the copy has been written, for
+   example because the file has changed in between, the
    original page stays dirty, saving it stays blocked and an error is shown.
    Sinota retries only the reload; it writes another copy only when the disk
-   content or the local page content has changed since the copy.
+   content or the local page content has changed since the copy, or the copy no
+   longer exists. A copy which was renamed in Sinota still exists.
+   The errors of steps 5 and 6 are shown once per page and cause until the conflict
+   is resolved, not for every attempt.
 7. Shutdown and workspace switch resolve conflicts the same way and show or
-   log the warning. A workspace switch writes the copies before it opens the
+   log the warning, but write the copy also if the disk version cannot be loaded,
+   because the unsaved text would be in no page otherwise.
+   A workspace switch writes the copies before it opens the
    target. If it is aborted, the current workspace resolves these conflicts as
    at any other time (steps 3 to 6), including the page-isolated history
    clearing and the warning, and reuses the copies already written.
