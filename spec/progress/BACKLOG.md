@@ -44,22 +44,11 @@ fixed, decided or moved to a task file; Git history is the archive.
   `parse_lines_into_blocks`, `structure.rs`). After that the text is stable.
 - **Unreadable artifact in the state directory**: only the log names it (`read_fallbacks` in
   `recovery_fallback.rs`), because the workspace it belongs to is not known. It is kept.
-- **Foreign file removed by an aborted move**: `undo_move` (`lifecycle.rs`) removes every
-  planned target, also one which was not written yet. If a sync client creates a file there
-  after the check for existing targets and the move fails, that file is deleted.
 - **Used folder left behind on Windows**: if a drive is mounted in a folder instead of having a
   letter, any page or journal directory in the folder left behind makes the workspace count
   as connected, and any entry a mount (`disconnected.rs`), because the identity of a folder
   is not known there. The same applies on Linux to a bind mount within one file system, for
   the workspace only if half of its page files exist there by name.
-- **Drive disconnected during a save**: `write_prepared_page_save_checked` (`save.rs`) does not
-  check again whether the drive is there. If it goes away between preparing and writing, and
-  the folder left behind holds the file as it was loaded, the text is written there and the
-  page counts as saved. The window is a few milliseconds. Found by reading.
-- **Temporary save files in an auto-stash**: `create_scoped_auto_stash` (`stash.rs`) also
-  takes `.sinota-save-*.tmp`. If a page is written just then, its save fails and is retried,
-  and the temporary file comes back with the stash and is never deleted. Leaving these
-  files out must not leave out tracked ones, which would block the rebase.
 - **Blocks moved out of the frontmatter on save**: `repair_frontmatter_children`
   (`save.rs`) makes them root blocks without entering them in
   `root_block_page_index`, so `find_page_of_block` does not find their page. A
@@ -84,10 +73,6 @@ fixed, decided or moved to a task file; Git history is the archive.
   path, or a bind mount leaves a used folder behind, its pages without unsaved text disappear
   until the former folder is back; one with unsaved text becomes a conflict copy in the other
   folder. Decide whether the comparison should apply to mounts too. Found by reading.
-- **Folder replaced within two seconds**: if a drive is unmounted and mounted again, or the
-  folder of a root is deleted and created again, between two checks of the watcher, device and
-  inode can be the same. The folder is then no longer watched until a restart
-  (`WatchedRoots::check` in `file_watcher.rs`). Found by reading.
 - **Fallback workspace created without asking**: if `last_opened` holds pages but its folders
   cannot be created, a start creates `./sinota`, also if that one is in `recent` and its drive
   is disconnected (`prepare_startup_workspace_with_fallback` in `bootstrap.rs`). Found by
@@ -111,10 +96,6 @@ fixed, decided or moved to a task file; Git history is the archive.
   a folder or file is renamed only in case outside Sinota, a false duplicate warning
   appears and the page keeps the old spelling. Such a rename in Sinota is refused. No text
   is lost. Comparing device and inode would recognise the file.
-- **New spelling beside a foreign file**: on Linux, if a new page is renamed only in case
-  before its first save, and another program has just created a file under the old
-  spelling, the save creates a second file. Both have the same page key, so the next start
-  reports a duplicate (`validate_global_uniqueness` in `load.rs`). No text is lost.
 - **Save below a folder replaced by a file**: on Linux such a path fails with
   `NotADirectory`, which `detect_disk_conflict` (`conflict.rs`) takes for an unreadable
   file instead of a deleted one. If a save notices it before the folder event, the user
@@ -129,9 +110,6 @@ fixed, decided or moved to a task file; Git history is the archive.
   the workspace is replaced as a whole, no event names its `.gitignore`. Its files are
   loaded by the new rules, but the watcher keeps the former ones (`widen_gitignore` in
   `page_places.rs`), so later changes of files which only those exclude are not noticed.
-- **Unreadable `.gitignore`**: a `.gitignore` which exists but cannot be read excludes
-  nothing (`read_rules` in `gitignore.rs`). If another program locks it on Windows just
-  when Sinota applies a change of it, the excluded files are loaded until the next start.
 - **Many events after a changed `.gitignore`**: the watcher drops only what all former rules
   exclude. If it reads the file while an editor or Git replaces it, it drops nothing any
   more until the workspace is opened again. The files are skipped later, but thousands of
