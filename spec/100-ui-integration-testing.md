@@ -449,6 +449,22 @@ All named rows are mandatory archive gates. An unexecuted row is never inferred
 as passing, and an executed platform failure is blocking and cannot be
 downgraded to pending.
 
+### 8.3 User Scenarios In A Pseudo-Terminal
+
+`tests/user_scenarios_pty/` runs on Linux what a user would otherwise try by hand
+where Sinota meets the world outside: files changed by other programs, missing
+permissions, Git, and a killed process. A test starts the real program with a
+home, configuration, and state directory of its own, sends keys, and reads the
+screen as a terminal shows it.
+
+- A new manual test on Linux SHOULD become a scenario here, unless it needs a real
+  drive, another program with a window, or a judgement such as the wording of a text.
+- An awaited event has a generous deadline. A fixed time is only waited for
+  something which must not happen, so that a busy computer cannot make a test fail.
+- Rules in detail are tested in-process; a scenario covers the way through the
+  whole program.
+- A scenario which relies on file permissions is skipped as root.
+
 ---
 
 ## 9. References

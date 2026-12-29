@@ -63,6 +63,12 @@ fixed, decided or moved to a task file; Git history is the archive.
   because its drive is disconnected, moving a page there creates a new workspace in it
   without a question (`ensure_target_workspace_layout` in `lifecycle.rs`). The drive hides
   the page later. Switching asks in this case (`spec/97` §5.4). Found by reading.
+- **Opened page counts as edited**: a page opened with Quick Open is marked for saving without
+  an edit, until the next autosave. If its file is changed outside Sinota before that, a
+  needless conflict copy with the old text appears. `OpenPageByName` counts as a change, and
+  `mark_dirty_pages_after_mutation` (`pipeline.rs`) then takes the page of the cursor;
+  `known_no_document_mutation` (`autocomplete.rs`) is applied only later. Reproduced with the
+  release build and the default settings.
 - **Drive connected while its former folder is open**: if Sinota was started in the folder
   left behind, which holds pages from earlier starts, and the drive is mounted there then,
   the drive counts as disconnected (`is_workspace_disconnected`). Saving fails with an
