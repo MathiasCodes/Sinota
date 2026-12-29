@@ -24,10 +24,7 @@ fixed, decided or moved to a task file; Git history is the archive.
   be read makes opening the workspace fail (`load.rs`), and so does an alias which is the name
   of another page (`validate_global_uniqueness`). Unsaved text in the recovery artifact cannot
   be reached until the file is repaired. No spec settles this; whether Sinota should open the
-  other pages and name the file. Found by reading; not reproduced. Two files with the same
-  page key do the same. This can follow from a folder left out for lack of permission: if a
-  page of a name used there is created meanwhile, the workspace does not open once the
-  permissions are corrected, until one of both files is moved.
+  other pages and name the file. Found by reading; not reproduced.
 - **Copies which do not get their block ID back**: `spec/95` §10.3 does not settle these
   cases, and the copy keeps a temporary ID in each: the original is moved to another
   workspace; the copy was saved without the line and is then reloaded; the copy is deleted
@@ -47,15 +44,6 @@ fixed, decided or moved to a task file; Git history is the archive.
   `parse_lines_into_blocks`, `structure.rs`). After that the text is stable.
 - **Unreadable artifact in the state directory**: only the log names it (`read_fallbacks` in
   `recovery_fallback.rs`), because the workspace it belongs to is not known. It is kept.
-- **Text withheld because of unreadable journals**: if unsaved text is kept in the state
-  directory, and more than half of the known journals lie in folders which cannot be read, the
-  text is withheld and the alert asks to connect the drive (`most_exist` in
-  `disconnected.rs` takes a denied file for a missing one). It is recovered once the folders
-  can be read. Found by reading.
-- **Image used in an unreadable folder**: moving a page to another workspace deletes its images
-  which no other loaded page uses (`build_move_workspace_asset_plan` in `lifecycle.rs`).
-  Pages in folders left out for lack of permission do not count, so their image links can
-  break. The image itself is in the target workspace. Found by reading.
 - **Foreign file removed by an aborted move**: `undo_move` (`lifecycle.rs`) removes every
   planned target, also one which was not written yet. If a sync client creates a file there
   after the check for existing targets and the move fails, that file is deleted.
@@ -68,11 +56,6 @@ fixed, decided or moved to a task file; Git history is the archive.
   check again whether the drive is there. If it goes away between preparing and writing, and
   the folder left behind holds the file as it was loaded, the text is written there and the
   page counts as saved. The window is a few milliseconds. Found by reading.
-- **Folder unreadable for a moment during a commit**: if a folder cannot be opened while
-  `add_all` runs, for example on a network drive, but can be again when Sinota looks at what
-  was removed (`add_all_keeping_unreadable` in `absent.rs`), its files are committed as
-  deleted. Keeping an entry whose exact name is still listed as a file would fix it. Found by
-  reading.
 - **Temporary save files in an auto-stash**: `create_scoped_auto_stash` (`stash.rs`) also
   takes `.sinota-save-*.tmp`. If a page is written just then, its save fails and is retried,
   and the temporary file comes back with the stash and is never deleted. Leaving these
@@ -101,17 +84,6 @@ fixed, decided or moved to a task file; Git history is the archive.
   path, or a bind mount leaves a used folder behind, its pages without unsaved text disappear
   until the former folder is back; one with unsaved text becomes a conflict copy in the other
   folder. Decide whether the comparison should apply to mounts too. Found by reading.
-- **Unreadable folder in a folder which appears**: on Linux, if a folder with a subfolder which
-  the user cannot read is moved or copied into the workspace or a mount while Sinota runs, or
-  renamed there, `notify` stops at that one (`add_watch` in its `inotify.rs`). Folders behind
-  it are not watched until a restart. Found by reading.
-- **Link loop removed beside an unreadable folder**: on Linux, if a workspace or mount has a
-  folder which cannot be read and a link which leads back to a folder above it, removing or
-  renaming that link ends the watching of the folder it led to until a restart, because
-  `notify` keeps both under one watch. Watching the root anew when such a link disappears
-  would fix it (`file_watcher_tree.rs`). For the same reason, renaming such a mount is
-  reported under the path of the link, until the next check finds it missing. Found by
-  reading.
 - **Folder replaced within two seconds**: if a drive is unmounted and mounted again, or the
   folder of a root is deleted and created again, between two checks of the watcher, device and
   inode can be the same. The folder is then no longer watched until a restart
