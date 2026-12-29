@@ -48,8 +48,6 @@ Nothing is planned. The next defects come from the backlog.
   the mount and remove the drive. Pasting text into the page must work, and Undo must take it
   back in one step. Pasting an image must only show an alert. The folder left behind, if
   there is one, must stay empty.
-- Set `jobs = 4` under `[build]` in `~/.cargo/config.toml`, so that builds cannot
-  exhaust the memory even if an agent forgets the limit in `AGENTS.md`.
 - Before the next push, run the full `./check.sh` outside the agent sandbox.
 - Test by hand: edit a page, wait for the autosave and change its file outside Sinota right
   after it. The page must show the external text, without a conflict copy. Do the same while
