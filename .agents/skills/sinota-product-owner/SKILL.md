@@ -54,7 +54,8 @@ an initiative (complex bugfix).
 - `dev-reviewer`: the task file (or initiative file), the commit range or
   uncommitted diff, and the review question.
 - For review findings, decide: fix within the task (send back to the same
-  coder session), new task, backlog entry, or user decision.
+  coder session), new task, backlog entry, user decision, or drop it by the rule at
+  the top of `BACKLOG.md`.
 
 ## Integrate
 
