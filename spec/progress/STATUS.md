@@ -6,12 +6,19 @@ The fixes of package 9, what was left on disconnected drives, are implemented an
 the tests by hand below. What can be tested on Linux runs automatically
 (`tests/user_scenarios_pty/`). The user has passed the tests of all fixes before.
 
+The scenarios with a drive have been extended to Windows, with a virtual disk in the CI
+(`spec/tasks/DOC-1-windows-drive-tests.md`). They have never run there.
+
 ## Next
 
-Proposed to the user: try a virtual drive on Windows in CI for the tests which are left.
+Correct what the first run on Windows shows. Once all its scenarios pass, delete the tests by
+hand on Windows below and the task file.
 
 ## Waiting for the user
 
+- Push, so that the CI runs the scenarios on Windows.
+- Run `cargo test -j 4 --test user_scenarios_pty` outside the agent sandbox. The new scenario
+  for the dialogs has not run with a real drive. None may be reported as skipped.
 - Read the English and German text of the dialog which asks before a new workspace is created
   at a start without the drive (`confirm_missing_message` in `locales/`).
 - Test by hand on Windows: quit Sinota with a workspace on a USB drive open, remove the drive

@@ -2,7 +2,6 @@
 
 use std::fs;
 use std::io::{Read, Write};
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
@@ -10,7 +9,7 @@ use std::time::{Duration, Instant};
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use tempfile::TempDir;
 
-use crate::drive::Drive;
+use crate::drive::{self, Drive};
 use crate::screen::Screen;
 
 /// Only reached when the awaited event never happens; generous, so that machine
@@ -36,6 +35,9 @@ impl Home {
     pub fn new(files: &[(&str, &str)]) -> Self {
         let temp = tempfile::tempdir().unwrap();
         let root = fs::canonicalize(temp.path()).unwrap();
+        // Many programs do not accept the prefix which Windows adds.
+        let plain = root.to_str().and_then(|path| path.strip_prefix(r"\\?\"));
+        let root = plain.map(PathBuf::from).unwrap_or(root);
         for folder in ["home", "config/sinota", "state", "ws/.sinota", "kb"] {
             fs::create_dir_all(root.join(folder)).unwrap();
         }
@@ -95,12 +97,17 @@ impl Home {
         String::from_utf8(output.stdout).unwrap()
     }
 
+    /// Two places at which a drive can be connected.
+    pub fn places(&self) -> [PathBuf; 2] {
+        drive::places(&self.root)
+    }
+
     /// Move the workspace `ws` or the mount `kb` to a drive, which is connected
-    /// at the folder `stick`. The drive has to be dropped before the home.
+    /// at the first place. The drive has to be dropped before the home.
     pub fn move_to_drive(&mut self, folder: &str) -> Drive {
         let mut drive = Drive::new(&self.root.join("drive"));
         fs::rename(self.root.join(folder), drive.content.join(folder)).unwrap();
-        drive.connect(&self.root.join("stick"));
+        drive.connect(&self.places()[0]);
         let moved = drive.place.join(folder);
         match folder {
             "ws" => self.workspace = moved,
@@ -108,7 +115,7 @@ impl Home {
         }
         fs::write(
             self.workspace.join(".sinota/mounts.toml"),
-            format!("[mounts.kb]\npath = \"{}\"\n", self.mount.display()),
+            format!("[mounts.kb]\npath = '{}'\n", self.mount.display()),
         )
         .unwrap();
         drive
@@ -169,7 +176,7 @@ impl Home {
         fs::write(
             self.root.join("config/sinota/workspaces.toml"),
             format!(
-                "version = 1\nlast_opened = \"{}\"\nrecent = []\n",
+                "version = 1\nlast_opened = '{}'\nrecent = []\n",
                 self.workspace.display()
             ),
         )
@@ -201,10 +208,21 @@ impl App {
         let mut command = CommandBuilder::new(env!("CARGO_BIN_EXE_sinota"));
         command.cwd(root);
         command.env_clear();
-        command.env("HOME", root.join("home"));
-        command.env("XDG_CONFIG_HOME", root.join("config"));
-        command.env("XDG_STATE_HOME", root.join("state"));
+        let [home, config, state] = if cfg!(windows) {
+            ["USERPROFILE", "APPDATA", "LOCALAPPDATA"]
+        } else {
+            ["HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME"]
+        };
+        command.env(home, root.join("home"));
+        command.env(config, root.join("config"));
+        command.env(state, root.join("state"));
         command.env("PATH", std::env::var_os("PATH").unwrap_or_default());
+        if cfg!(windows) {
+            // Parts of the system do not work without these.
+            for name in ["SystemRoot", "SystemDrive", "TEMP", "TMP"] {
+                command.env(name, std::env::var_os(name).unwrap_or_default());
+            }
+        }
         command.env("TERM", "xterm-256color");
         command.env("LANG", "C.UTF-8");
         command.env("TZ", "UTC");
@@ -243,6 +261,14 @@ impl App {
         self.until_drawn();
     }
 
+    fn feed(&mut self, bytes: &[u8]) {
+        self.screen.feed(bytes);
+        // The console of Windows does nothing before it has the answer.
+        if cfg!(windows) && self.screen.take_cursor_query() {
+            self.send(b"\x1b[1;1R");
+        }
+    }
+
     /// Read output for `duration`. To be used directly only before something
     /// which must not have happened is checked.
     pub fn wait(&mut self, duration: Duration) {
@@ -252,7 +278,7 @@ impl App {
                 .output
                 .recv_timeout(end.saturating_duration_since(Instant::now()))
             {
-                Ok(bytes) => self.screen.feed(&bytes),
+                Ok(bytes) => self.feed(&bytes),
                 Err(RecvTimeoutError::Timeout) => return,
                 Err(RecvTimeoutError::Disconnected) => panic!(
                     "Sinota has ended; the screen shows:\n{}",
@@ -306,6 +332,23 @@ impl App {
         joined(&self.alert()).contains(&joined(&path.to_string_lossy()))
     }
 
+    /// Wait for a dialog with `text`, which may be split over several lines.
+    pub fn until_dialog(&mut self, text: &str) {
+        let joined = |text: &str| -> String {
+            let borders = |character: char| character == '│' || character.is_whitespace();
+            text.split(borders).collect()
+        };
+        self.until(&format!("a dialog with {text}"), |app| {
+            app.shows("╭") && joined(&app.screen.text()).contains(&joined(text))
+        });
+    }
+
+    /// Close a dialog with round corners.
+    pub fn close_dialog(&mut self) {
+        self.send(b"\x1b");
+        self.until("the closed dialog", |app| !app.shows("╭"));
+    }
+
     pub fn dismiss_alert(&mut self) {
         self.send(b"\x0ba");
     }
@@ -320,7 +363,7 @@ impl App {
     fn search(&mut self, query: &str, found: impl Fn(&Self) -> bool) {
         let end = Instant::now() + DEADLINE;
         loop {
-            // Only the boxes of Quick Open have round corners.
+            // Only dialogs have round corners.
             self.send(b"\x10");
             self.until_shown("╭");
             self.send(query.as_bytes());
@@ -336,13 +379,8 @@ impl App {
                 "searched in vain for {query}; the screen shows:\n{}",
                 self.screen.text()
             );
-            self.close_search();
+            self.close_dialog();
         }
-    }
-
-    fn close_search(&mut self) {
-        self.send(b"\x1b");
-        self.until("the closed Quick Open", |app| !app.shows("╭"));
     }
 
     /// Wait until a page with `text` in a block is loaded, without opening it.
@@ -351,7 +389,7 @@ impl App {
         self.search(text, |app| {
             app.shows("BLOCKS (") && app.screen.text().matches(text).count() > 1
         });
-        self.close_search();
+        self.close_dialog();
     }
 
     /// Open the page `name` with Quick Open. It must be the best match.
@@ -394,7 +432,7 @@ impl App {
             );
             // The output ends a moment before the program.
             match self.output.recv_timeout(POLL) {
-                Ok(bytes) => self.screen.feed(&bytes),
+                Ok(bytes) => self.feed(&bytes),
                 Err(_) => std::thread::sleep(POLL),
             }
         };
@@ -422,27 +460,5 @@ impl Drop for App {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
-    }
-}
-
-/// A folder without permissions until it is dropped.
-pub struct Locked(PathBuf);
-
-impl Locked {
-    /// `None` if the folder can be read all the same, as by root.
-    pub fn new(folder: PathBuf) -> Option<Self> {
-        fs::set_permissions(&folder, fs::Permissions::from_mode(0o000)).unwrap();
-        let locked = Locked(folder);
-        if fs::read_dir(&locked.0).is_ok() {
-            eprintln!("skipped: permissions do not apply to this user");
-            return None;
-        }
-        Some(locked)
-    }
-}
-
-impl Drop for Locked {
-    fn drop(&mut self) {
-        let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o755));
     }
 }

@@ -3,14 +3,14 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::app::Home;
-use crate::drive::with_private_mounts;
+use crate::app::{App, Home};
+use crate::drive::{Drive, with_drives};
 use crate::{LATE_AUTOSAVE, LONG_ENOUGH};
 
 const DISCONNECTED: &str = "Folder is disconnected";
 
 fn scenario(test: &str, body: impl FnOnce()) {
-    with_private_mounts(&format!("drive_scenarios::{test}"), body);
+    with_drives(&format!("drive_scenarios::{test}"), body);
 }
 
 /// All folders and files below `folder`, relative to it.
@@ -31,7 +31,15 @@ fn entries(folder: &Path) -> Vec<String> {
     found
 }
 
-const NOTHING: [&str; 0] = [];
+/// Nothing is at the place of the disconnected `drive`. An empty folder may be
+/// left there, but not a drive letter.
+fn assert_nothing_created(drive: &Drive) {
+    if cfg!(windows) {
+        assert!(!drive.place.exists());
+    } else {
+        assert_eq!(entries(&drive.place), Vec::<String>::new());
+    }
+}
 
 /// Remove the drive between an edit and its autosave.
 fn edited_page_is_saved_once_the_drive_is_back(folder_is_left: bool) {
@@ -51,8 +59,7 @@ fn edited_page_is_saved_once_the_drive_is_back(folder_is_left: bool) {
         fs::create_dir_all(page.parent().unwrap()).unwrap();
         fs::write(&page, "- left behind\n").unwrap();
     } else {
-        // As a desktop does with a folder which it has created.
-        fs::remove_dir(&place).unwrap();
+        drive.remove_folder_left_behind();
     }
 
     app.until_alert(DISCONNECTED);
@@ -75,6 +82,8 @@ fn edited_page_is_saved_once_the_drive_is_back(folder_is_left: bool) {
     assert_eq!(home.copies(), Vec::<PathBuf>::new());
 }
 
+/// Nothing can be left behind at a drive letter.
+#[cfg(target_os = "linux")]
 #[test]
 fn an_edited_page_is_saved_on_its_drive_and_not_in_the_folder_left_behind() {
     scenario(
@@ -97,7 +106,12 @@ fn a_start_without_the_drive_asks_and_opens_the_workspace_once_it_is_back() {
         "a_start_without_the_drive_asks_and_opens_the_workspace_once_it_is_back",
         || {
             for (language, title, accept, folder_is_left) in [
-                ("en", "Create a new workspace?", "Use anyway", true),
+                (
+                    "en",
+                    "Create a new workspace?",
+                    "Use anyway",
+                    cfg!(target_os = "linux"),
+                ),
                 (
                     "de",
                     "Neuen Arbeitsbereich anlegen?",
@@ -112,7 +126,7 @@ fn a_start_without_the_drive_asks_and_opens_the_workspace_once_it_is_back() {
                 home.start().quit();
                 drive.disconnect();
                 if !folder_is_left {
-                    fs::remove_dir(&place).unwrap();
+                    drive.remove_folder_left_behind();
                 }
 
                 let mut app = home.start_undrawn();
@@ -121,7 +135,7 @@ fn a_start_without_the_drive_asks_and_opens_the_workspace_once_it_is_back() {
                 app.wait(LONG_ENOUGH);
                 assert_eq!(place.exists(), folder_is_left);
                 if folder_is_left {
-                    assert_eq!(entries(&place), NOTHING);
+                    assert_nothing_created(&drive);
                 }
 
                 drive.connect(&place);
@@ -153,11 +167,11 @@ fn unsaved_text_is_recovered_when_the_drive_is_connected_elsewhere() {
             app.edit("mine");
             drive.disconnect();
             app.quit();
-            assert_eq!(entries(&drive.place), NOTHING);
+            assert_nothing_created(&drive);
             let on_drive = fs::read_to_string(drive.content.join("ws/pages/Page.md")).unwrap();
             assert_eq!(on_drive, "- page\n", "the drive was removed too late");
 
-            let elsewhere = drive.place.with_file_name("elsewhere");
+            let [_, elsewhere] = home.places();
             drive.connect(&elsewhere);
             home.workspace = elsewhere.join("ws");
             let mut app = home.start();
@@ -225,34 +239,128 @@ fn changes_made_elsewhere_in_a_mount_are_loaded_without_a_restart() {
     );
 }
 
-/// An image needs a display. In-process tests cover it:
-/// `paste_image_on_mounted_page_fails_while_the_workspace_is_disconnected`.
+/// Edit a page of a mount on the computer and remove the drive with the
+/// workspace. The parts have to be dropped in reverse order.
+fn mounted_page_without_its_workspace() -> (Home, Drive, App) {
+    let mut home = Home::new(&[
+        ("ws/pages/Local.md", "- local\n"),
+        ("kb/Mounted.md", "- mounted\n"),
+    ]);
+    let mut drive = home.move_to_drive("ws");
+    let mut app = home.start();
+    app.open("Mounted");
+    app.edit("");
+    drive.disconnect();
+    app.wait(LONG_ENOUGH);
+    (home, drive, app)
+}
+
+/// Paste `text` with the terminal.
+#[cfg(target_os = "linux")]
+fn paste(app: &mut App, text: &str) {
+    app.send(format!("\x1b[200~{text}\x1b[201~").as_bytes());
+}
+
+/// Paste `text` with a key of Sinota. A paste of the terminal arrives as single
+/// keys on Windows.
+#[cfg(windows)]
+fn paste(app: &mut App, text: &str) {
+    arboard::Clipboard::new().unwrap().set_text(text).unwrap();
+    app.send(b"\x1bv");
+}
+
 #[test]
 fn text_is_pasted_into_a_mounted_page_while_the_workspace_is_disconnected() {
     scenario(
         "text_is_pasted_into_a_mounted_page_while_the_workspace_is_disconnected",
         || {
-            let mut home = Home::new(&[
-                ("ws/pages/Local.md", "- local\n"),
-                ("kb/Mounted.md", "- mounted\n"),
-            ]);
-            let mut drive = home.move_to_drive("ws");
-            let mut app = home.start();
-            app.open("Mounted");
-            app.edit("");
-            drive.disconnect();
-            app.wait(LONG_ENOUGH);
-
-            app.send(b"\x1b[200~ and three pasted words\x1b[201~");
+            let (_home, drive, mut app) = mounted_page_without_its_workspace();
+            paste(&mut app, " and three pasted words");
             app.until_shown("mounted and three pasted words");
             app.send(b"\x1a");
             app.until("the undone paste", |app| {
                 app.shows("mounted") && !app.shows("mounted and") && !app.shows("words")
             });
             app.wait(LONG_ENOUGH);
-            assert_eq!(entries(&drive.place), NOTHING);
+            assert_nothing_created(&drive);
             app.quit();
-            assert_eq!(entries(&drive.place), NOTHING);
+            assert_nothing_created(&drive);
+        },
+    );
+}
+
+/// On Linux, the clipboard needs a display. In-process tests cover it:
+/// `paste_image_on_mounted_page_fails_while_the_workspace_is_disconnected`.
+#[cfg(windows)]
+#[test]
+fn an_image_is_not_pasted_into_a_mounted_page_while_the_workspace_is_disconnected() {
+    scenario(
+        "an_image_is_not_pasted_into_a_mounted_page_while_the_workspace_is_disconnected",
+        || {
+            let (home, drive, mut app) = mounted_page_without_its_workspace();
+            let image = arboard::ImageData {
+                width: 1,
+                height: 1,
+                bytes: vec![255, 0, 0, 255].into(),
+            };
+            arboard::Clipboard::new().unwrap().set_image(image).unwrap();
+            app.send(b"\x1bv");
+            app.until_alert("Failed to resolve page asset root");
+            app.wait(LONG_ENOUGH);
+            app.quit();
+            assert_nothing_created(&drive);
+            assert_eq!(entries(&home.mount), ["Mounted.md"]);
+            let text = fs::read_to_string(home.mount.join("Mounted.md")).unwrap();
+            assert_eq!(text, "- mounted\n");
+        },
+    );
+}
+
+#[test]
+fn a_folder_on_a_removed_drive_is_no_target_for_a_page_or_a_switch() {
+    scenario(
+        "a_folder_on_a_removed_drive_is_no_target_for_a_page_or_a_switch",
+        || {
+            let mut home = Home::new(&[
+                ("ws/pages/Page.md", "- page\n"),
+                ("kb/Mounted.md", "- mounted\n"),
+                ("kb/inner/pages/Deep.md", "- deep\n"),
+                ("other/pages/Elsewhere.md", "- text elsewhere\n"),
+            ]);
+            let other = home.workspace.with_file_name("other");
+            let mut drive = home.move_to_drive("kb");
+            let target = home.mount.join("inner");
+            let mut app = home.start();
+            app.open("Page");
+            drive.disconnect();
+
+            // Windows adds a prefix to the path, which is shown before this.
+            let disconnected = format!("{}\" is disconnected.", home.mount.display());
+            app.send(b"\x0bm");
+            app.until_shown("Move Page To Workspace");
+            app.type_text(target.to_str().unwrap());
+            app.send(b"\r");
+            app.until_shown("Press Enter again to move.");
+            app.send(b"\r");
+            app.until_dialog(&format!("{disconnected} Nothing was moved."));
+            app.close_dialog();
+
+            app.send(b"\x0bw");
+            app.until_shown("Select a workspace");
+            app.type_text(target.to_str().unwrap());
+            app.send(b"\r");
+            app.until_dialog(&format!("{disconnected} The workspace was not switched."));
+            app.close_dialog();
+            assert_nothing_created(&drive);
+            assert_eq!(fs::read_to_string(home.page("Page")).unwrap(), "- page\n");
+
+            app.send(b"\x0bw");
+            app.until_shown("Select a workspace");
+            app.type_text(other.to_str().unwrap());
+            app.send(b"\r");
+            app.open("Elsewhere");
+            app.until_shown("text elsewhere");
+            app.quit();
         },
     );
 }

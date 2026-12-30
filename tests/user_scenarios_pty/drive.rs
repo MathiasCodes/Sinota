@@ -15,7 +15,7 @@ const PRIVATE_MOUNTS: &str = "SINOTA_TEST_PRIVATE_MOUNTS";
 /// Run `scenario`, the body of the test with the full name `test`, where it may
 /// mount drives: the test starts itself again in a user and a mount namespace
 /// of its own. It is skipped if the system does not allow that.
-pub fn with_private_mounts(test: &str, scenario: impl FnOnce()) {
+pub fn with_drives(test: &str, scenario: impl FnOnce()) {
     if std::env::var_os(PRIVATE_MOUNTS).is_some() {
         return scenario();
     }
@@ -59,6 +59,11 @@ fn try_private_mount() -> Result<(), String> {
     } else {
         Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
     }
+}
+
+/// Two places at which a drive can be connected.
+pub fn places(folder: &Path) -> [PathBuf; 2] {
+    ["stick", "elsewhere"].map(|name| folder.join(name))
 }
 
 /// A file system of its own, as on a USB drive. Each time it is connected it is
@@ -119,6 +124,11 @@ impl Drive {
             assert!(Instant::now() < end, "umount: {output:?}");
             std::thread::sleep(Duration::from_millis(50));
         }
+    }
+
+    /// Do what a desktop does with a folder which it has created for a drive.
+    pub fn remove_folder_left_behind(&self) {
+        fs::remove_dir(&self.place).unwrap();
     }
 
     fn move_mount(&self, from: &Path, to: &Path) {

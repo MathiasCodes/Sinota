@@ -451,10 +451,11 @@ downgraded to pending.
 
 ### 8.3 User Scenarios In A Pseudo-Terminal
 
-`tests/user_scenarios_pty/` runs on Linux what a user would otherwise try by hand
-where Sinota meets the world outside: files changed by other programs, missing
-permissions, Git, a killed process, and a drive which is removed. A test starts the
-real program with a home, configuration, and state directory of its own, sends keys,
+`tests/user_scenarios_pty/` runs what a user would otherwise try by hand where Sinota
+meets the world outside: files changed by other programs, missing permissions, Git, a
+killed process, and a drive which is removed. All of it runs on Linux, and the scenarios
+with a drive also on Windows, apart from what only one system has. A test starts the real
+program with a home, configuration, and state directory of its own, sends keys,
 and reads the screen as a terminal shows it.
 
 - A new manual test on Linux SHOULD become a scenario here, unless it needs another
@@ -464,10 +465,13 @@ and reads the screen as a terminal shows it.
 - Rules in detail are tested in-process; a scenario covers the way through the
   whole program.
 - A scenario which relies on file permissions is skipped as root.
-- A scenario with a drive runs in a user and mount namespace of its own, so it needs no
-  root and its mounts are visible to no other program. Removing the drive ends its file
-  system, as for a real one. Where the system does not allow this, as in some containers,
-  the scenario is skipped and says so on the terminal.
+- A scenario with a drive runs on Linux in a user and mount namespace of its own, so it
+  needs no root and its mounts are visible to no other program. Removing the drive ends its
+  file system, as for a real one. Where the system does not allow this, as in some
+  containers, the scenario is skipped and says so on the terminal.
+- On Windows, the drive is a virtual disk. These scenarios need administrator rights, two
+  fixed drive letters, and the clipboard of the system. Therefore they only run in GitHub
+  Actions, or elsewhere if `SINOTA_TEST_DRIVES` is set, and are skipped visibly otherwise.
 
 ---
 

@@ -150,6 +150,10 @@ fixed, decided or moved to a task file; Git history is the archive.
   example a Git error, is replaced if a notice about a save or conflict follows before the
   next frame and none was waiting (`take_replacement` in `save_alert.rs`). The other way
   round, and while a workspace is opened, both are shown.
+- **Prefix `\\?\` in paths on Windows**: the dialogs for moving a page and switching the
+  workspace name the folder of a disconnected mount as `\\?\S:\kb`, because `mounts.rs` keeps
+  the canonical path and `disconnected_mount_folder` passes it on. Other messages with that
+  path are probably affected too. Found by reading.
 - **Language label width**: the borderless `[lang]` label is not reserved in the
   wrap width.
 - **Line-number width**: several snippets in one block share the line-number width

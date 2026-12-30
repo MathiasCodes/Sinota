@@ -1,5 +1,6 @@
 //! What a terminal shows after the output of Sinota. It understands only the
-//! sequences which Sinota sends and fails on any other which would move text.
+//! sequences which Sinota or the console of Windows sends, and fails on any other
+//! which would move text.
 
 use unicode_width::UnicodeWidthChar;
 
@@ -8,8 +9,12 @@ pub struct Screen {
     cells: Vec<Vec<String>>,
     row: usize,
     column: usize,
+    /// The row and the column to which the cursor can be brought back.
+    saved: (usize, usize),
     /// The start of a sequence whose end has not arrived yet.
     rest: Vec<u8>,
+    /// Whether the position of the cursor was asked for.
+    cursor_query: bool,
 }
 
 impl Screen {
@@ -18,8 +23,15 @@ impl Screen {
             cells: vec![vec![" ".to_string(); columns.into()]; rows.into()],
             row: 0,
             column: 0,
+            saved: (0, 0),
             rest: Vec::new(),
+            cursor_query: false,
         }
+    }
+
+    /// Whether the position of the cursor was asked for since the last call.
+    pub fn take_cursor_query(&mut self) -> bool {
+        std::mem::take(&mut self.cursor_query)
     }
 
     pub fn feed(&mut self, bytes: &[u8]) {
@@ -46,6 +58,10 @@ impl Screen {
             }
             b'\n' => {
                 self.row += 1;
+                Some(1)
+            }
+            0x08 => {
+                self.move_left(1);
                 Some(1)
             }
             byte if byte < 0x20 || byte == 0x7f => Some(1),
@@ -86,6 +102,14 @@ impl Screen {
                 }
             }
             b'(' | b')' => input.get(2).map(|_| 3),
+            b'7' => {
+                self.saved = (self.row, self.column);
+                Some(2)
+            }
+            b'8' => {
+                (self.row, self.column) = self.saved;
+                Some(2)
+            }
             _ => Some(2),
         }
     }
@@ -101,6 +125,25 @@ impl Screen {
         match (last, parameters) {
             (b'H', _) => (self.row, self.column) = (number(0) - 1, number(1) - 1),
             (b'J', "2") | (b'h', "?1049") => self.clear(),
+            (b'A', _) => self.row = self.row.saturating_sub(number(0)),
+            (b'B', _) => self.row += number(0),
+            (b'C', _) => self.column += number(0),
+            (b'D', _) => self.move_left(number(0)),
+            (b'G', _) => self.column = number(0) - 1,
+            (b'd', _) => self.row = number(0) - 1,
+            (b'X', _) => self.erase(self.column, number(0)),
+            (b'K', "" | "0") => self.erase(self.column, usize::MAX),
+            (b'K', "1") => self.erase(0, self.column + 1),
+            (b'K', "2") => self.erase(0, usize::MAX),
+            (b'J', "" | "0") => {
+                self.erase(self.column, usize::MAX);
+                for row in self.cells.iter_mut().skip(self.row + 1) {
+                    row.fill(" ".to_string());
+                }
+            }
+            // The lines which have scrolled away.
+            (b'J', "3") => {}
+            (b'n', "6") => self.cursor_query = true,
             // Colours, modes, cursor shape, queries and window operations.
             (b'm' | b'h' | b'l' | b'q' | b'u' | b'c' | b'n' | b'p' | b't', _) => {}
             _ => panic!(
@@ -116,8 +159,32 @@ impl Screen {
         }
     }
 
+    fn columns(&self) -> usize {
+        self.cells.first().map_or(0, Vec::len)
+    }
+
+    fn move_left(&mut self, count: usize) {
+        // Behind a full row, the cursor is still in the last column.
+        let from = self.column.min(self.columns().saturating_sub(1));
+        self.column = from.saturating_sub(count);
+    }
+
+    /// Clear up to `count` cells of the row with the cursor.
+    fn erase(&mut self, from: usize, count: usize) {
+        if let Some(row) = self.cells.get_mut(self.row) {
+            for cell in row.iter_mut().skip(from).take(count) {
+                *cell = " ".to_string();
+            }
+        }
+    }
+
     fn print(&mut self, character: char) {
         let width = character.width().unwrap_or(0);
+        // Behind a full row, only the next character moves the cursor on.
+        if width > 0 && self.column + width > self.columns() {
+            self.row += 1;
+            self.column = 0;
+        }
         let Some(row) = self.cells.get_mut(self.row) else {
             return;
         };
@@ -172,6 +239,19 @@ fn screen_shows_text_where_it_was_written() {
     screen.feed(b"[0m\x1b[2;4Hc\x1b]0;title\x07\xe6\x97");
     screen.feed(b"\xa5d\x1b[1;1H");
     assert_eq!(screen.text(), "            \n  ac日d     \n            ");
+}
+
+#[test]
+fn screen_follows_the_console_of_windows() {
+    let mut screen = Screen::new(3, 4);
+    screen.feed(b"\x1b[6nabcdef\x1b[1;2H\x1b[2X\x1b[2Cz\r\n\x1b[K");
+    assert!(screen.take_cursor_query());
+    assert!(!screen.take_cursor_query());
+    assert_eq!(screen.text(), "a  z\n    \n    ");
+    screen.feed(b"\x1b[3;1Hghij\x08\x08k\x1b[2;3H\x1b[Jl\x1b[A\x1b[2Dm");
+    assert_eq!(screen.text(), "am z\n  l \n    ");
+    screen.feed(b"\x1b7\x1b[3;4Hn\x1b8o");
+    assert_eq!(screen.text(), "amoz\n  l \n   n");
 }
 
 #[test]
