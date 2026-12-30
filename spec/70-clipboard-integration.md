@@ -157,6 +157,11 @@ Commands:
 - **Paste** parses clipboard text:
   - If clipboard content is **blocks** (see 5.3), insert as **siblings after** the selected block.
   - If clipboard content is **plain text**, insert as a **new child block** under the selected block.
+  - If the paste would insert next to or under a **frontmatter line**, the new blocks become
+    root blocks directly behind the last frontmatter line of the page, for blocks and for
+    plain text. A frontmatter line has no child blocks, and no content block stands between
+    frontmatter lines (`spec/20-editor-interaction.md` §2.5). An empty line or a selection
+    which the paste replaces is removed as elsewhere.
 - **Undo/Redo**: Paste and Cut operations MUST be undoable via `Undo` command (Ctrl+Z) and redoable via `Redo` command (Ctrl+Y).
   - Copy operations do not modify document state and are not undoable.
 
@@ -196,8 +201,8 @@ normalisation; a terminal paste event follows the same path, §5.5).
 
 - If **no character selection** exists and the clipboard content is **blocks**,
   insert them as siblings **after** the currently edited block (same position
-  rule as Select mode). The edited block keeps its text, whatever the cursor
-  position is inside it.
+  rule as Select mode, also for a frontmatter line, §5.2). The edited block
+  keeps its text, whatever the cursor position is inside it.
 - If the edited block is empty and has no children, the pasted blocks
   **replace** it (as in Select mode) instead of leaving an empty block before
   them.

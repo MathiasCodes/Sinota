@@ -10,6 +10,8 @@ use crate::core::persistence::{PersistenceError, content_root_dir_for_page, disc
 use crate::log_event;
 use rust_i18n::t;
 
+mod frontmatter_paste;
+
 const CLIPBOARD_INDENT_SPACES: usize = 4;
 
 /// A command which has ended with an alert and changed nothing, so that no page
@@ -663,6 +665,19 @@ impl CommandExecutor {
             }
         };
 
+        let anchor = match &selection_roots_for_replacement {
+            Some(roots) => roots.first().copied(),
+            None => Some(reference_block),
+        };
+        if let Some(page_key) = anchor.and_then(|id| self.frontmatter_page_of(id)) {
+            let replaced = match selection_roots_for_replacement {
+                Some(roots) => roots,
+                None if is_replaceable_empty => vec![reference_block],
+                None => Vec::new(),
+            };
+            return self.paste_blocks_behind_frontmatter(&page_key, &replaced, &text);
+        }
+
         let before_state = self.document.clone();
         let before_mode = self.editor_mode.clone();
 
@@ -871,8 +886,13 @@ impl CommandExecutor {
             )
         };
 
+        let frontmatter_page = self.frontmatter_page_of(block_id);
         let mut inserted_blocks = Vec::new();
-        if let Err(result) = self.insert_parsed_blocks_after(
+        let mut behind_frontmatter = Vec::new();
+        if frontmatter_page.is_some() {
+            behind_frontmatter =
+                self.create_block_trees_from_parsed(&parse_result.blocks, &mut inserted_blocks);
+        } else if let Err(result) = self.insert_parsed_blocks_after(
             parse_result.blocks,
             block_id,
             parent_id,
@@ -887,6 +907,12 @@ impl CommandExecutor {
             self.remove_block_from_document(block_id);
             self.wrap_cache.invalidate_block(block_id);
             invalidations.add_block(block_id);
+        }
+        // After the removal, so that the replaced line no longer counts.
+        if let Some(page_key) = frontmatter_page
+            && let Err(result) = self.insert_behind_frontmatter(&page_key, &behind_frontmatter)
+        {
+            return Some(result);
         }
         for id in &inserted_blocks {
             self.wrap_cache.invalidate_block(*id);

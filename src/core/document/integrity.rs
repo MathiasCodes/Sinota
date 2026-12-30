@@ -1,4 +1,4 @@
-use super::{Block, BlockId, Document, Page};
+use super::{Block, BlockId, Document, Page, PageKey};
 
 impl Document {
     fn parent_chain_has_cycle(&self, start_block_id: BlockId) -> bool {
@@ -75,6 +75,16 @@ impl Document {
         crate::core::logging::log_parent_walk_end(depth, found_root);
 
         result
+    }
+
+    /// Number of frontmatter lines at the start of the page.
+    pub fn frontmatter_len(&self, page_key: &PageKey) -> usize {
+        self.get_page(page_key).map_or(0, |page| {
+            page.root_blocks
+                .iter()
+                .take_while(|id| self.get_block(id).is_some_and(Block::is_property_block))
+                .count()
+        })
     }
 
     /// Find the page that contains the given block (by walking to the root block).

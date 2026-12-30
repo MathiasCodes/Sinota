@@ -31,10 +31,6 @@ fixed, decided or moved to a task file; Git history is the archive.
   `code` and ` ``` ` in its text, the next load makes them a block one level deeper, whose
   code and closing line keep two more leading spaces (`strip_prefix(&structural_indent)` in
   `parse_lines_into_blocks`, `structure.rs`). After that the text is stable.
-- **Blocks moved out of the frontmatter on save**: `repair_frontmatter_children`
-  (`save.rs`) makes them root blocks without entering them in
-  `root_block_page_index`, so `find_page_of_block` does not find their page. A
-  change in such a block is probably not marked for saving until the next load.
 
 ## Wrong index, navigation or interaction
 

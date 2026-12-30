@@ -58,6 +58,7 @@ mod block_selection_tests;
 mod character_selection_tests;
 mod code_block_copy_tests;
 mod edit_block_paste_tests;
+mod frontmatter_paste_tests;
 mod line_ending_paste_tests;
 mod mounted_image_paste_tests;
 mod paste_character_selection_tests;

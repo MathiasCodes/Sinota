@@ -560,6 +560,7 @@ pub struct Page {
 - Before writing, detect any property blocks with children
 - Remove each illegal child subtree from the property block
 - Reinsert those child subtrees as normal root content blocks immediately after the last property block, preserving subtree order
+- The reinserted blocks belong to the page like every other root block: a later change of them marks the page for saving
 - Leave the property line itself unchanged
 - Emit a warning so the user knows legacy invalid frontmatter children were repaired during save
 

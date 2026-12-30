@@ -2206,10 +2206,22 @@ fn test_save_page_repairs_frontmatter_children_and_reports_warning() {
     document.add_root_block_to_page(&page_key, property_id);
     document.add_root_block_to_page(&page_key, root_id);
     document.set_parent(&child_id, Some(property_id));
+    let grandchild = Block::with_text("Grandchild content");
+    let grandchild_id = grandchild.id;
+    document.insert_block(grandchild);
+    document.set_parent(&grandchild_id, Some(child_id));
 
     let report = save_page(&mut document, &page_key, &temp_dir, &config).unwrap();
     assert_eq!(report.saved_pages, 1);
     assert_eq!(report.warnings.len(), 1);
+    for block_id in [child_id, grandchild_id] {
+        let found = document.find_page_of_block(&block_id).map(|page| &page.key);
+        assert_eq!(found, Some(&page_key));
+    }
+    assert_eq!(
+        document.get_block(&child_id).unwrap().children,
+        vec![grandchild_id]
+    );
     assert!(matches!(
         &report.warnings[0],
         SaveWarning::RepairedFrontmatterChildren {
@@ -2241,7 +2253,7 @@ fn test_save_page_repairs_frontmatter_children_and_reports_warning() {
     assert_eq!(
         saved,
         crate::core::document::LineEnding::platform_native()
-            .apply("# Heading\n- Child content\n- Root content\n")
+            .apply("# Heading\n- Child content\n    - Grandchild content\n- Root content\n")
     );
 }
 

@@ -8,24 +8,12 @@ use super::{
 };
 
 fn repair_frontmatter_children(document: &mut Document, page_key: &PageKey) -> usize {
+    let property_prefix_len = document.frontmatter_len(page_key);
     let Some(page) = document.get_page(page_key) else {
         return 0;
     };
 
-    let root_blocks = page.root_blocks.clone();
-    let mut property_prefix_len = 0;
-    for root_id in &root_blocks {
-        let Some(block) = document.get_block(root_id) else {
-            continue;
-        };
-        if block.is_property_block() {
-            property_prefix_len += 1;
-        } else {
-            break;
-        }
-    }
-
-    let property_blocks = root_blocks[..property_prefix_len].to_vec();
+    let property_blocks = page.root_blocks[..property_prefix_len].to_vec();
     let mut moved_root_ids = Vec::new();
 
     for property_id in property_blocks {
@@ -50,17 +38,9 @@ fn repair_frontmatter_children(document: &mut Document, page_key: &PageKey) -> u
         }
     }
 
-    if moved_root_ids.is_empty() {
-        return 0;
+    for (offset, &block_id) in moved_root_ids.iter().enumerate() {
+        document.insert_root_block_at(page_key, property_prefix_len + offset, block_id);
     }
-
-    let Some(page) = document.get_page_mut(page_key) else {
-        return 0;
-    };
-    page.root_blocks.splice(
-        property_prefix_len..property_prefix_len,
-        moved_root_ids.iter().copied(),
-    );
 
     moved_root_ids.len()
 }
