@@ -453,17 +453,21 @@ downgraded to pending.
 
 `tests/user_scenarios_pty/` runs on Linux what a user would otherwise try by hand
 where Sinota meets the world outside: files changed by other programs, missing
-permissions, Git, and a killed process. A test starts the real program with a
-home, configuration, and state directory of its own, sends keys, and reads the
-screen as a terminal shows it.
+permissions, Git, a killed process, and a drive which is removed. A test starts the
+real program with a home, configuration, and state directory of its own, sends keys,
+and reads the screen as a terminal shows it.
 
-- A new manual test on Linux SHOULD become a scenario here, unless it needs a real
-  drive, another program with a window, or a judgement such as the wording of a text.
+- A new manual test on Linux SHOULD become a scenario here, unless it needs another
+  program with a window or a judgement such as the wording of a text.
 - An awaited event has a generous deadline. A fixed time is only waited for
   something which must not happen, so that a busy computer cannot make a test fail.
 - Rules in detail are tested in-process; a scenario covers the way through the
   whole program.
 - A scenario which relies on file permissions is skipped as root.
+- A scenario with a drive runs in a user and mount namespace of its own, so it needs no
+  root and its mounts are visible to no other program. Removing the drive ends its file
+  system, as for a real one. Where the system does not allow this, as in some containers,
+  the scenario is skipped and says so on the terminal.
 
 ---
 

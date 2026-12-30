@@ -4,6 +4,8 @@
 #![cfg(target_os = "linux")]
 
 mod app;
+mod drive;
+mod drive_scenarios;
 mod screen;
 
 use std::fs;

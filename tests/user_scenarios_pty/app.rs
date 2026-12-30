@@ -10,11 +10,12 @@ use std::time::{Duration, Instant};
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use tempfile::TempDir;
 
+use crate::drive::Drive;
 use crate::screen::Screen;
 
 /// Only reached when the awaited event never happens; generous, so that machine
 /// load cannot reach it.
-const DEADLINE: Duration = Duration::from_secs(40);
+pub const DEADLINE: Duration = Duration::from_secs(40);
 const POLL: Duration = Duration::from_millis(20);
 const ROWS: u16 = 30;
 const COLUMNS: u16 = 150;
@@ -94,6 +95,30 @@ impl Home {
         String::from_utf8(output.stdout).unwrap()
     }
 
+    /// Move the workspace `ws` or the mount `kb` to a drive, which is connected
+    /// at the folder `stick`. The drive has to be dropped before the home.
+    pub fn move_to_drive(&mut self, folder: &str) -> Drive {
+        let mut drive = Drive::new(&self.root.join("drive"));
+        fs::rename(self.root.join(folder), drive.content.join(folder)).unwrap();
+        drive.connect(&self.root.join("stick"));
+        let moved = drive.place.join(folder);
+        match folder {
+            "ws" => self.workspace = moved,
+            _ => self.mount = moved,
+        }
+        fs::write(
+            self.workspace.join(".sinota/mounts.toml"),
+            format!("[mounts.kb]\npath = \"{}\"\n", self.mount.display()),
+        )
+        .unwrap();
+        drive
+    }
+
+    /// The folder for the state of Sinota outside the workspace.
+    pub fn state(&self) -> PathBuf {
+        self.root.join("state")
+    }
+
     pub fn page(&self, name: &str) -> PathBuf {
         self.workspace.join(format!("pages/{name}.md"))
     }
@@ -124,6 +149,13 @@ impl Home {
     }
 
     pub fn start(&self) -> App {
+        let mut app = self.start_undrawn();
+        app.until_drawn();
+        app
+    }
+
+    /// Start Sinota without waiting for the workspace to be shown.
+    pub fn start_undrawn(&self) -> App {
         fs::write(
             self.root.join("config/sinota/config.toml"),
             format!(
@@ -189,19 +221,17 @@ impl App {
                 }
             }
         });
-        let mut app = App {
+        App {
             writer: pair.master.take_writer().unwrap(),
             master: pair.master,
             child,
             output,
             screen: Screen::new(ROWS, COLUMNS),
-        };
-        app.until_drawn();
-        app
+        }
     }
 
-    /// Wait for a whole frame. The status bar is drawn last.
-    fn until_drawn(&mut self) {
+    /// Wait for a whole frame with a workspace. The status bar is drawn last.
+    pub fn until_drawn(&mut self) {
         self.until_shown("Sinota v");
     }
 
@@ -268,6 +298,12 @@ impl App {
     /// The text of the alert box, or nothing.
     pub fn alert(&self) -> String {
         self.screen.alert().unwrap_or_default()
+    }
+
+    /// Whether the alert names `path`, which may be split over several lines.
+    pub fn alert_names(&self, path: &Path) -> bool {
+        let joined = |text: &str| text.split_whitespace().collect::<String>();
+        joined(&self.alert()).contains(&joined(&path.to_string_lossy()))
     }
 
     pub fn dismiss_alert(&mut self) {
