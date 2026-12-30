@@ -144,6 +144,20 @@ impl CommandExecutor {
         let statically_mutates_document = command.mutates_shared_document();
 
         let executed_command = command.clone();
+        // Opening or entering is no edit. For these commands a changed
+        // workspace generation shows that something was created or expanded.
+        let generation_before_open = matches!(
+            command,
+            Command::GoToPageProperty
+                | Command::OpenPageByName { .. }
+                | Command::OpenPageByNameInReferencePane { .. }
+                | Command::OpenPageAndJumpToBlock { .. }
+                | Command::EnterEditFromSelection
+                | Command::OpenJournalAtDate { .. }
+                | Command::JumpToJournalDate { .. }
+                | Command::JumpToTodayAndEdit
+        )
+        .then(|| self.document.workspace_generation());
         let mut result = match command {
             // Navigation commands - these don't mutate the document
             Command::MoveLeft => self.execute_move_left(),
@@ -405,6 +419,13 @@ impl CommandExecutor {
             Command::GitPullRebase => self.execute_git_pull_rebase(),
             Command::GitFetch => self.execute_git_fetch(),
         };
+
+        if let Some(generation) = generation_before_open
+            && result.shared_document_mutation.is_none()
+        {
+            result.shared_document_mutation =
+                Some(self.document.workspace_generation() != generation);
+        }
 
         if self.current_view_target() != previous_view_target
             && !matches!(self.view_mode, ViewMode::JournalStream { .. })

@@ -38,12 +38,6 @@ fixed, decided or moved to a task file; Git history is the archive.
   because its drive is disconnected, moving a page there creates a new workspace in it
   without a question (`ensure_target_workspace_layout` in `lifecycle.rs`). The drive hides
   the page later. Switching asks in this case (`spec/97` §5.4). Found by reading.
-- **Opened page counts as edited**: a page opened with Quick Open is marked for saving without
-  an edit, until the next autosave. If its file is changed outside Sinota before that, a
-  needless conflict copy with the old text appears. `OpenPageByName` counts as a change, and
-  `mark_dirty_pages_after_mutation` (`pipeline.rs`) then takes the page of the cursor;
-  `known_no_document_mutation` (`autocomplete.rs`) is applied only later. Reproduced with the
-  release build and the default settings.
 - **Drive connected while its former folder is open**: if Sinota was started in the folder
   left behind, which holds pages from earlier starts, and the drive is mounted there then,
   the drive counts as disconnected (`is_workspace_disconnected`). Saving fails with an
@@ -63,6 +57,10 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Index rebuilt for every removed page**: each page removed because its file is gone
   rebuilds the whole link index (`handle_deleted_page_event`). A large folder moved away
   can therefore block the interface for a while.
+- **No selection after going back**: if a page was reloaded after an outside change, Back and
+  Forward show it without a selection, against `spec/20` §2.3.3. Blocks without an `id::`
+  line get new IDs on a reload, and `restore_from_history_entry` clears a selection whose
+  block is gone (`normalize_view_state_references`). Found by reading.
 - **Block excerpt of a deleted page**: deleting a page removes only its `SinglePage`
   targets from the other pane and the navigation history (`remove_single_page_target`).
   Going back to an excerpt of it then probably opens the deleted page as an empty one.
@@ -77,6 +75,11 @@ fixed, decided or moved to a task file; Git history is the archive.
   workspace name the folder of a disconnected mount as `\\?\S:\kb`, because `mounts.rs` keeps
   the canonical path and `disconnected_mount_folder` passes it on. Other messages with that
   path are probably affected too. Found by reading.
+- **Configured journal title lost**: with a `journal_title_template` of the user, opening a
+  day, also today's at the start, gives its page the title of the default template until it
+  is loaded again. `ensure_journal_page` (`page_ops.rs`) and the fallback of
+  `restore_view_state_for` (`executor/runtime.rs`) use `AppConfig::default()`. Found by
+  reading.
 - **Language label width**: the borderless `[lang]` label is not reserved in the
   wrap width.
 - **Line-number width**: several snippets in one block share the line-number width

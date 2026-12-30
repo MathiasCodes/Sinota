@@ -63,6 +63,8 @@ impl CommandExecutor {
             Some(result) => result,
             None => return CommandResult::failure(),
         };
+        // The cursor stays in the other pane, so the page to save is named.
+        let created_in = created_block.map(|_| page_key.clone());
         let mut result = self.replace_reference_pane(
             crate::core::view_state::ViewTarget::SinglePage(page_key),
             crate::core::view_state::ViewState::new(
@@ -77,6 +79,9 @@ impl CommandExecutor {
         );
         if let Some(block_id) = created_block {
             result.invalidations.add_block(block_id);
+        }
+        if let Some(page_key) = created_in {
+            result.invalidations.add_page(page_key);
         }
         result
     }

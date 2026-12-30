@@ -407,8 +407,12 @@ impl CommandExecutor {
 
         let mut changed = false;
         for ancestor_id in ancestors.into_iter().rev() {
-            if let Some(ancestor) = self.document.get_block_mut(&ancestor_id)
-                && ancestor.collapsed
+            // Taking a block mutably counts as a change of the workspace.
+            if self
+                .document
+                .get_block(&ancestor_id)
+                .is_some_and(|ancestor| ancestor.collapsed)
+                && let Some(ancestor) = self.document.get_block_mut(&ancestor_id)
             {
                 ancestor.collapsed = false;
                 changed = true;

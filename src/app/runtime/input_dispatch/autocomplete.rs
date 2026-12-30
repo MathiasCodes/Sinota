@@ -103,67 +103,11 @@ pub(crate) fn dispatch_quick_open_key_event(
         (NormalizedKeyCode::Enter, m) if !m.ctrl && !m.alt => {
             // Shift+Enter is the explicit Quick Open reference-open action.
             let open_in_reference = m.shift;
-            // The picker already identifies existing pages and virtual results.
-            // Core commands conservatively classify these opens as mutating,
-            // even when they only navigate. Keep that classification for any
-            // unknown/missing destination; override it only for known no-ops.
-            let known_no_document_mutation = match quick_open.selected_result() {
-                Some(
-                    QuickOpenResult::Tag { .. }
-                    | QuickOpenResult::PropertyKey { .. }
-                    | QuickOpenResult::PropertyValue { .. }
-                    | QuickOpenResult::PageTagValue { .. },
-                ) => true,
-                Some(
-                    QuickOpenResult::Page { page_key, .. }
-                    | QuickOpenResult::PinnedPage { page_key, .. },
-                )
-                | Some(QuickOpenResult::RecentTarget {
-                    target: RecentTarget::Page { page_key },
-                    ..
-                }) => executor
-                    .document
-                    .get_page(page_key)
-                    .is_some_and(|page| !executor.document.displayed_root_blocks(page).is_empty()),
-                Some(QuickOpenResult::Block {
-                    page_key, block_id, ..
-                }) => {
-                    if page_key.is_journal() {
-                        executor.document.get_page(page_key).is_some_and(|page| {
-                            !executor.document.displayed_root_blocks(page).is_empty()
-                        })
-                    } else {
-                        let mut parent = executor
-                            .document
-                            .get_block(block_id)
-                            .and_then(|block| block.parent);
-                        let mut collapsed = false;
-                        while let Some(parent_id) = parent {
-                            let Some(block) = executor.document.get_block(&parent_id) else {
-                                break;
-                            };
-                            collapsed |= block.collapsed;
-                            parent = block.parent;
-                        }
-                        !collapsed
-                            && executor
-                                .document
-                                .get_page(page_key)
-                                .is_some_and(|page| !page.root_blocks.is_empty())
-                    }
-                }
-                _ => false,
-            };
             let mut command_handled = false;
             macro_rules! run_command {
                 ($command:expr) => {{
                     command_handled = true;
-                    run_quick_open_command(
-                        $command,
-                        known_no_document_mutation,
-                        executor,
-                        runtime_state,
-                    )
+                    run_quick_open_command($command, executor, runtime_state)
                 }};
             }
             let result = if let Some(selected) = quick_open.selected_result() {
@@ -421,15 +365,11 @@ pub(crate) fn dispatch_quick_open_key_event(
 /// Quick Open retains ownership of its own recent list and overlay lifecycle.
 fn run_quick_open_command(
     command: Command,
-    known_no_document_mutation: bool,
     executor: &mut CommandExecutor,
     runtime_state: &mut AppRuntimeState,
 ) -> CommandResult {
     use crate::app::runtime::command_execution as boundary;
-    let mut execution = boundary::execute_command(&command, executor, runtime_state);
-    if execution.result.success && known_no_document_mutation {
-        execution.result.shared_document_mutation = Some(false);
-    }
+    let execution = boundary::execute_command(&command, executor, runtime_state);
     boundary::log_command_end(&execution);
     boundary::integrate_command_result(&command, &execution, executor, runtime_state);
     let mut should_render = false;

@@ -3424,3 +3424,24 @@ fn content_key_dispatch_offers_task_keys_only_on_task_continuations() {
         before
     );
 }
+
+#[test]
+fn quick_open_of_an_existing_page_leaves_it_clean() {
+    let (mut executor, mut runtime, index, workspace, mut picker) = stale_scroll_quick_open_setup();
+    executor.document.clear_all_dirty_flags();
+    picker.set_input_with_index("Beta".into(), &executor.document, Some(&index.borrow()));
+
+    open_selected_quick_open(
+        &mut executor,
+        &mut runtime,
+        &index,
+        &mut picker,
+        workspace.path(),
+    );
+
+    assert_eq!(
+        executor.current_view_target(),
+        ViewTarget::SinglePage(PageKey::from_name("Beta"))
+    );
+    assert_eq!(executor.document.dirty_page_count(), 0);
+}

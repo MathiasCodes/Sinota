@@ -90,7 +90,7 @@ fn pck11a_single_page_backlink_view_state_restores_context() {
         executor.restore_view_state_for(&ViewTarget::SinglePage(host)),
         Some(9)
     );
-    assert_eq!(executor.selected_block(), None);
+    assert_eq!(executor.selected_block(), Some(host_block));
     assert_eq!(
         executor.single_page_cursor_context(),
         SinglePageCursorContext::MainContent
@@ -155,7 +155,7 @@ fn single_page_backlink_view_state_keeps_subtree_descendant() {
 
     store(&mut executor, unrelated);
     executor.restore_view_state_for(&target);
-    assert_eq!(executor.selected_block(), None);
+    assert_eq!(executor.selected_block(), Some(host_block));
     assert_eq!(
         executor.single_page_cursor_context(),
         SinglePageCursorContext::MainContent

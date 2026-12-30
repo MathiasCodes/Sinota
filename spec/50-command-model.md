@@ -473,6 +473,10 @@ shared-document mutation and `Some(false)` reports its absence. `None` uses the
 command's conservative static mutation classification; failure does not trigger
 both-pane document-mutation reconciliation. See §2.2 for runtime integration.
 
+A command which opens or enters a page, day or block, and changes the document only if it
+has to create a page or block or expand a collapsed ancestor, reports whether it did so.
+Opening a page or entering Edit mode is no edit: the page is not marked for saving.
+
 Focus changes (cursor moves to a different block) MUST enqueue invalidation for:
 - previous focused block: switch to non-focused render mode (DisplayMapping + display wrap)
 - new focused block: switch to focused raw render mode (raw wrap)

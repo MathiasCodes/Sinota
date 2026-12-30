@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use crate::app::runtime::save_pipeline::{flush_autosave_pipeline, maybe_schedule_autosave};
-use crate::core::commands::CommandExecutor;
+use crate::core::commands::{Command, CommandExecutor};
 use crate::core::config::AppConfig;
 use crate::core::cursor::Cursor;
 use crate::core::document::{LineEnding, PageKey, PageOrigin};
@@ -328,4 +328,60 @@ fn a_new_mounted_page_takes_over_no_file() {
 
     assert_eq!(session.file("kb/sub/New.md"), "- other\n");
     assert_eq!(session.file("kb/New.md"), "- new\n");
+}
+
+#[test]
+fn a_page_which_was_only_opened_is_reloaded_without_a_conflict_copy() {
+    let files = [
+        ("pages/Start.md", "- start\n"),
+        ("pages/Foo.md", "- text\n"),
+    ];
+    let mut session = Session::with_files(&files, "start");
+    session.key = PageKey::from_name("foo");
+    for command in [
+        Command::OpenPageByName {
+            query: "Foo".to_string(),
+        },
+        Command::EnterSelectionMode,
+        Command::EnterEditFromSelection,
+    ] {
+        assert!(session.executor.execute(command).success);
+    }
+
+    std::fs::write(session.root.join("pages/Foo.md"), "- changed outside\n").unwrap();
+    session.modified("pages/Foo.md");
+    session.ticks();
+
+    assert_eq!(session.page_text(), "changed outside");
+    let page = session.executor.document.get_page(&session.key).unwrap();
+    assert!(!page.dirty);
+    assert_eq!(session.conflict_copy("pages"), None);
+}
+
+#[test]
+fn reopening_a_reloaded_page_selects_a_block_and_keeps_it_clean() {
+    let files = [
+        ("pages/Start.md", "- start\n"),
+        ("pages/Foo.md", "- text\n"),
+    ];
+    let mut session = Session::with_files(&files, "start");
+    session.key = PageKey::from_name("foo");
+    let open = |name: &str| Command::OpenPageByName {
+        query: name.to_string(),
+    };
+    for command in [open("Foo"), Command::EnterSelectionMode] {
+        assert!(session.executor.execute(command).success);
+    }
+    // The runtime stores the view before it leaves a page.
+    session.executor.save_current_view_state(0);
+    assert!(session.executor.execute(open("Start")).success);
+
+    std::fs::write(session.root.join("pages/Foo.md"), "- changed outside\n").unwrap();
+    session.modified("pages/Foo.md");
+    session.ticks();
+    assert!(session.executor.execute(open("Foo")).success);
+
+    let page = session.executor.document.get_page(&session.key).unwrap();
+    assert_eq!(session.executor.selected_block(), Some(page.root_blocks[0]));
+    assert!(!page.dirty);
 }

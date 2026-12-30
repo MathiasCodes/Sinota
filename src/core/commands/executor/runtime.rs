@@ -844,11 +844,24 @@ impl CommandExecutor {
                                 return Some(scroll_top);
                             }
                         }
-                        // Fallback: Select none
+                        // A stored block which is gone falls back to the first
+                        // content block (§2.3.3); no selection stays none.
+                        let fallback = selected_block.and_then(|_| {
+                            let page = self.document.get_page(page_key)?;
+                            page.root_blocks
+                                .iter()
+                                .find(|block_id| {
+                                    self.document
+                                        .get_block(block_id)
+                                        .is_some_and(|block| !block.is_property_block())
+                                })
+                                .or_else(|| page.root_blocks.first())
+                                .copied()
+                        });
                         self.single_page_cursor_context =
                             crate::core::view_mode::SinglePageCursorContext::MainContent;
                         self.editor_mode = EditorMode::Select {
-                            selected_block: None,
+                            selected_block: fallback,
                             multi_block_selection: None,
                             table_row_selection: None,
                         };

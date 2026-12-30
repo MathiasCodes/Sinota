@@ -228,6 +228,7 @@ impl CommandExecutor {
         }
 
         self.editor_mode = source_mode.carry_over_to(first_block);
+        self.stream_cursor_context = crate::core::view_mode::StreamCursorContext::MainContent;
         let mut invalidations = InvalidationSet::new();
         invalidations.add(Invalidation::Viewport);
         CommandResult::success(invalidations)
@@ -543,8 +544,12 @@ impl CommandExecutor {
         // Get today's date
         let today = self.today_date();
 
-        // Ensure today's journal page exists
-        let page_key = self.ensure_journal_page(today);
+        // Ensure today's journal page exists. An existing one is left as it
+        // is, because entering it is no edit.
+        let page_key = PageKey::from_name(&crate::core::journal::format_journal_filename(today));
+        if self.document.get_page(&page_key).is_none() {
+            self.ensure_journal_page(today);
+        }
 
         // Ensure at least one content block exists
         let Some((first_block, _)) = self.document.ensure_displayed_root_block(&page_key) else {
@@ -584,6 +589,7 @@ impl CommandExecutor {
             cursor: Cursor::new(first_block, 0),
             char_selection: None,
         };
+        self.stream_cursor_context = crate::core::view_mode::StreamCursorContext::MainContent;
 
         // Invalidate viewport to show the change
         let mut invalidations = InvalidationSet::new();
