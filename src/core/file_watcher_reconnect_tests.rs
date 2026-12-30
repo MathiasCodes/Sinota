@@ -184,6 +184,8 @@ fn nothing_is_watched_or_reported_if_nothing_changes() {
 
 /// `mv ws ws.old`, a new `ws`, `rm -rf ws.old`, with a mount and the
 /// configuration directory inside the workspace and a link to another mount.
+/// Windows refuses to rename a folder while one inside it is watched.
+#[cfg(unix)]
 #[test]
 fn deleting_the_renamed_former_folder_leaves_the_new_watches() {
     let mut folders = Folders::new();
@@ -195,7 +197,6 @@ fn deleting_the_renamed_former_folder_leaves_the_new_watches() {
         for folder in ["pages", "journals", "inner", "settings", "gone"] {
             fs::create_dir_all(folders.workspace.join(folder)).unwrap();
         }
-        #[cfg(unix)]
         std::os::unix::fs::symlink(&folders.mount, folders.workspace.join("linked")).unwrap();
     };
     make();
@@ -248,9 +249,14 @@ fn folders_in_each_other_report_a_change_once() {
     };
     let (_watched, receiver) = watcher;
 
-    fs::remove_file(inner.join("Gone.md")).unwrap();
-    let deleted = FileEvent::Deleted("gone".to_string());
-    assert_eq!(until_quiet(&receiver), [deleted]);
+    let gone = inner.join("Gone.md");
+    fs::remove_file(&gone).unwrap();
+    let mut expected = vec![FileEvent::Deleted("gone".to_string())];
+    if cfg!(windows) {
+        // It does not tell whether a file or a folder was deleted.
+        expected.insert(0, FileEvent::FolderChanged(gone));
+    }
+    assert_eq!(until_quiet(&receiver), expected);
 
     fs::write(inner.join(".gitignore"), "Ignored.md\n").unwrap();
     let changed = FileEvent::IgnoreRulesChanged(inner.clone());

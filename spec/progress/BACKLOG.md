@@ -168,6 +168,10 @@ fixed, decided or moved to a task file; Git history is the archive.
   `x86_64-pc-windows-gnu` and the MinGW compiler installed, `cargo check --locked
   --all-targets --all-features --target x86_64-pc-windows-gnu` finds such errors in less
   than a minute. It could become a stage of `check.sh`. Failing tests still need CI.
+- **Drive scenarios skipped on Linux in CI**: the runners of GitHub forbid the private mounts
+  (`unshare: write failed /proc/self/uid_map`), so the scenarios of `tests/user_scenarios_pty/`
+  with a drive only run there on Windows. On Linux they run with `./check.sh` of the user.
+  Allowing them needs a step in the shared workflow of `release-tools`.
 - **Tests which depend on timing**: two tests of `background_tick.rs` failed once each while
   other test programs ran, and passed on every run alone.
   - `process_background_tick_localizes_conflict_block_alert_message`: a tick takes only one
