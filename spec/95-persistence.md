@@ -810,6 +810,9 @@ When loading from disk:
 - For journal pages, the date is parsed from the filename and used as the Page Key
 - For journal pages, Display Name is derived from `journal_title_template` using that date
 
+A journal page created in Sinota gets the same Display Name as a loaded one, whichever
+command creates it. Opening an existing page does not change its Display Name.
+
 ### 7.2 Journal Pages
 
 Journal pages follow the same rules:

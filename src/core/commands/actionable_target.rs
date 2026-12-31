@@ -432,6 +432,10 @@ impl CommandExecutor {
                 if self.reject_invalid_new_page_name(&query) {
                     return CommandResult::failure().with_shared_document_mutation(false);
                 }
+                // A mount has no journal folder, so a date is a plain name there.
+                if !matches!(create_origin, PageOrigin::Mounted { .. }) {
+                    self.ensure_journal_page_if_day(&query);
+                }
                 let Some((page_key, _, created_block)) = self
                     .document
                     .ensure_page_with_root_block_with_origin(&query, create_origin)

@@ -958,35 +958,19 @@ impl CommandExecutor {
                     .as_ref()
                     .map(|journal| journal.anchor_date)
                     .unwrap_or_else(|| self.today_date());
-                // Inline ensure_journal_page behavior (ensure page exists and has name/display)
+                let page_key = self.ensure_journal_page(preferred_day);
+                if let Some(page) = self.document.get_page(&page_key)
+                    && !page.root_blocks.is_empty()
                 {
-                    use crate::core::config::AppConfig;
-                    use crate::core::journal::{
-                        format_journal_display_name, format_journal_filename,
+                    let b = page.root_blocks[0];
+                    let mut cursor = Cursor::new(b, 0);
+                    // Restore preferred_visual_x even in fallback
+                    cursor.preferred_visual_x = preferred_visual_x;
+                    self.editor_mode = EditorMode::Edit {
+                        cursor,
+                        char_selection: None,
                     };
-                    let page_name = format_journal_filename(preferred_day);
-                    let page_key = crate::core::document::PageKey::from_name(&page_name);
-                    let config = AppConfig::default();
-                    let display_name = format_journal_display_name(
-                        preferred_day,
-                        &config.persistence.journal_title_template,
-                    );
-                    let _ = self
-                        .document
-                        .get_or_create_page_with_key(page_key.clone(), display_name);
-                    if let Some(page) = self.document.get_page(&page_key)
-                        && !page.root_blocks.is_empty()
-                    {
-                        let b = page.root_blocks[0];
-                        let mut cursor = Cursor::new(b, 0);
-                        // Restore preferred_visual_x even in fallback
-                        cursor.preferred_visual_x = preferred_visual_x;
-                        self.editor_mode = EditorMode::Edit {
-                            cursor,
-                            char_selection: None,
-                        };
-                        return Some(scroll_top);
-                    }
+                    return Some(scroll_top);
                 }
 
                 // Ultimate fallback: select none

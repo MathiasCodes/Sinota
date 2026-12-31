@@ -293,9 +293,7 @@ impl CommandExecutor {
     /// Ensure the journal page of `date` exists and return its first content
     /// block.
     fn ensure_journal_page_at_date(&mut self, date: chrono::NaiveDate) -> BlockId {
-        let page_name = crate::core::journal::format_journal_filename(date);
-        let page_key = PageKey::from_name(&page_name);
-        self.document.get_or_create_page(page_name);
+        let page_key = self.ensure_journal_page(date);
         let (block_id, _) = self
             .document
             .ensure_displayed_root_block(&page_key)
@@ -321,9 +319,7 @@ impl CommandExecutor {
         let source_mode = self.editor_mode.clone();
 
         // Ensure target page exists and has a block
-        let page_name = crate::core::journal::format_journal_filename(date);
-        let page_key = PageKey::from_name(&page_name);
-        self.document.get_or_create_page(page_name);
+        let page_key = self.ensure_journal_page(date);
 
         let Some((first_block, _)) = self.document.ensure_displayed_root_block(&page_key) else {
             return CommandResult::failure();
@@ -544,12 +540,7 @@ impl CommandExecutor {
         // Get today's date
         let today = self.today_date();
 
-        // Ensure today's journal page exists. An existing one is left as it
-        // is, because entering it is no edit.
-        let page_key = PageKey::from_name(&crate::core::journal::format_journal_filename(today));
-        if self.document.get_page(&page_key).is_none() {
-            self.ensure_journal_page(today);
-        }
+        let page_key = self.ensure_journal_page(today);
 
         // Ensure at least one content block exists
         let Some((first_block, _)) = self.document.ensure_displayed_root_block(&page_key) else {

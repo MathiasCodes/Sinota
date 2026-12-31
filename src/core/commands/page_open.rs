@@ -56,6 +56,10 @@ impl CommandExecutor {
                 )),
             },
         );
+        // A mount has no journal folder, so a date is a plain name there.
+        if !matches!(origin, crate::core::document::PageOrigin::Mounted { .. }) {
+            self.ensure_journal_page_if_day(&target_name);
+        }
         let (page_key, _, created_block) = match self
             .document
             .ensure_page_with_root_block_with_origin(&target_name, origin)
@@ -229,6 +233,7 @@ impl CommandExecutor {
                 if self.reject_invalid_new_page_name(&selected.display_name) {
                     return CommandResult::failure();
                 }
+                self.ensure_journal_page_if_day(&selected.display_name);
                 let (_, _, created_block) = match self
                     .document
                     .ensure_page_with_root_block(&selected.display_name)
@@ -248,6 +253,7 @@ impl CommandExecutor {
             if self.reject_invalid_new_page_name(&query) {
                 return CommandResult::failure();
             }
+            self.ensure_journal_page_if_day(&query);
             let (page_key, _, created_block) =
                 match self.document.ensure_page_with_root_block(&query) {
                     Some(result) => result,

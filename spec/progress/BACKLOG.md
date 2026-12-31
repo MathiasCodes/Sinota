@@ -75,11 +75,11 @@ fixed, decided or moved to a task file; Git history is the archive.
   workspace name the folder of a disconnected mount as `\\?\S:\kb`, because `mounts.rs` keeps
   the canonical path and `disconnected_mount_folder` passes it on. Other messages with that
   path are probably affected too. Found by reading.
-- **Configured journal title lost**: with a `journal_title_template` of the user, opening a
-  day, also today's at the start, gives its page the title of the default template until it
-  is loaded again. `ensure_journal_page` (`page_ops.rs`) and the fallback of
-  `restore_view_state_for` (`executor/runtime.rs`) use `AppConfig::default()`. Found by
-  reading.
+- **Date link opens a second page**: following `[[2025-02-03]]` creates and opens a normal
+  page `2025-02-03`, also if the journal day `2025_02_03` exists, against `spec/65` §2.1.
+  Notes of one day are then in two files. The link index translates the date
+  (`parse_journal_link_target`), but `resolve_link_target` (`actionable_target.rs`) does not.
+  Reproduced with a test of `FollowLink`.
 - **Language label width**: the borderless `[lang]` label is not reserved in the
   wrap width.
 - **Line-number width**: several snippets in one block share the line-number width

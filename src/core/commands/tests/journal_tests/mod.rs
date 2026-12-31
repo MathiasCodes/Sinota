@@ -28,6 +28,7 @@ fn add_journal_page(document: &mut Document, date: NaiveDate) -> (PageKey, Block
 }
 
 mod acceptance_tests;
+mod created_day_title_tests;
 mod day_boundary_merge_tests;
 mod hidden_frontmatter_tests;
 mod range_and_boundary_tests;

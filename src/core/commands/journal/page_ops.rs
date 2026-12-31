@@ -1,7 +1,9 @@
 use chrono::TimeZone;
 
 use crate::core::document::PageKey;
-use crate::core::journal::format_journal_display_name;
+use crate::core::journal::{
+    format_journal_display_name, format_journal_filename, parse_journal_filename,
+};
 
 use super::super::executor::CommandExecutor;
 use super::super::types::{CommandResult, EditorMode, InvalidationSet};
@@ -41,8 +43,7 @@ impl CommandExecutor {
         // spec/20-editor-interaction.md §2.3.1 (c). OpenJournalDate /
         // OpenTodayJournal are generic navigation, not write shortcuts.
         let source_mode = self.editor_mode.clone();
-        let page_name = crate::core::journal::format_journal_filename(date);
-        let page_key = PageKey::from_name(&page_name);
+        let page_key = PageKey::from_name(&format_journal_filename(date));
         let materialised_page = self.document.get_page(&page_key).is_none();
         let page_key = self.ensure_journal_page(date);
 
@@ -70,21 +71,29 @@ impl CommandExecutor {
             .with_shared_document_mutation(materialised_page || materialised_root_block)
     }
 
+    /// Create the journal page of `date` with the configured title if it is
+    /// missing. An existing page is left as it is.
     pub(in crate::core::commands) fn ensure_journal_page(
         &mut self,
         date: chrono::NaiveDate,
     ) -> PageKey {
-        use crate::core::config::AppConfig;
-        use crate::core::journal::format_journal_filename;
-
-        let page_name = format_journal_filename(date);
-        let page_key = PageKey::from_name(&page_name);
-        let config = AppConfig::default();
-        let display_name =
-            format_journal_display_name(date, &config.persistence.journal_title_template);
-        self.document
-            .get_or_create_page_with_key(page_key.clone(), display_name);
+        let page_key = PageKey::from_name(&format_journal_filename(date));
+        if self.document.get_page(&page_key).is_none() {
+            let display_name =
+                format_journal_display_name(date, &self.persistence_config.journal_title_template);
+            self.document
+                .get_or_create_page_with_key(page_key.clone(), display_name);
+        }
         page_key
+    }
+
+    /// For callers which create a missing page from a name: create it as a
+    /// journal page first if the name is a journal day.
+    pub(in crate::core::commands) fn ensure_journal_page_if_day(&mut self, page_name: &str) {
+        let page_key = PageKey::from_name(page_name);
+        if let Some(date) = parse_journal_filename(page_key.as_str()) {
+            self.ensure_journal_page(date);
+        }
     }
 
     /// Determine the current journal date based on the active block's page, if it is a journal page.
