@@ -790,19 +790,8 @@ impl CommandExecutor {
                             return Some(scroll_top);
                         }
 
-                        // Fallback: pick first root block on page if present
-                        if let Some(page) = self.document.get_page(page_key)
-                            && let Some(b) = page
-                                .root_blocks
-                                .iter()
-                                .find(|block_id| {
-                                    self.document
-                                        .get_block(block_id)
-                                        .is_some_and(|block| !block.is_property_block())
-                                })
-                                .copied()
-                                .or_else(|| page.root_blocks.first().copied())
-                        {
+                        // Fallback: the first content block of the page (§2.3.3)
+                        if let Some(b) = self.document.first_content_block(page_key) {
                             let mut cursor = Cursor::new(b, 0);
                             // Restore preferred_visual_x even in fallback
                             cursor.preferred_visual_x = preferred_visual_x;
@@ -846,18 +835,8 @@ impl CommandExecutor {
                         }
                         // A stored block which is gone falls back to the first
                         // content block (§2.3.3); no selection stays none.
-                        let fallback = selected_block.and_then(|_| {
-                            let page = self.document.get_page(page_key)?;
-                            page.root_blocks
-                                .iter()
-                                .find(|block_id| {
-                                    self.document
-                                        .get_block(block_id)
-                                        .is_some_and(|block| !block.is_property_block())
-                                })
-                                .or_else(|| page.root_blocks.first())
-                                .copied()
-                        });
+                        let fallback = selected_block
+                            .and_then(|_| self.document.first_content_block(page_key));
                         self.single_page_cursor_context =
                             crate::core::view_mode::SinglePageCursorContext::MainContent;
                         self.editor_mode = EditorMode::Select {
@@ -888,6 +867,8 @@ impl CommandExecutor {
                     };
                     self.stream_cursor_context = journal_state.stream_cursor_context.clone();
                 }
+                // Set when a stored Backlinks selection is not listed any more.
+                let mut lost_backlink = false;
                 if let crate::core::view_mode::StreamCursorContext::Backlinks { host_page_key } =
                     self.stream_cursor_context.clone()
                 {
@@ -909,21 +890,27 @@ impl CommandExecutor {
                                     .find_page_of_block(&cursor.block_id)
                                     .is_some_and(|page| page.key.is_journal())
                         );
-                        if !keep_edit {
-                            self.editor_mode = EditorMode::Select {
-                                selected_block: None,
-                                multi_block_selection: None,
-                                table_row_selection: None,
-                            };
-                            return Some(scroll_top);
-                        }
+                        lost_backlink = !keep_edit;
                     }
                 }
 
+                // In the main content a block which is now on a page that is no
+                // journal day is lost (§2.3.3).
+                let in_main_content = self.stream_cursor_context
+                    == crate::core::view_mode::StreamCursorContext::MainContent;
+                let restorable = |document: &crate::core::document::Document, block_id| {
+                    document.get_block(&block_id).is_some()
+                        && (!in_main_content
+                            || document
+                                .find_page_of_block(&block_id)
+                                .is_some_and(|page| page.key.is_journal()))
+                };
+
                 // JournalStream default is Edit at first block of Today's journal
                 match state.editor_mode.clone() {
+                    _ if lost_backlink => {}
                     EditorMode::Edit { mut cursor, .. }
-                        if self.document.get_block(&cursor.block_id).is_some() =>
+                        if restorable(&self.document, cursor.block_id) =>
                     {
                         if let Some(block) = self.document.get_block(&cursor.block_id) {
                             cursor.byte_offset =
@@ -940,7 +927,7 @@ impl CommandExecutor {
                     EditorMode::Select {
                         selected_block: Some(sel),
                         ..
-                    } if self.document.get_block(&sel).is_some() => {
+                    } if restorable(&self.document, sel) => {
                         self.editor_mode = EditorMode::Select {
                             selected_block: Some(sel),
                             multi_block_selection: None,
@@ -951,24 +938,51 @@ impl CommandExecutor {
                     _ => {}
                 }
 
-                // Fallback: first block of the stored anchor day if present,
-                // otherwise today's journal first block.
+                // Fallback: the first content block of the stored anchor day,
+                // else of today, within the loaded range.
                 let preferred_day = state
                     .journal_stream_state
                     .as_ref()
                     .map(|journal| journal.anchor_date)
                     .unwrap_or_else(|| self.today_date());
-                let page_key = self.ensure_journal_page(preferred_day);
-                if let Some(page) = self.document.get_page(&page_key)
-                    && !page.root_blocks.is_empty()
-                {
-                    let b = page.root_blocks[0];
-                    let mut cursor = Cursor::new(b, 0);
-                    // Restore preferred_visual_x even in fallback
-                    cursor.preferred_visual_x = preferred_visual_x;
-                    self.editor_mode = EditorMode::Edit {
-                        cursor,
-                        char_selection: None,
+                let loaded_range = match &self.view_mode {
+                    crate::core::view_mode::ViewMode::JournalStream { loaded_range, .. } => {
+                        loaded_range.clone()
+                    }
+                    _ => crate::core::view_mode::DateRange::single(preferred_day),
+                };
+                let fallback = crate::core::view_state::stream_fallback_block(
+                    &self.document,
+                    preferred_day,
+                    &loaded_range,
+                );
+                // Without any loaded content the missing anchor day is created.
+                if fallback.is_none() && loaded_range.contains(preferred_day) {
+                    self.ensure_journal_page(preferred_day);
+                }
+                if let Some(b) = fallback {
+                    // A lost selection stays a selection (§2.3.3).
+                    let was_selection = matches!(
+                        state.editor_mode,
+                        EditorMode::Select {
+                            selected_block: Some(_),
+                            ..
+                        }
+                    );
+                    self.editor_mode = if was_selection {
+                        EditorMode::Select {
+                            selected_block: Some(b),
+                            multi_block_selection: None,
+                            table_row_selection: None,
+                        }
+                    } else {
+                        let mut cursor = Cursor::new(b, 0);
+                        // Restore preferred_visual_x even in fallback
+                        cursor.preferred_visual_x = preferred_visual_x;
+                        EditorMode::Edit {
+                            cursor,
+                            char_selection: None,
+                        }
                     };
                     return Some(scroll_top);
                 }

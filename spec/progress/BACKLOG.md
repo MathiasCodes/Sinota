@@ -57,10 +57,6 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Index rebuilt for every removed page**: each page removed because its file is gone
   rebuilds the whole link index (`handle_deleted_page_event`). A large folder moved away
   can therefore block the interface for a while.
-- **No selection after going back**: if a page was reloaded after an outside change, Back and
-  Forward show it without a selection, against `spec/20` §2.3.3. Blocks without an `id::`
-  line get new IDs on a reload, and `restore_from_history_entry` clears a selection whose
-  block is gone (`normalize_view_state_references`). Found by reading.
 - **Block excerpt of a deleted page**: deleting a page removes only its `SinglePage`
   targets from the other pane and the navigation history (`remove_single_page_target`).
   Going back to an excerpt of it then probably opens the deleted page as an empty one.

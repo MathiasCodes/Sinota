@@ -389,14 +389,16 @@ fn history_and_stored_view_of_the_original_do_not_lead_to_the_copy() {
 
     assert_returned(&session, "new");
     let stored = session.executor.view_state_store.get(&old).unwrap();
-    assert_eq!(stored.editor_mode.selected_block(), None);
+    // Both fall back to the block which the page has now.
+    let shown = root_block(&session, "old");
+    assert_eq!(stored.editor_mode.selected_block(), Some(shown));
     session.executor.execute(Command::NavigateBack);
     assert_eq!(session.executor.current_view_target(), old);
-    let mode = session.executor.editor_mode();
-    assert!(mode.cursor().is_none() && mode.selected_block().is_none());
+    assert_eq!(cursor(&session), (shown, 0));
     session.executor.execute(Command::InsertText {
-        text: "typed".to_string(),
+        text: "typed ".to_string(),
     });
+    assert_eq!(text_of(&session, "old").unwrap(), "typed something else");
     assert_eq!(text_of(&session, "new").unwrap(), "text");
 }
 

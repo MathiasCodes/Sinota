@@ -239,7 +239,14 @@ When entering the destination without a stored ViewState:
 
 #### 2.3.3 Fallbacks on ViewState Restore
 
-- If the stored block no longer exists: pick the nearest block in render order.
+- If the stored block no longer exists: pick the nearest block in render order. The
+  position of a removed block is not stored, so this is the first content block of the
+  page, or of the anchor day in the Journal Stream. If the anchor day is not loaded, the
+  newest loaded day with a content block is used. A stored block which is now on another
+  page counts as removed. Edit and Select mode are kept. This applies to `ViewState` and
+  to Back/Forward, also when the block was removed while the entry was stored. A view
+  stored without a selection is restored without one, except by `ToggleJournalStream`,
+  which then places the cursor on that content block (§2.3.1 (b)).
 - If no blocks exist: force Select mode with no selection.
 - If cursor `byte_offset` is out of range: set cursor to block start
   (`byte_offset = 0`). If it lies inside a grapheme, use the start of that

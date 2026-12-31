@@ -187,22 +187,26 @@ impl PaneState {
         document: &Document,
         link_index: &LinkIndex,
     ) -> bool {
-        let mut changed = normalize_view_state_references(
+        // The live states only clear what is lost. The histories are stored
+        // views and fall back.
+        let mut changed = normalize_references(
             &mut self.primary.state,
             &self.primary.target,
             document,
             link_index,
+            LostSelection::Clear,
         );
         changed |= self
             .primary
             .navigation_history
             .normalize_document_references(document, link_index);
         if let Some(reference) = &mut self.reference {
-            changed |= normalize_view_state_references(
+            changed |= normalize_references(
                 &mut reference.state,
                 &reference.target,
                 document,
                 link_index,
+                LostSelection::Clear,
             );
             changed |= reference
                 .navigation_history
@@ -283,49 +287,211 @@ fn remove_pane_target(pane: &mut PaneViewState, page_key: &PageKey, fallback: &V
     pane.navigation_history.remove_single_page_target(page_key);
 }
 
+/// What becomes of a cursor or selection which is no longer valid.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LostSelection {
+    /// The live state of a pane: nothing is selected.
+    Clear,
+    /// A stored view: the first content block of its page, or of the anchor
+    /// day in the Journal Stream (spec/20-editor-interaction.md §2.3.3).
+    FirstContentBlock,
+}
+
+/// Block of the Journal Stream on which a lost cursor or selection lands
+/// (§2.3.3): on the anchor day if that is loaded, else on the newest loaded day
+/// with a content block. Never outside the loaded range.
+pub(crate) fn stream_fallback_block(
+    document: &Document,
+    anchor_date: NaiveDate,
+    loaded_range: &DateRange,
+) -> Option<BlockId> {
+    let key_of = |date| PageKey::from_name(&crate::core::journal::format_journal_filename(date));
+    let anchor = key_of(anchor_date);
+    if loaded_range.contains(anchor_date) && document.get_page(&anchor).is_some() {
+        return document.first_content_block(&anchor);
+    }
+    loaded_range
+        .iter_newest_first()
+        .find_map(|date| document.first_content_block(&key_of(date)))
+}
+
+/// Make a stored view (history entry or view-state store) valid again.
 pub(crate) fn normalize_view_state_references(
     state: &mut ViewState,
     target: &ViewTarget,
     document: &Document,
     link_index: &LinkIndex,
 ) -> bool {
-    let valid = |block_id: BlockId| document.get_block(&block_id).is_some();
-    let replacement = match &state.editor_mode {
-        EditorMode::Edit { cursor, .. } if !valid(cursor.block_id) => Some(EditorMode::Select {
-            selected_block: None,
-            multi_block_selection: None,
-            table_row_selection: None,
+    normalize_references(
+        state,
+        target,
+        document,
+        link_index,
+        LostSelection::FirstContentBlock,
+    )
+}
+
+fn normalize_references(
+    state: &mut ViewState,
+    target: &ViewTarget,
+    document: &Document,
+    link_index: &LinkIndex,
+    on_loss: LostSelection,
+) -> bool {
+    let exists = |block_id: BlockId| document.get_block(&block_id).is_some();
+    // Whether a stored view shows the main content, where a block which is now
+    // on a page not shown there is lost too: typing would change that page
+    // unseen. An excerpt entry is restored as its source page.
+    let main_content = match target {
+        ViewTarget::JournalStream => state.journal_stream_state.as_ref().is_none_or(|journal| {
+            journal.stream_cursor_context == StreamCursorContext::MainContent
         }),
+        ViewTarget::BlockExcerpt { .. } => true,
+        _ => state.single_page_cursor_context == SinglePageCursorContext::MainContent,
+    };
+    let valid = |block_id: BlockId| {
+        if !exists(block_id) {
+            return false;
+        }
+        if on_loss == LostSelection::Clear || !main_content {
+            return true;
+        }
+        let page = || document.find_page_of_block(&block_id);
+        match target {
+            ViewTarget::SinglePage(page_key)
+            | ViewTarget::BlockExcerpt {
+                source_page: page_key,
+                ..
+            } => page().is_some_and(|page| &page.key == page_key),
+            ViewTarget::JournalStream => page().is_some_and(|page| page.key.is_journal()),
+            _ => true,
+        }
+    };
+    let mut changed = false;
+
+    // A Backlinks context whose block is not listed there any more gives the
+    // context up, and with it the cursor or selection. In the Journal Stream a
+    // cursor on a journal page stays.
+    let focused_block = state
+        .editor_mode
+        .selected_block()
+        .or_else(|| state.editor_mode.cursor().map(|cursor| cursor.block_id));
+    let listed_in_backlinks_of = |page_key: &PageKey, block_id: BlockId| {
+        crate::core::backlinks::is_in_backlink_subtree(
+            document,
+            &link_index.get_page_backlinks(page_key),
+            block_id,
+        )
+    };
+    let mut lost_backlink = false;
+    if state.single_page_cursor_context == SinglePageCursorContext::Backlinks {
+        let valid_backlink = match (target, focused_block) {
+            (ViewTarget::SinglePage(page_key), Some(block_id)) => {
+                listed_in_backlinks_of(page_key, block_id)
+            }
+            _ => false,
+        };
+        if !valid_backlink {
+            // A stored excerpt entry gives up the context of the section it was
+            // opened from, and keeps its block.
+            lost_backlink = on_loss == LostSelection::Clear
+                || !matches!(target, ViewTarget::BlockExcerpt { .. });
+            state.single_page_cursor_context = SinglePageCursorContext::MainContent;
+            changed = true;
+        }
+    }
+    if let (ViewTarget::JournalStream, Some(journal)) =
+        (target, state.journal_stream_state.as_mut())
+        && let StreamCursorContext::Backlinks { host_page_key } = &journal.stream_cursor_context
+    {
+        let valid_backlink = matches!(state.editor_mode, EditorMode::Select { .. })
+            && state
+                .editor_mode
+                .selected_block()
+                .is_some_and(|block_id| listed_in_backlinks_of(host_page_key, block_id));
+        if !valid_backlink {
+            let keep_edit = state.editor_mode.cursor().is_some_and(|cursor| {
+                document
+                    .find_page_of_block(&cursor.block_id)
+                    .is_some_and(|page| page.key.is_journal())
+            });
+            lost_backlink |= !keep_edit;
+            journal.stream_cursor_context = StreamCursorContext::MainContent;
+            changed = true;
+        }
+    }
+
+    let fallback_block = || {
+        if on_loss == LostSelection::Clear {
+            return None;
+        }
+        match target {
+            ViewTarget::SinglePage(page_key)
+            | ViewTarget::BlockExcerpt {
+                source_page: page_key,
+                ..
+            } => document.first_content_block(page_key),
+            ViewTarget::JournalStream => {
+                let journal = state.journal_stream_state.as_ref()?;
+                stream_fallback_block(document, journal.anchor_date, &journal.loaded_range)
+            }
+            _ => None,
+        }
+    };
+    let select = |selected_block| EditorMode::Select {
+        selected_block,
+        multi_block_selection: None,
+        table_row_selection: None,
+    };
+    let replacement = match &state.editor_mode {
+        EditorMode::Edit { cursor, .. } if lost_backlink || !valid(cursor.block_id) => {
+            Some(match fallback_block() {
+                Some(block_id) => EditorMode::Edit {
+                    cursor: crate::core::cursor::Cursor::new(block_id, 0),
+                    char_selection: None,
+                },
+                None => select(None),
+            })
+        }
         EditorMode::Select {
             selected_block,
             multi_block_selection,
-            ..
-        } if selected_block.is_some_and(|block_id| !valid(block_id))
-            || multi_block_selection.as_ref().is_some_and(|selection| {
+            table_row_selection,
+        } => {
+            let lost_block = selected_block.is_some_and(|block_id| !valid(block_id));
+            let lost_of_several = multi_block_selection.as_ref().is_some_and(|selection| {
                 !valid(selection.anchor_block_id)
                     || selection
                         .selected_block_ids
                         .iter()
                         .any(|block_id| !valid(*block_id))
-            }) =>
-        {
-            Some(EditorMode::Select {
-                selected_block: None,
-                multi_block_selection: None,
-                table_row_selection: None,
-            })
+            });
+            let had_selection = selected_block.is_some() || multi_block_selection.is_some();
+            if lost_backlink {
+                Some(select(had_selection.then(fallback_block).flatten()))
+            } else if !lost_block && !lost_of_several {
+                None
+            } else if on_loss == LostSelection::FirstContentBlock
+                && !lost_block
+                && selected_block.is_some()
+            {
+                Some(EditorMode::Select {
+                    selected_block: *selected_block,
+                    multi_block_selection: None,
+                    table_row_selection: table_row_selection.clone(),
+                })
+            } else {
+                Some(select(fallback_block()))
+            }
         }
-        EditorMode::Visual { anchor, head } if !valid(anchor.block_id) || !valid(head.block_id) => {
-            Some(EditorMode::Select {
-                selected_block: None,
-                multi_block_selection: None,
-                table_row_selection: None,
-            })
+        EditorMode::Visual { anchor, head }
+            if lost_backlink || !valid(anchor.block_id) || !valid(head.block_id) =>
+        {
+            Some(select(fallback_block()))
         }
         _ => None,
     };
 
-    let mut changed = false;
     if let Some(replacement) = replacement {
         state.editor_mode = replacement;
         state.preferred_visual_x = None;
@@ -339,69 +505,11 @@ pub(crate) fn normalize_view_state_references(
     } = &mut state.editor_mode
         && selection
             .source_block_id
-            .is_some_and(|block_id| !valid(block_id))
+            .is_some_and(|block_id| !exists(block_id))
     {
         selection.source_page_key = None;
         selection.source_block_id = None;
         changed = true;
-    }
-    if state.single_page_cursor_context == SinglePageCursorContext::Backlinks {
-        let focused_block = state
-            .editor_mode
-            .selected_block()
-            .or_else(|| state.editor_mode.cursor().map(|cursor| cursor.block_id));
-        let valid_backlink = match (target, focused_block) {
-            (ViewTarget::SinglePage(page_key), Some(block_id)) => {
-                crate::core::backlinks::is_in_backlink_subtree(
-                    document,
-                    &link_index.get_page_backlinks(page_key),
-                    block_id,
-                )
-            }
-            _ => false,
-        };
-        if !valid_backlink {
-            state.editor_mode = EditorMode::Select {
-                selected_block: None,
-                multi_block_selection: None,
-                table_row_selection: None,
-            };
-            state.preferred_visual_x = None;
-            state.single_page_cursor_context = SinglePageCursorContext::MainContent;
-            changed = true;
-        }
-    }
-    if let (ViewTarget::JournalStream, Some(journal)) =
-        (target, state.journal_stream_state.as_mut())
-        && let StreamCursorContext::Backlinks { host_page_key } = &journal.stream_cursor_context
-    {
-        let in_select = matches!(state.editor_mode, EditorMode::Select { .. });
-        let valid_backlink = in_select
-            && state.editor_mode.selected_block().is_some_and(|block_id| {
-                crate::core::backlinks::is_in_backlink_subtree(
-                    document,
-                    &link_index.get_page_backlinks(host_page_key),
-                    block_id,
-                )
-            });
-        if !valid_backlink {
-            let edit_block = state.editor_mode.cursor().map(|cursor| cursor.block_id);
-            let keep_edit = edit_block.is_some_and(|block_id| {
-                document
-                    .find_page_of_block(&block_id)
-                    .is_some_and(|page| page.key.is_journal())
-            });
-            if !keep_edit {
-                state.editor_mode = EditorMode::Select {
-                    selected_block: None,
-                    multi_block_selection: None,
-                    table_row_selection: None,
-                };
-                state.preferred_visual_x = None;
-            }
-            journal.stream_cursor_context = StreamCursorContext::MainContent;
-            changed = true;
-        }
     }
     let namespace_tag_row_count = match target {
         ViewTarget::NamespaceTarget(namespace_key) => {
@@ -427,7 +535,7 @@ pub(crate) fn normalize_view_state_references(
     }
     if state
         .source_reveal_block
-        .is_some_and(|block_id| !valid(block_id))
+        .is_some_and(|block_id| !exists(block_id))
     {
         state.source_reveal_block = None;
         changed = true;
@@ -772,15 +880,215 @@ mod tests {
             &index
         ));
         assert!(matches!(
-            reset.editor_mode,
-            EditorMode::Select {
-                selected_block: None,
-                ..
-            }
+            &reset.editor_mode,
+            EditorMode::Edit { cursor, .. }
+                if cursor.block_id == journal_block && cursor.byte_offset == 0
         ));
         assert_eq!(
             reset.journal_stream_state.unwrap().stream_cursor_context,
             StreamCursorContext::MainContent
         );
+    }
+
+    const DAY: &str = "2026_01_01";
+
+    fn page_with(document: &mut Document, name: &str, texts: &[&str]) -> Vec<BlockId> {
+        let key = PageKey::from_name(name);
+        document.get_or_create_page(name.to_string());
+        texts
+            .iter()
+            .map(|text| {
+                if text.contains("::") {
+                    document
+                        .add_property_block(&key, text)
+                        .expect("page exists")
+                } else {
+                    let block = document.create_block_with_text(text);
+                    document.add_root_block_to_page(&key, block);
+                    block
+                }
+            })
+            .collect()
+    }
+
+    fn selected(block: Option<BlockId>) -> EditorMode {
+        EditorMode::Select {
+            selected_block: block,
+            multi_block_selection: None,
+            table_row_selection: None,
+        }
+    }
+
+    fn several(selected_block: BlockId, blocks: &[BlockId]) -> EditorMode {
+        EditorMode::Select {
+            selected_block: Some(selected_block),
+            multi_block_selection: Some(crate::core::commands::types::MultiBlockSelection {
+                anchor_block_id: blocks[0],
+                selected_block_ids: blocks.to_vec(),
+            }),
+            table_row_selection: None,
+        }
+    }
+
+    fn normalised(mode: EditorMode, target: &ViewTarget, document: &Document) -> ViewState {
+        let mut state = ViewState::new(mode, 0, None);
+        if *target == ViewTarget::JournalStream {
+            let date = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+            state = state.with_journal_stream_state(Some(JournalStreamViewState {
+                anchor_date: date,
+                loaded_range: DateRange::single(date),
+                stream_cursor_context: StreamCursorContext::MainContent,
+            }));
+        }
+        normalize_view_state_references(&mut state, target, document, &LinkIndex::new());
+        state
+    }
+
+    fn single(name: &str) -> ViewTarget {
+        ViewTarget::SinglePage(PageKey::from_name(name))
+    }
+
+    #[test]
+    fn stale_backlink_selection_falls_back_to_the_first_content_block() {
+        let mut document = Document::new();
+        let host = page_with(&mut document, "Host", &["key:: value", "content"]);
+        let other = page_with(&mut document, "Other", &["unrelated"]);
+        let mut state = ViewState::new(selected(Some(other[0])), 0, None)
+            .with_single_page_cursor_context(SinglePageCursorContext::Backlinks);
+
+        assert!(normalize_view_state_references(
+            &mut state,
+            &single("Host"),
+            &document,
+            &LinkIndex::new()
+        ));
+
+        assert_eq!(state.editor_mode, selected(Some(host[1])));
+        assert_eq!(
+            state.single_page_cursor_context,
+            SinglePageCursorContext::MainContent
+        );
+    }
+
+    #[test]
+    fn lost_selection_falls_back_only_where_there_is_a_content_block() {
+        let mut document = Document::new();
+        let day = page_with(&mut document, DAY, &["title:: Day", "content"]);
+        let properties = page_with(&mut document, "Properties", &["a:: 1", "b:: 2"]);
+        page_with(&mut document, "Empty", &[]);
+        let gone = BlockId::new();
+        let edit = |block| EditorMode::Edit {
+            cursor: crate::core::cursor::Cursor::new(block, 3),
+            char_selection: None,
+        };
+        let first_at_start = |block| EditorMode::Edit {
+            cursor: crate::core::cursor::Cursor::new(block, 0),
+            char_selection: None,
+        };
+
+        for (target, first) in [
+            (single(DAY), day[1]),
+            (ViewTarget::JournalStream, day[1]),
+            (single("Properties"), properties[0]),
+        ] {
+            let state = normalised(selected(Some(gone)), &target, &document);
+            assert_eq!(state.editor_mode, selected(Some(first)), "{target:?}");
+            let state = normalised(edit(gone), &target, &document);
+            assert_eq!(state.editor_mode, first_at_start(first), "{target:?}");
+            let state = normalised(selected(None), &target, &document);
+            assert_eq!(state.editor_mode, selected(None), "{target:?}");
+        }
+
+        let mut only_frontmatter = Document::new();
+        page_with(&mut only_frontmatter, DAY, &["title:: Day"]);
+        let generation = only_frontmatter.workspace_generation();
+        for (target, document) in [
+            (single("Empty"), &document),
+            (single("Missing"), &document),
+            (single(DAY), &only_frontmatter),
+            (ViewTarget::JournalStream, &only_frontmatter),
+        ] {
+            let state = normalised(edit(gone), &target, document);
+            assert_eq!(state.editor_mode, selected(None), "{target:?}");
+        }
+        assert_eq!(only_frontmatter.workspace_generation(), generation);
+        assert!(document.get_page(&PageKey::from_name("Missing")).is_none());
+    }
+
+    #[test]
+    fn valid_references_stay_and_a_partial_multi_selection_is_cleared() {
+        let mut document = Document::new();
+        let blocks = page_with(&mut document, "Page", &["one", "two", "three"]);
+        let target = single("Page");
+
+        for mode in [
+            selected(Some(blocks[1])),
+            several(blocks[1], &blocks[1..]),
+            EditorMode::Edit {
+                cursor: crate::core::cursor::Cursor::new(blocks[2], 1),
+                char_selection: None,
+            },
+        ] {
+            let state = normalised(mode.clone(), &target, &document);
+            assert_eq!(state.editor_mode, mode);
+        }
+
+        let partly = [blocks[1], BlockId::new()];
+        let state = normalised(several(blocks[1], &partly), &target, &document);
+        assert_eq!(state.editor_mode, selected(Some(blocks[1])));
+        let state = normalised(several(partly[1], &partly), &target, &document);
+        assert_eq!(state.editor_mode, selected(Some(blocks[0])));
+    }
+
+    #[test]
+    fn excerpt_entry_falls_back_on_its_source_page() {
+        let mut document = Document::new();
+        let blocks = page_with(&mut document, "Source", &["one", "two"]);
+        let target = ViewTarget::BlockExcerpt {
+            source_page: PageKey::from_name("Source"),
+            root_block_id: blocks[0],
+        };
+
+        let state = normalised(selected(Some(BlockId::new())), &target, &document);
+        assert_eq!(state.editor_mode, selected(Some(blocks[0])));
+
+        // An excerpt opened from a Backlinks section keeps its valid block.
+        let mut state = ViewState::new(selected(Some(blocks[1])), 0, None)
+            .with_single_page_cursor_context(SinglePageCursorContext::Backlinks);
+        normalize_view_state_references(&mut state, &target, &document, &LinkIndex::new());
+        assert_eq!(state.editor_mode, selected(Some(blocks[1])));
+        assert_eq!(
+            state.single_page_cursor_context,
+            SinglePageCursorContext::MainContent
+        );
+    }
+
+    #[test]
+    fn live_panes_clear_a_lost_selection_while_their_history_falls_back() {
+        let mut document = Document::new();
+        let blocks = page_with(&mut document, "Page", &["content"]);
+        let gone = BlockId::new();
+        let pane = || {
+            let state = ViewState::new(selected(Some(gone)), 0, None);
+            let mut pane = PaneViewState::new(single("Page"), state.clone());
+            pane.navigation_history
+                .push(crate::core::navigation_history::HistoryEntry::new(
+                    single("Page"),
+                    state,
+                ));
+            pane
+        };
+        let mut panes = PaneState::new(pane());
+
+        assert!(panes.normalize_document_references(&document, &LinkIndex::new()));
+
+        assert_eq!(panes.primary().state.editor_mode, selected(None));
+        let mut history = panes.primary().navigation_history.clone();
+        let current = crate::core::navigation_history::HistoryEntry::new(
+            single("Page"),
+            ViewState::new(selected(None), 0, None),
+        );
+        let entry = history.navigate_back(current).unwrap();
+        assert_eq!(entry.state.editor_mode, selected(Some(blocks[0])));
     }
 }

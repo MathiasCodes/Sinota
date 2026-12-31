@@ -2300,6 +2300,8 @@ fn stream_backlinks_context_restore_keeps_descendant_and_resets_stale() {
     document.get_or_create_page(source.as_str().to_string());
     let host_block = document.create_block_with_text("host");
     document.add_root_block_to_page(&host, host_block);
+    let second_host_block = document.create_block_with_text("second");
+    document.add_root_block_to_page(&host, second_host_block);
     let backlink = document.create_block_with_text(&format!("See [[{}]]", host.as_str()));
     document.add_root_block_to_page(&source, backlink);
     let child = document.create_block_with_text("child");
@@ -2349,16 +2351,80 @@ fn stream_backlinks_context_restore_keeps_descendant_and_resets_stale() {
 
     executor
         .view_state_store
-        .insert(ViewTarget::JournalStream, make_state(host_block));
+        .insert(ViewTarget::JournalStream, make_state(second_host_block));
     assert_eq!(
         executor.restore_view_state_for(&ViewTarget::JournalStream),
         Some(3)
     );
-    assert_eq!(executor.selected_block(), None);
+    // The first content block of the anchor day, in Select mode.
+    assert_eq!(executor.selected_block(), Some(host_block));
     assert_eq!(
         executor.stream_cursor_context(),
         &StreamCursorContext::MainContent
     );
+}
+
+/// Stored stream views whose cursor cannot be restored: a lost block with the
+/// anchor day outside the loaded range, a block which is now on a normal page,
+/// and no selection in a Backlinks section.
+#[test]
+fn stream_view_state_restore_places_the_cursor_on_a_loaded_day() {
+    use crate::core::view_mode::{DateRange, StreamCursorContext};
+    use crate::core::view_state::{JournalStreamViewState, ViewState};
+
+    let day = |day| chrono::NaiveDate::from_ymd_opt(2026, 1, day).unwrap();
+    let older = PageKey::from_name(&crate::core::journal::format_journal_filename(day(1)));
+    let other = PageKey::from_name("Other");
+    let mut document = Document::new();
+    document.get_or_create_page(older.as_str().to_string());
+    document.get_or_create_page("Other".to_string());
+    let older_block = document.create_block_with_text("older");
+    document.add_root_block_to_page(&older, older_block);
+    let other_block = document.create_block_with_text("other");
+    document.add_root_block_to_page(&other, other_block);
+    let index = Rc::new(RefCell::new(LinkIndex::new()));
+    index.borrow_mut().rebuild_from_document(&document);
+    let mut executor = CommandExecutor::with_document_and_cursor(
+        document,
+        Cursor::new(older_block, 0),
+        index,
+        1000,
+    );
+    let backlinks = StreamCursorContext::Backlinks {
+        host_page_key: other.clone(),
+    };
+    let edit = |block| EditorMode::Edit {
+        cursor: Cursor::new(block, 0),
+        char_selection: None,
+    };
+    let nothing = EditorMode::Select {
+        selected_block: None,
+        multi_block_selection: None,
+        table_row_selection: None,
+    };
+
+    for (mode, context) in [
+        (edit(BlockId::new()), StreamCursorContext::MainContent),
+        (edit(other_block), StreamCursorContext::MainContent),
+        (nothing, backlinks),
+    ] {
+        let state = ViewState::new(mode.clone(), 0, None).with_journal_stream_state(Some(
+            JournalStreamViewState {
+                anchor_date: day(3),
+                loaded_range: DateRange::new(day(1), day(2)),
+                stream_cursor_context: context,
+            },
+        ));
+        executor
+            .view_state_store
+            .insert(ViewTarget::JournalStream, state);
+        let pages = executor.document.pages().count();
+
+        executor.restore_view_state_for(&ViewTarget::JournalStream);
+
+        assert_eq!(executor.editor_mode(), edit(older_block), "{mode:?}");
+        assert_eq!(executor.document.pages().count(), pages, "{mode:?}");
+    }
 }
 
 #[test]
@@ -2423,13 +2489,11 @@ fn stream_backlinks_context_restore_in_edit_mode_keeps_journal_cursor_only() {
         executor.restore_view_state_for(&ViewTarget::JournalStream),
         Some(5)
     );
-    assert_eq!(executor.selected_block(), None);
+    // The first content block of the anchor day, still in Edit mode.
     assert!(matches!(
         executor.editor_mode(),
-        EditorMode::Select {
-            selected_block: None,
-            ..
-        }
+        EditorMode::Edit { cursor, .. }
+            if cursor.block_id == journal_block && cursor.byte_offset == 0
     ));
     assert_eq!(
         executor.stream_cursor_context(),

@@ -30,6 +30,21 @@ impl Document {
                 .is_some_and(|page| page.key.is_journal())
     }
 
+    /// Block on which a lost cursor or selection lands: the first displayed
+    /// root block which is no property line, else the first displayed one.
+    /// `None` if the page is missing or has no such block.
+    pub fn first_content_block(&self, page_key: &PageKey) -> Option<BlockId> {
+        let displayed = self.displayed_root_blocks(self.get_page(page_key)?);
+        displayed
+            .iter()
+            .find(|id| {
+                self.get_block(id)
+                    .is_some_and(|block| !block.is_property_block())
+            })
+            .or_else(|| displayed.first())
+            .copied()
+    }
+
     /// First displayed root block of a page, appending an empty one when there
     /// is none. The flag tells whether the block was created.
     pub fn ensure_displayed_root_block(&mut self, page_key: &PageKey) -> Option<(BlockId, bool)> {

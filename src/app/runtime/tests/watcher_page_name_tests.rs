@@ -25,6 +25,9 @@ mod external_takeover_tests;
 #[path = "external_takeover_wait_tests.rs"]
 mod external_takeover_wait_tests;
 
+#[path = "reloaded_history_tests.rs"]
+mod reloaded_history_tests;
+
 #[path = "unloadable_conflict_tests.rs"]
 mod unloadable_conflict_tests;
 
