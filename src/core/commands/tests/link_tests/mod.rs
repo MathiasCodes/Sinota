@@ -9,6 +9,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 mod actionable_target_tests;
+mod date_link_tests;
 mod external_scheme_tests;
 mod follow_link_tests;
 mod open_first_link_tests;

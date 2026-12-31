@@ -71,11 +71,10 @@ fixed, decided or moved to a task file; Git history is the archive.
   workspace name the folder of a disconnected mount as `\\?\S:\kb`, because `mounts.rs` keeps
   the canonical path and `disconnected_mount_folder` passes it on. Other messages with that
   path are probably affected too. Found by reading.
-- **Date link opens a second page**: following `[[2025-02-03]]` creates and opens a normal
-  page `2025-02-03`, also if the journal day `2025_02_03` exists, against `spec/65` §2.1.
-  Notes of one day are then in two files. The link index translates the date
-  (`parse_journal_link_target`), but `resolve_link_target` (`actionable_target.rs`) does not.
-  Reproduced with a test of `FollowLink`.
+- **Date typed in Quick Open**: the create row for `2025-02-03` creates a normal page of that
+  name if the journal day is missing, so notes of one day can end up in two files. Date links
+  open the journal day (`spec/65` §2.1), but `spec/68` §4.6 makes the typed text the page
+  title: decide whether a date means the journal day there, too. Found by reading.
 - **Language label width**: the borderless `[lang]` label is not reserved in the
   wrap width.
 - **Line-number width**: several snippets in one block share the line-number width

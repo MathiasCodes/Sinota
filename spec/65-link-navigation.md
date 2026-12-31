@@ -63,6 +63,14 @@ stored destination state or the Select-with-no-selection default.
 
 **Special case: Journal pages**
 - Journal pages (canonical key: `YYYY_MM_DD`; input accepts `YYYY-MM-DD` and `YYYY_MM_DD`) are opened as SinglePage view
+- A link whose target is a valid date in one of these forms means the journal day, as in
+  the link index (`spec/80-journal-model.md` §3.3). Steps 1 and 2 above are replaced:
+  - If a page with the canonical key exists, it is opened. Aliases, prefix and substring
+    matches, and a normal page named `YYYY-MM-DD` are not considered.
+  - If it does not exist, the journal day is created. No page named `YYYY-MM-DD` is created.
+  - If it does not exist and the source page is mounted, the date is a plain page name, as
+    a mount has no journals (`spec/147-mountable-markdown-directories.md` §4.2): the
+    ordinary lookup and creation rules above apply.
 - NOT opened in JournalStream mode
 - The isolated SinglePage view MUST render the normal page header using the journal display name from `journal_title_template` (default: `YYYY-MM-DD`)
 - Rationale: User explicitly navigated to this page, wants to see it in isolation; the date title preserves the day context that JournalStream would otherwise provide via date headers

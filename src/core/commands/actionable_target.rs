@@ -2,6 +2,7 @@ use super::{CommandExecutor, CommandResult, EditorMode, InvalidationSet};
 use crate::core::cursor::Cursor;
 use crate::core::document::{BlockId, PageKey, PageOrigin};
 use crate::core::format::{LinkTarget, detect_link_at_cursor};
+use crate::core::journal::{format_journal_filename, parse_journal_link_target};
 use crate::core::page_query::{
     PageCandidateOrigin, PageMatchSource, PageMatchTier, PageQueryMatch, PageQueryOptions,
     format_ambiguity_opening_warning, resolve_page_query_with_index, should_warn_on_ambiguity,
@@ -177,6 +178,38 @@ impl CommandExecutor {
     ) -> ActionableTargetOutcome {
         match target {
             LinkTarget::PageLink(query) => {
+                let source_mount =
+                    self.document
+                        .find_page_of_block(&source_block_id)
+                        .and_then(|page| match &page.origin {
+                            PageOrigin::Mounted { mount_alias, .. } => Some(mount_alias.clone()),
+                            _ => None,
+                        });
+                // A date means the journal day, as in the link index. No other
+                // page is looked up by its text.
+                if let Some(date) = parse_journal_link_target(query.trim()) {
+                    let query = format_journal_filename(date);
+                    let page_key = PageKey::from_name(&query);
+                    if let Some(page) = self.document.get_page(&page_key) {
+                        return ActionableTargetOutcome::ExistingPage {
+                            query,
+                            selected_match: PageQueryMatch {
+                                page_key,
+                                display_name: page.display_name.clone(),
+                                tier: PageMatchTier::Exact,
+                                source: PageMatchSource::Name,
+                                origin: PageCandidateOrigin::Existing,
+                            },
+                        };
+                    }
+                    // A mount has no journals, so the date stays a name there.
+                    if source_mount.is_none() {
+                        return ActionableTargetOutcome::MissingPage {
+                            query,
+                            create_origin: PageOrigin::LocalNormal,
+                        };
+                    }
+                }
                 let resolution = {
                     let index = self.link_index.borrow();
                     resolve_page_query_with_index(
@@ -199,17 +232,12 @@ impl CommandExecutor {
                     };
                 }
 
-                let create_origin = self
-                    .document
-                    .find_page_of_block(&source_block_id)
-                    .and_then(|page| match &page.origin {
-                        PageOrigin::Mounted { mount_alias, .. } => Some(PageOrigin::Mounted {
-                            mount_alias: mount_alias.clone(),
-                            relative_path: std::path::PathBuf::from(
-                                crate::core::persistence::page_filename(&query),
-                            ),
-                        }),
-                        _ => None,
+                let create_origin = source_mount
+                    .map(|mount_alias| PageOrigin::Mounted {
+                        mount_alias,
+                        relative_path: std::path::PathBuf::from(
+                            crate::core::persistence::page_filename(&query),
+                        ),
                     })
                     .unwrap_or(PageOrigin::LocalNormal);
                 ActionableTargetOutcome::MissingPage {
