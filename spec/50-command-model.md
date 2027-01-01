@@ -187,7 +187,9 @@ Commands are grouped by purpose.
   return from Journal Stream to the current day page
 - `JumpToPreviousDay` — Jump to first block of previous day in stream
 - `JumpToNextDay` — Jump to first block of next day in stream
-- `JumpToJournalDate(NaiveDate)` — Jump to specific date in stream (when already in Journal Stream)
+- `JumpToJournalDate(NaiveDate)` — Jump to specific date in stream
+  - Switches to Journal Stream mode if not already there
+  - Used when opening a block on a journal day, for example from Quick Open
 - `JumpToTodayAndEdit` — Jump to today's journal, first block, and enter Edit mode
 - `ExtendStreamUpward` — Load older days into stream (usually triggered automatically)
 - `ExtendStreamDownward` — Load newer days into stream (usually triggered automatically)

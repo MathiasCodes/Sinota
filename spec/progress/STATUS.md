@@ -2,13 +2,12 @@
 
 ## Current
 
-The fixes of package 9, what was left on disconnected drives, are implemented. Scenarios with
-a drive have replaced the tests by hand (`tests/user_scenarios_pty/`) and have passed on Linux
-and Windows.
+No initiative or task is open.
 
 ## Next
 
-Nothing is planned. The backlog holds the known defects.
+Nothing is planned. Defects from the backlog are fixed one at a time as simple bugfixes; the
+user chooses which.
 
 ## Waiting for the user
 

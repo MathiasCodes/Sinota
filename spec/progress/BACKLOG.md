@@ -19,6 +19,10 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Line breaks in table-cell links**: `spec/70` §3.1.
 - **Enter after a task title**: whether Enter at the end of the title should keep
   the task's `due::`, `priority::` and `time::` lines. They move into the new block.
+- **Direction of the day jump**: in the Journal Stream, `Ctrl+Up` ("previous day") goes to the
+  newer day above and `Ctrl+Down` to the older day below; the tests expect this. `spec/80`
+  §12.3 and JS11 and `spec/50` C6 and C7 say that previous means the older day. Whether to
+  correct the specs or the keys.
 - **One broken file keeps a workspace closed**: a page file which is not valid UTF-8 or cannot
   be read makes opening the workspace fail (`load.rs`), and so does an alias which is the name
   of another page (`validate_global_uniqueness`). Unsaved text in the recovery artifact cannot
@@ -57,6 +61,10 @@ fixed, decided or moved to a task file; Git history is the archive.
 - **Index rebuilt for every removed page**: each page removed because its file is gone
   rebuilds the whole link index (`handle_deleted_page_event`). A large folder moved away
   can therefore block the interface for a while.
+- **Day jump stops at a missing day**: `Ctrl+Up` and `Ctrl+Down` in the Journal Stream go to the
+  adjacent calendar day and do nothing if it has no page, for example after a weekend without
+  entries (`execute_jump_to_previous_day`, `execute_jump_to_next_day` in
+  `stream_navigation.rs`). `spec/80` JS11 asks for the next day with a file. Found by reading.
 - **Block excerpt of a deleted page**: deleting a page removes only its `SinglePage`
   targets from the other pane and the navigation history (`remove_single_page_target`).
   Going back to an excerpt of it then probably opens the deleted page as an empty one.
