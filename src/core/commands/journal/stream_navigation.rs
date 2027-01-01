@@ -197,6 +197,8 @@ impl CommandExecutor {
 
         let first_block = self.ensure_journal_page_at_date(date);
 
+        self.push_history_before_opening_day(date);
+
         // Update view mode
         match &self.view_mode {
             ViewMode::SinglePage(_)
@@ -279,6 +281,28 @@ impl CommandExecutor {
         )
     }
 
+    /// Add the current view to the navigation history before the day of `date`
+    /// is opened in JournalStream (`spec/67-navigation-history.md` §3.1).
+    /// Must run before view, editor mode or stream context change. Within
+    /// JournalStream the day on which the cursor or selection is already adds
+    /// no entry; in a Backlinks section that is the day which owns it.
+    fn push_history_before_opening_day(&mut self, date: chrono::NaiveDate) {
+        use crate::core::view_mode::{StreamCursorContext, ViewMode, parse_journal_date};
+
+        if let ViewMode::JournalStream { anchor_date, .. } = &self.view_mode {
+            let current_day = match &self.stream_cursor_context {
+                StreamCursorContext::Backlinks { host_page_key } => {
+                    parse_journal_date(host_page_key.as_str())
+                }
+                StreamCursorContext::MainContent => self.current_journal_date(),
+            };
+            if current_day.unwrap_or(*anchor_date) == date {
+                return;
+            }
+        }
+        self.push_to_navigation_history();
+    }
+
     /// Content block through which a loaded stream day is entered. A day with
     /// only frontmatter gets an empty one; a day without any block is not
     /// entered.
@@ -324,6 +348,8 @@ impl CommandExecutor {
         let Some((first_block, _)) = self.document.ensure_displayed_root_block(&page_key) else {
             return CommandResult::failure();
         };
+
+        self.push_history_before_opening_day(date);
 
         // Update view mode
         match &self.view_mode {

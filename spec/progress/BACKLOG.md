@@ -71,10 +71,6 @@ fixed, decided or moved to a task file; Git history is the archive.
   workspace name the folder of a disconnected mount as `\\?\S:\kb`, because `mounts.rs` keeps
   the canonical path and `disconnected_mount_folder` passes it on. Other messages with that
   path are probably affected too. Found by reading.
-- **No way back after opening a day from Quick Open**: opening a journal day, or a search hit
-  in one, from a page adds no entry to the navigation history, so Back does not return to that
-  page. `OpenJournalAtDate` and `JumpToJournalDate` (`stream_navigation.rs`) lack the call, and
-  the trigger list in `spec/67` §3.1 does not name them. Found by reading.
 - **Language label width**: the borderless `[lang]` label is not reserved in the
   wrap width.
 - **Line-number width**: several snippets in one block share the line-number width

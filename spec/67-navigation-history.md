@@ -59,6 +59,10 @@ A new history entry is created when the user navigates to a different view targe
 - `OpenJournalDate` - Opening a specific journal date
 - `FollowLink` - Following a page link or block reference
 - `ToggleJournalStream` - Toggling between SinglePage and JournalStream
+- `OpenJournalAtDate` / `JumpToJournalDate` - Opening a journal day, or a block on it, in
+  JournalStream: from Quick Open, a tag or query result, or the Tasks Overview. Within
+  JournalStream this creates an entry only if the cursor or selection is on a different day; in
+  a day's Backlinks section, that day counts. Opening a day creates at most one entry.
 
 **Behavior:**
 1. Save current view state (ViewTarget + ViewState)
@@ -155,6 +159,8 @@ Navigation commands that trigger history push:
 - `execute_open_journal_date()` - Before switching to specific date
 - `execute_follow_link()` - Before following link
 - `execute_toggle_journal_stream()` - Before toggling view mode
+- `execute_open_journal_at_date()` / `execute_jump_to_journal_date()` - Before switching to the
+  day in JournalStream
 
 ### 5.3 CommandExecutor Integration
 Add `navigation_history` field to `CommandExecutor`:
@@ -192,5 +198,8 @@ pub struct CommandExecutor {
 **AC-NH8:** Returning to Tasks Overview restores the prior task selection when
 still present, otherwise the task now at the same selectable task position
 (falling back to the last remaining task or none if the list is empty)
+**AC-NH9:** After opening a journal day or a block on it from Quick Open, one Back returns to
+the previous page, or to the previous day within JournalStream, with its cursor and scroll
+position; Forward opens the day again
 
 ---

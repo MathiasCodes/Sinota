@@ -99,8 +99,6 @@ impl CommandExecutor {
             None => return CommandResult::failure(),
         };
 
-        self.push_to_navigation_history();
-
         // Journal-source tasks should open in JournalStream mode (not SinglePage).
         if source_page_key.is_journal()
             && let Some(date) = parse_journal_date(source_page_key.as_str())
@@ -121,6 +119,7 @@ impl CommandExecutor {
             return CommandResult::success(invalidations);
         }
 
+        self.push_to_navigation_history();
         self.view_mode = ViewMode::single_page(source_page_key);
         self.expand_collapsed_ancestors_for_block(source_block_id);
         self.editor_mode = EditorMode::Edit {

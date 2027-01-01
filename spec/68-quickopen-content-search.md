@@ -389,6 +389,7 @@ Quick Open maintains a separate recent-target history for empty-query behavior.
   - Switch to `ViewMode::JournalStream`
   - Scroll to journal page for that date
   - Set cursor to first block of that date's page
+  - Back returns to the previous view (`67-navigation-history.md` §3.1)
 
 ### 5.4 Opening Block Results
 - **Enter on block result:** Navigate to page and position cursor on block

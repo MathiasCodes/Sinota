@@ -11,20 +11,20 @@ use crate::core::document::{Block, PageKey, PageOrigin};
 use crate::core::view_state::ViewTarget;
 use crate::ui::input::NormalizedModifiers;
 
-const DAY_KEY: &str = "2025_02_03";
+pub(super) const DAY_KEY: &str = "2025_02_03";
 const DAY_TITLE: &str = "03.02.2025";
 
-struct Fixture {
-    executor: CommandExecutor,
-    runtime: AppRuntimeState,
+pub(super) struct Fixture {
+    pub(super) executor: CommandExecutor,
+    pub(super) runtime: AppRuntimeState,
     index: Rc<RefCell<LinkIndex>>,
     workspace: tempfile::TempDir,
-    picker: QuickOpenState,
+    pub(super) picker: QuickOpenState,
 }
 
 impl Fixture {
     /// An open `Start` page next to the given pages.
-    fn new(pages: &[(&str, &str)]) -> Self {
+    pub(super) fn new(pages: &[(&str, &str)]) -> Self {
         let index = Rc::new(RefCell::new(LinkIndex::new()));
         let mut executor = CommandExecutor::new(index.clone(), 1000);
         executor.set_persistence_context(
@@ -74,7 +74,7 @@ impl Fixture {
             .get_or_create_page_with_key(PageKey::from_name(DAY_KEY), DAY_TITLE.to_string());
     }
 
-    fn query(&mut self, query: &str) {
+    pub(super) fn query(&mut self, query: &str) {
         self.picker.set_input_with_index(
             query.to_string(),
             &self.executor.document,
@@ -82,7 +82,7 @@ impl Fixture {
         );
     }
 
-    fn select(&mut self, wanted: impl Fn(&QuickOpenResult) -> bool) {
+    pub(super) fn select(&mut self, wanted: impl Fn(&QuickOpenResult) -> bool) {
         for _ in 0..20 {
             if self.picker.selected_result().is_some_and(&wanted) {
                 return;
@@ -92,7 +92,7 @@ impl Fixture {
         panic!("result not offered for {:?}", self.picker.input());
     }
 
-    fn enter(&mut self, shift: bool) {
+    pub(super) fn enter(&mut self, shift: bool) {
         let key = NormalizedKey {
             code: NormalizedKeyCode::Enter,
             modifiers: NormalizedModifiers {
@@ -148,7 +148,7 @@ impl Fixture {
     }
 }
 
-fn is_create(result: &QuickOpenResult) -> bool {
+pub(super) fn is_create(result: &QuickOpenResult) -> bool {
     matches!(result, QuickOpenResult::CreateNewPage { .. })
 }
 

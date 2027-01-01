@@ -789,3 +789,7 @@ pub(crate) mod autocomplete_tests;
 #[cfg(test)]
 #[path = "quick_open_date_tests.rs"]
 mod quick_open_date_tests;
+
+#[cfg(test)]
+#[path = "quick_open_history_tests.rs"]
+mod quick_open_history_tests;

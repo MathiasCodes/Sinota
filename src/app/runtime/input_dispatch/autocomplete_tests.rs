@@ -1035,9 +1035,17 @@ fn quick_open_journal_block_hit_without_expansion_preserves_inactive_pane() {
         workspace.path(),
     );
     assert_eq!(executor.current_view_target(), ViewTarget::JournalStream);
-    assert_eq!(
+    // Opening the day adds an entry to the active pane only.
+    assert_ne!(
         executor.pane_state.primary().navigation_history,
         active_history
+    );
+    assert!(
+        executor
+            .pane_state
+            .primary()
+            .navigation_history
+            .can_go_back()
     );
     assert!(
         matches!(executor.editor_mode(), EditorMode::Edit { cursor, .. } if cursor.block_id == child)

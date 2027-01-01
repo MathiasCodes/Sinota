@@ -24,6 +24,8 @@ mod clipboard_tests;
 #[cfg(test)]
 mod config_open_tests;
 #[cfg(test)]
+mod day_history_tests;
+#[cfg(test)]
 mod editing_tests;
 #[cfg(test)]
 mod editor_mode_tests;

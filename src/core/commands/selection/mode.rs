@@ -281,12 +281,6 @@ impl CommandExecutor {
             let Some(date) = crate::core::view_mode::parse_journal_date(page_key.as_str()) else {
                 return CommandResult::success(InvalidationSet::new());
             };
-            if !matches!(
-                self.view_mode,
-                ViewMode::JournalStream { anchor_date, .. } if anchor_date == date
-            ) {
-                self.push_to_navigation_history();
-            }
             let jump_result = self.execute_jump_to_journal_date(date);
             if !jump_result.success {
                 return jump_result;
@@ -350,13 +344,6 @@ impl CommandExecutor {
                 else {
                     return CommandResult::failure();
                 };
-
-                if !matches!(
-                    self.view_mode,
-                    ViewMode::JournalStream { anchor_date, .. } if anchor_date == date
-                ) {
-                    self.push_to_navigation_history();
-                }
 
                 let jump_result = self.execute_jump_to_journal_date(date);
                 if !jump_result.success {
