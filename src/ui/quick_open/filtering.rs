@@ -5,7 +5,7 @@ use crate::core::page_query::{
     fold_quotes, resolve_page_query_quote_insensitive, should_warn_on_ambiguity,
 };
 
-use super::{QuickOpenResult, is_tag_page_key};
+use super::{QuickOpenResult, is_tag_page_key, query_day_key};
 
 #[derive(Debug)]
 struct RankedQuickOpenResult {
@@ -88,6 +88,9 @@ pub(super) fn filter_pages_into_internal(
     let mut property_results = Vec::new();
     let mut tag_results = Vec::new();
     let mut page_tag_results = Vec::new();
+    // The day a date query means is listed before all other results.
+    let day_key = query_day_key(query);
+    let mut day_result = None;
 
     for matched in resolution.all_matches {
         if is_tag_page_key(&matched.page_key) {
@@ -114,6 +117,15 @@ pub(super) fn filter_pages_into_internal(
         };
         let display_name = matched.display_name;
         let page_key = matched.page_key.clone();
+        if day_key.as_ref() == Some(&page_key) {
+            day_result = Some(QuickOpenResult::Page {
+                display_name,
+                page_key,
+                origin_label: origin_label_for_page_key(document, &matched.page_key),
+                tier,
+            });
+            continue;
+        }
         push_top_k_ranked(
             &mut page_results,
             RankedQuickOpenResult {
@@ -145,6 +157,10 @@ pub(super) fn filter_pages_into_internal(
                 other => other,
             }
         });
+        page_results.truncate(bounded_results);
+    }
+    if let Some(day) = day_result {
+        page_results.insert(0, day);
         page_results.truncate(bounded_results);
     }
 

@@ -71,10 +71,10 @@ fixed, decided or moved to a task file; Git history is the archive.
   workspace name the folder of a disconnected mount as `\\?\S:\kb`, because `mounts.rs` keeps
   the canonical path and `disconnected_mount_folder` passes it on. Other messages with that
   path are probably affected too. Found by reading.
-- **Date typed in Quick Open**: the create row for `2025-02-03` creates a normal page of that
-  name if the journal day is missing, so notes of one day can end up in two files. Date links
-  open the journal day (`spec/65` §2.1), but `spec/68` §4.6 makes the typed text the page
-  title: decide whether a date means the journal day there, too. Found by reading.
+- **No way back after opening a day from Quick Open**: opening a journal day, or a search hit
+  in one, from a page adds no entry to the navigation history, so Back does not return to that
+  page. `OpenJournalAtDate` and `JumpToJournalDate` (`stream_navigation.rs`) lack the call, and
+  the trigger list in `spec/67` §3.1 does not name them. Found by reading.
 - **Language label width**: the borderless `[lang]` label is not reserved in the
   wrap width.
 - **Line-number width**: several snippets in one block share the line-number width

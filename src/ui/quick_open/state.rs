@@ -9,6 +9,7 @@ use std::path::Path;
 use super::QuickOpenResult;
 use super::QuickOpenState;
 use super::build_visual_rows;
+use super::query_day_key;
 
 impl QuickOpenState {
     pub fn new(max_results: usize) -> Self {
@@ -428,6 +429,10 @@ fn should_offer_create_new_page(document: &Document, input: &str) -> bool {
     }
     if is_reserved_virtual_target_query(trimmed) {
         return false;
+    }
+    // A date means the journal day; a normal page of that name does not count.
+    if let Some(day_key) = query_day_key(trimmed) {
+        return document.get_page(&day_key).is_none();
     }
 
     let query_key = PageKey::from_name(trimmed);

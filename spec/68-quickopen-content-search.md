@@ -277,10 +277,13 @@ Quick Open maintains a separate recent-target history for empty-query behavior.
 - **Tier 0:** Exact match (display name or alias)
 - **Tier 1:** Prefix match (display name or alias)
 - **Tier 2:** Substring match (display name or alias)
-- **Include journal pages**
+- **Include journal pages**. The date of a journal day matches in both forms,
+  `YYYY-MM-DD` and `YYYY_MM_DD`, whatever `journal_title_template` is: `2024-01` is a
+  prefix match and `2024-01-15` an exact match. This also holds for a day that is only
+  linked and has no page yet.
 - Exclude default page
 - Exclude journal page properties as alias source
-- Sort alphabetically within tier
+- Sort alphabetically within tier. For a query that is a date, the journal day comes first.
 - If multiple pages match in the same tier, tie-break by alphabetical display name
 - Ambiguous alias/name collisions show status-bar warning, results remain deterministic
 
@@ -320,6 +323,10 @@ Quick Open maintains a separate recent-target history for empty-query behavior.
 - "Exact existing page-name match" compares against the existing page display name canonically, not against aliases and not against virtual targets
 - The create row is selectable
 - The create row uses the trimmed query text as the page title
+- A query that is a valid date (`YYYY-MM-DD` or `YYYY_MM_DD`) means the journal day, as in
+  links (`spec/65-link-navigation.md` §2.1). The row is offered exactly if that day has no
+  page, also if a normal page of that name exists, and it creates the journal day. Quick
+  Open never creates a normal page with a date as its name.
 - The create row may coexist with page, tag, page-tag, namespace, alias,
   journal, or block matches
 
@@ -371,7 +378,8 @@ Quick Open maintains a separate recent-target history for empty-query behavior.
 - **Enter on virtual target result:** Reopen the same target kind
 - **Enter on page tag value result:** Open `property:tags/<canonical-value>` as
   a virtual property value target, listing pages with that page tag
-- **Enter on create-new row:** Create a page with the trimmed query as its title
+- **Enter on create-new row:** Create a page with the trimmed query as its title; for a date
+  (§4.6), create the journal day and open it like a journal page result (§5.3)
 - **Enter on empty-query recent-target result:** Reopen the selected target
 - **Enter on empty query with no recent-target entry:** No-op success; do not create a new page
 
@@ -668,6 +676,15 @@ Then: Matching page results include "Navigation History" in page results
 - Given: The trimmed query exactly matches an existing page name
 - When: Quick Open renders the result list
 - Then: No create-new row is shown
+
+**AC-QO20a: A Date Means The Journal Day**
+- Given: The journal day `2024_01_15` exists
+- When: Query is "2024-01-15"
+- Then: The journal day is the first result and no create-new row is shown
+- Given: The journal day does not exist
+- When: Query is "2024-01-15" and the user presses `Enter` on the create-new row
+- Then: The journal day is created and the journal stream opens at it
+- And: No normal page "2024-01-15" is created
 
 **AC-QO21: Selection Clamps At Boundaries**
 - Given: Quick Open has selectable results

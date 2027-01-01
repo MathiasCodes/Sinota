@@ -323,7 +323,8 @@ pub fn find_folded_range_with(text: &str, folded_query: &str) -> Option<std::ops
 }
 
 /// Like [`resolve_page_query_with_index`], but quotation marks in the query
-/// and in page names and aliases match each other (see [`fold_quote_char`]).
+/// and in page names and aliases match each other (see [`fold_quote_char`]),
+/// and journal days also match their date in the form `YYYY-MM-DD`.
 /// Tag targets keep their exact matching.
 pub fn resolve_page_query_quote_insensitive(
     document: &Document,
@@ -374,6 +375,19 @@ fn resolve_page_query_impl(
 
         if let Some(name_tier) = classify_match(&candidate_name, candidate_query) {
             best_tier = Some(name_tier);
+            name_hit = true;
+        }
+
+        // Quick Open also finds a journal day by its date with hyphens.
+        if fold
+            && candidate.page_key.is_journal()
+            && let Some(date_tier) =
+                classify_match(&candidate_name.replace('_', "-"), candidate_query)
+        {
+            best_tier = Some(match best_tier {
+                Some(existing) if (existing as u8) <= (date_tier as u8) => existing,
+                _ => date_tier,
+            });
             name_hit = true;
         }
 

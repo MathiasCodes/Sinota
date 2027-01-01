@@ -13,6 +13,7 @@ mod state;
 
 use crate::core::document::{BlockId, Document, PageKey};
 use crate::core::index::LinkIndex;
+use crate::core::journal::{format_journal_filename, parse_journal_link_target};
 use crate::core::workspace_ui_state::RecentTarget;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,6 +106,16 @@ pub struct QuickOpenState {
     tasks_page_title: String,
     pinned_pages: Vec<PageKey>,
     recent_targets: Vec<RecentTarget>,
+}
+
+/// The day a query means if it is a date, as in links
+/// (`spec/65-link-navigation.md` §2.1).
+pub(crate) fn query_date(query: &str) -> Option<chrono::NaiveDate> {
+    parse_journal_link_target(query.trim())
+}
+
+fn query_day_key(query: &str) -> Option<PageKey> {
+    query_date(query).map(|date| PageKey::from_name(&format_journal_filename(date)))
 }
 
 pub fn filter_pages(document: &Document, query: &str, max_results: usize) -> Vec<QuickOpenResult> {
@@ -357,5 +368,7 @@ pub(crate) fn build_visual_rows(
 pub(crate) fn is_tag_page_key(page_key: &PageKey) -> bool {
     page_key.as_str().starts_with("tag:")
 }
+#[cfg(test)]
+mod date_tests;
 #[cfg(test)]
 mod tests;

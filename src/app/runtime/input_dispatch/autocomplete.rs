@@ -12,12 +12,14 @@ use crate::core::commands::{
     PropertyAutocompleteKind,
 };
 use crate::core::cursor::Cursor;
+use crate::core::document::PageKey;
 use crate::core::index::LinkIndex;
+use crate::core::journal::format_journal_filename;
 use crate::core::view_mode::parse_journal_date;
 use crate::core::workspace_ui_state::{RecentTarget, WorkspaceUiState};
 use crate::ui::autocomplete::{PageLinkAutocompleteUiState, move_selection_wrapping};
 use crate::ui::input::{NormalizedKey, NormalizedKeyCode, is_printable_char};
-use crate::ui::quick_open::{QuickOpenResult, QuickOpenState};
+use crate::ui::quick_open::{QuickOpenResult, QuickOpenState, query_date};
 
 pub(crate) fn dispatch_quick_open_key_event(
     normalized: &NormalizedKey,
@@ -110,7 +112,32 @@ pub(crate) fn dispatch_quick_open_key_event(
                     run_quick_open_command($command, executor, runtime_state)
                 }};
             }
-            let result = if let Some(selected) = quick_open.selected_result() {
+            // A journal result, a date in the create row and a date without a
+            // selected result all open the journal day.
+            let day = match quick_open.selected_result() {
+                Some(QuickOpenResult::Page { page_key, .. }) => {
+                    parse_journal_date(page_key.as_str())
+                }
+                Some(QuickOpenResult::CreateNewPage { title }) => query_date(title),
+                None => query_date(quick_open.input()),
+                Some(_) => None,
+            };
+            let result = if let Some(date) = day {
+                if open_in_reference {
+                    let page_key = PageKey::from_name(&format_journal_filename(date));
+                    let needs_materialization =
+                        executor.document.get_page(&page_key).is_none_or(|page| {
+                            executor.document.displayed_root_blocks(page).is_empty()
+                        });
+                    let mut result = executor.execute_open_journal_at_date_in_reference_pane(date);
+                    if result.success {
+                        result.shared_document_mutation = Some(needs_materialization);
+                    }
+                    result
+                } else {
+                    run_command!(Command::OpenJournalAtDate { date })
+                }
+            } else if let Some(selected) = quick_open.selected_result() {
                 match selected {
                     QuickOpenResult::PinnedPage { page_key, .. } if open_in_reference => {
                         run_command!(Command::OpenPageByNameInReferencePane {
@@ -146,47 +173,15 @@ pub(crate) fn dispatch_quick_open_key_event(
                         executor.save_current_view_state(runtime_state.viewport.scroll_offset());
                         executor.activate_view_target(&target.to_view_target())
                     }
-                    QuickOpenResult::Page { page_key, .. }
-                        if open_in_reference && page_key.is_journal() =>
-                    {
-                        parse_journal_date(page_key.as_str())
-                            .map(|date| {
-                                let needs_materialization =
-                                    executor.document.get_page(page_key).is_none_or(|page| {
-                                        executor.document.displayed_root_blocks(page).is_empty()
-                                    });
-                                let mut result =
-                                    executor.execute_open_journal_at_date_in_reference_pane(date);
-                                if result.success {
-                                    result.shared_document_mutation = Some(needs_materialization);
-                                }
-                                result
-                            })
-                            .unwrap_or_else(|| {
-                                run_command!(Command::OpenPageByNameInReferencePane {
-                                    query: quick_open.selected_query(),
-                                    mount_alias: None,
-                                })
-                            })
-                    }
                     QuickOpenResult::Page { .. } if open_in_reference => {
                         run_command!(Command::OpenPageByNameInReferencePane {
                             query: quick_open.selected_query(),
                             mount_alias: None,
                         })
                     }
-                    QuickOpenResult::Page { page_key, .. } => {
-                        if page_key.is_journal() {
-                            if let Some(date) = parse_journal_date(page_key.as_str()) {
-                                run_command!(Command::OpenJournalAtDate { date })
-                            } else {
-                                let query = quick_open.selected_query();
-                                run_command!(Command::OpenPageByName { query })
-                            }
-                        } else {
-                            let query = quick_open.selected_query();
-                            run_command!(Command::OpenPageByName { query })
-                        }
+                    QuickOpenResult::Page { .. } => {
+                        let query = quick_open.selected_query();
+                        run_command!(Command::OpenPageByName { query })
                     }
                     QuickOpenResult::Tag { display_name, .. } => {
                         run_command!(Command::OpenPageByName {
@@ -790,3 +785,7 @@ fn apply_autocomplete_command(
 #[cfg(test)]
 #[path = "autocomplete_tests.rs"]
 pub(crate) mod autocomplete_tests;
+
+#[cfg(test)]
+#[path = "quick_open_date_tests.rs"]
+mod quick_open_date_tests;
